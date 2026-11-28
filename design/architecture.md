@@ -25,9 +25,8 @@ werden neu umgesetzt.
 
 Namen: kein Präfix `hpsu`. Bezeichner in Code, Diensten, Firmware und Frontend beginnen mit `daikin`.
 
-Keine Migration: Die Integration legt eigene Entities an und übernimmt nichts von den bisherigen
-ESPHome-Entities. Diese bleiben unberührt; wer einen ESP wieder mit der bisherigen Firmware flasht,
-hat sie wie vorher. Ob später eine Migration nötig ist, entscheidet der Nutzer am Ende.
+Eigene Entities: Die Integration legt eigene Entities an; die bisherigen ESPHome-Entities bleiben
+unberührt. Ihre Langzeit-Statistiken kann der Nutzer übernehmen (Abschnitt 9.1).
 
 ## 2. Gesamtbild
 
@@ -398,6 +397,35 @@ Während der Tests wechselt der Nutzer zwischen Bridge-Firmware und bisheriger F
 - Die bisherigen ESPHome-Entities und die der Integration bestehen nebeneinander (unterschiedliche
   IDs: `hpsu_…` bzw. `daikin_…`), es gibt keine Konflikte.
 
+### 9.1 Übernahme der bisherigen Messdaten
+
+Die Langzeit-Statistiken (Stundenwerte) der bisherigen ESPHome-Entities werden auf Wunsch zu den
+neuen Entities übernommen. Der genaue Verlauf der letzten Tage (`states`) wird nicht übernommen.
+
+Zuordnung alt → neu, in dieser Reihenfolge:
+1. **Registry:** Solange die bisherige Firmware läuft, tragen ihre Entities die unique_id
+   `<MAC>/0/<Art>/<Originalname>`. MAC = Knoten, Originalname über die Übersetzungstabellen der
+   bisherigen Komponenten (de/en/fr/it) → Schlüssel. Die Integration merkt sich diese Zuordnung im
+   Store, damit sie nach dem Flashen erhalten bleibt (ESPHome entfernt dann die alten Entities).
+2. **Statistik-IDs:** Ohne gemerkte Zuordnung: erwartete alte Entity-ID aus dem Namen des
+   ESPHome-Geräts mit derselben MAC und dem Originalnamen je Sprache; zugeordnet, wenn es dazu
+   Statistiken gibt.
+3. **Von Hand:** Für die übrigen Werte wählt der Nutzer im Dialog eine Statistik ohne Entity mit
+   passender Einheit, oder keine.
+
+Ablauf: Gibt es Stunden zu übernehmen, meldet die Integration ein Repair-Issue „Bisherige Messdaten
+übernehmen“ (geprüft beim Einrichten und nach dem Erfassen alter Entities). Der Dialog zeigt eine Vorschau (Wert, Quelle, Zeitraum, Stunden), der Nutzer bestätigt,
+die Integration schreibt über den Recorder. Danach verschwindet das Issue; es lässt sich auch
+verwerfen.
+
+Regeln beim Schreiben: nur Stunden vor der ersten eigenen Stunde der neuen Entity (nichts wird
+überschrieben, ein zweiter Lauf ändert nichts); mehrere Quellen nacheinander, jede bis zum Beginn
+der nächsten; Einheiten, die nur anders heißen (°C/K bei Differenzen), werden übernommen, andere
+nicht; Zähler bekommen eine fortlaufende Summe ohne Sprung beim Wechsel.
+
+Empfehlung an den Nutzer (README, Release-Notizen): Integration vor dem Flashen einrichten, dann
+greift Stufe 1.
+
 ## 10. Dashboard (Panel und Card)
 
 - Logik neu in TypeScript/Lit, Build im Repo (`frontend-src/`, Ergebnis nach `frontend/`), mit Tests.
@@ -598,7 +626,7 @@ Tests und Frontend-Build.
 | Dashboard | SVG-Layouts übernehmen und anpassen, Card-/Editor-Logik neu |
 | Präfix | `daikin`; Geräte „Daikin CAN“ / „Daikin UART“ / „Daikin Bridge <ESP>“ |
 | Aufbau | ein ESP je Bus oder ein ESP mit beiden Bussen |
-| Migration | vorerst keine; eigene Entities, bisherige bleiben unberührt |
+| Migration | eigene Entities; Langzeit-Statistiken übernehmbar per Repair-Issue mit Vorschau (9.1) |
 | Tests | gegen simulierte Wärmepumpe und simulierte ESPs, Mocks nur wo nötig |
 | Qualität | Quality Scale Platinum, Muster nach aktuellem HA core/frontend |
 | Projektname der Firmware | `wrfz.daikin_can_bridge` / `wrfz.daikin_uart_bridge` / `wrfz.daikin_can_uart_bridge` |

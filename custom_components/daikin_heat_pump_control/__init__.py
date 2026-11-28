@@ -15,7 +15,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.typing import ConfigType
 
-from .bridge.client import BridgeAuthError, BridgeConnectionError
+from .bridge.client import BridgeAuthError, BridgeConnectionError, Firmware
 from .bridge.node import BridgeNode, CanChannel, UartChannel
 from .const import (
     BUS_CONF,
@@ -43,10 +43,11 @@ from .entity import (
     bus_device_identifier,
     bus_unique_id,
 )
+from .migration import LegacyMigration
 from .panel import async_register_panel, async_setup_frontend
 from .runtime import DaikinConfigEntry, DaikinRuntimeData
 from .services import async_setup_services
-from .storage import CanStorage, PanelStorage
+from .storage import CanStorage, MigrationStorage, PanelStorage
 from .uart.protocol import Protocol
 from .uart.table import outdoor_unit
 from .uart_coordinator import UartCoordinator, resolve_protocol, uart_entities
@@ -160,6 +161,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
     entry.runtime_data = DaikinRuntimeData(
         nodes=nodes, channels=channels, panel=panel, can=can, uart=uart
     )
+    migration_storage = MigrationStorage(hass, entry.entry_id)
+    await migration_storage.async_load()
+    migration = LegacyMigration(hass, entry, nodes, migration_storage)
+    entry.runtime_data.migration = migration
     _async_update_devices(hass, entry)
     _async_remove_stale_issues(hass, entry)
 
@@ -175,8 +180,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
         entry.async_on_unload(
             node.async_add_listener(partial(async_update_bridge_device, node))
         )
+        entry.async_on_unload(
+            node.async_add_listener(partial(_async_capture_legacy, entry, node))
+        )
+        _async_capture_legacy(entry, node)
         node.async_start()
+    entry.async_create_task(
+        hass, migration.async_check(), f"{DOMAIN} legacy statistics"
+    )
     return True
+
+
+@callback
+def _async_capture_legacy(entry: DaikinConfigEntry, node: BridgeNode) -> None:
+    """Remember the previous entities once per connection to the previous firmware."""
+    migration = entry.runtime_data.migration
+    if (
+        migration is None
+        or not node.connected
+        or node.firmware is not Firmware.LEGACY
+        or node.legacy_captured == node.connect_count
+    ):
+        return
+    node.legacy_captured = node.connect_count
+
+    async def _capture() -> None:
+        await migration.async_capture(node, await node.async_read_legacy_manifest())
+
+    entry.async_create_task(node.hass, _capture(), f"{DOMAIN} capture {node.title}")
 
 
 def _active_keys(
@@ -277,6 +308,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> N
     """Remove the stored state of a removed config entry."""
     await CanStorage(hass, entry.entry_id).async_remove()
     await PanelStorage(hass, entry.entry_id).async_remove()
+    await MigrationStorage(hass, entry.entry_id).async_remove()
 
 
 async def async_remove_config_entry_device(

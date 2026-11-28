@@ -1024,6 +1024,27 @@
       "title": "Update the bridge firmware on {name}",
       "description": "The node {name} ({host}) runs bridge firmware {version}; this version of the integration needs {required} or later. Its buses stay unavailable until the current bridge firmware is flashed."
     },
+    "legacy_statistics": {
+      "title": "Take over the measurements of the previous ESPHome entities",
+      "fix_flow": {
+        "step": {
+          "assign": {
+            "title": "Assign the remaining values",
+            "description": "No previous statistics were found for these values. Pick the previous statistics that belong to them, or leave them empty."
+          },
+          "confirm": {
+            "title": "Take over the measurements",
+            "description": "The hourly statistics of the previous entities are copied to {count} new entities ({hours} hours). Only hours before the first own hour of a new entity are written; nothing is overwritten.\n\n{preview}"
+          }
+        },
+        "progress": {
+          "import": "The statistics are being written. This can take a while."
+        },
+        "abort": {
+          "nothing_to_import": "There is nothing to take over (yet). New entities need their first full hour of statistics."
+        }
+      }
+    },
     "no_bridge_firmware": {
       "description": "The node {name} ({host}) does not run the Daikin bridge firmware; its buses stay unavailable. Flash one of the bridge firmware examples. The integration checks again on every reconnection.",
       "title": "{name} does not run the bridge firmware"

@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from enum import StrEnum
+import json
 import logging
 import secrets
 from typing import TYPE_CHECKING, Any, override
@@ -26,6 +27,7 @@ from ..const import (
     INFO_INTERVAL,
     ISSUE_BRIDGE_FIRMWARE_OUTDATED,
     ISSUE_NO_BRIDGE_FIRMWARE,
+    LEGACY_MANIFEST_ACTIONS,
     MIN_BRIDGE_VERSION,
     RECONNECT_MAX_DELAY,
     RECONNECT_MIN_DELAY,
@@ -345,6 +347,8 @@ class BridgeNode:
         self.master = False
         self.clients = 0
         self._client_refused_logged = False
+        # Connection count at which the previous entities were looked up.
+        self.legacy_captured = 0
         self._client: APIClient | None = None
         self._services: dict[str, UserService] = {}
         self._listeners: list[CALLBACK_TYPE] = []
@@ -422,6 +426,40 @@ class BridgeNode:
         if self.master:
             self.master = False
             self._notify()
+
+    async def async_read_legacy_manifest(self) -> dict[Bus, dict[str, str]]:
+        """Return key -> entity name per bus from the previous firmware."""
+        client = self._client
+        result: dict[Bus, dict[str, str]] = {}
+        if client is None:
+            return result
+        for action, bus in LEGACY_MANIFEST_ACTIONS.items():
+            if (service := self._services.get(action)) is None:
+                continue
+            names: dict[str, str] = {}
+            page, pages = 0, 1
+            while page < pages:
+                try:
+                    data = json.loads(
+                        await async_execute(client, service, {"page": page})
+                    )
+                except (BridgeActionError, ValueError) as err:
+                    _LOGGER.debug("%s: reading %s failed: %s", self.title, action, err)
+                    break
+                if not isinstance(data, dict):
+                    break
+                count = data.get("pages")
+                pages = count if isinstance(count, int) else 1
+                for item in data.get("entities") or ():
+                    if (
+                        isinstance(item, dict)
+                        and isinstance(item.get("key"), str)
+                        and isinstance(item.get("name"), str)
+                    ):
+                        names[item["key"]] = item["name"]
+                page += 1
+            result[bus] = names
+        return result
 
     async def async_claim(self) -> None:
         """Become the master of the bridge."""

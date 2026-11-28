@@ -1,6 +1,7 @@
 """Runtime data of a config entry."""
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 
@@ -9,6 +10,9 @@ from .const import Bus
 from .coordinator import CanCoordinator
 from .storage import PanelStorage
 from .uart_coordinator import UartCoordinator
+
+if TYPE_CHECKING:
+    from .migration import LegacyMigration
 
 
 @dataclass(slots=True, kw_only=True)
@@ -20,6 +24,7 @@ class DaikinRuntimeData:
     panel: PanelStorage
     can: CanCoordinator | None = None
     uart: UartCoordinator | None = None
+    migration: LegacyMigration | None = None
 
 
 type DaikinConfigEntry = ConfigEntry[DaikinRuntimeData]

@@ -398,6 +398,8 @@ class SimulatedEsp:
         self.action_hook: Callable[[str, dict[str, Any]], bool] | None = None
         self.info_overrides: dict[str, Any] = {}
         self.fail_actions: set[str] = set()
+        # Previous firmware: key -> entity name served by its manifest action.
+        self.legacy_manifest: dict[str, str] = {}
         self.host = "127.0.0.1"
         self.port = 0
         self._server: asyncio.Server | None = None
@@ -492,18 +494,37 @@ class SimulatedEsp:
         elif self.firmware == FIRMWARE_LEGACY_CAN:
             actions.append(
                 _Action(
-                    0, "rotex_can_manifest", [("page", ARG_INT)], lambda _: {"id": "x"}
+                    0,
+                    "rotex_can_manifest",
+                    [("page", ARG_INT)],
+                    lambda args: self._manifest(args["page"]),
                 )
             )
         elif self.firmware == FIRMWARE_LEGACY_UART:
             actions.append(
                 _Action(
-                    0, "rotex_uart_manifest", [("page", ARG_INT)], lambda _: {"id": "x"}
+                    0,
+                    "rotex_uart_manifest",
+                    [("page", ARG_INT)],
+                    lambda args: self._manifest(args["page"]),
                 )
             )
         for index, action in enumerate(actions):
             action.key = 1000 + index
         return {action.name: action for action in actions}
+
+    def _manifest(self, page: int) -> dict[str, Any]:
+        """Return a page of the manifest of the previous firmware (one entity each)."""
+        entities = [
+            {"key": key, "domain": "sensor", "name": name}
+            for key, name in self.legacy_manifest.items()
+        ]
+        return {
+            "id": "rotex",
+            "page": page,
+            "pages": max(len(entities), 1),
+            "entities": entities[page : page + 1],
+        }
 
     def set_firmware(self, firmware: str) -> None:
         """Switch the firmware; takes effect for new connections."""

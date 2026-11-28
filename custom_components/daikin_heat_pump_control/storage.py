@@ -127,3 +127,57 @@ class PanelStorage:
     async def async_remove(self) -> None:
         """Remove the stored appearance."""
         await self._store.async_remove()
+
+
+class _MigrationData(TypedDict):
+    captured: dict[str, dict[str, str]]
+    done: bool
+
+
+class MigrationStorage:
+    """Previous entities found while the previous firmware ran, and the import state."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        """Initialize the storage of a config entry."""
+        self._store: Store[_MigrationData] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.migration"
+        )
+        # Bus -> previous entity id -> key of the value.
+        self.captured: dict[str, dict[str, str]] = {}
+        self.done = False
+
+    async def async_load(self) -> None:
+        """Load the stored state."""
+        data = await self._store.async_load()
+        if data is None:
+            return
+        captured = data.get("captured")
+        if isinstance(captured, dict):
+            self.captured = {
+                bus: dict(entities)
+                for bus, entities in captured.items()
+                if isinstance(entities, dict)
+            }
+        self.done = data.get("done") is True
+
+    async def async_capture(self, bus: str, entities: dict[str, str]) -> bool:
+        """Remember previous entities of a bus; return True if any is new."""
+        known = self.captured.setdefault(bus, {})
+        new = {k: v for k, v in entities.items() if known.get(k) != v}
+        if not new:
+            return False
+        known.update(new)
+        await self._save()
+        return True
+
+    async def async_set_done(self) -> None:
+        """Note that the statistics were taken over."""
+        self.done = True
+        await self._save()
+
+    async def _save(self) -> None:
+        await self._store.async_save({"captured": self.captured, "done": self.done})
+
+    async def async_remove(self) -> None:
+        """Remove the stored state."""
+        await self._store.async_remove()

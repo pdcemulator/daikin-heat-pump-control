@@ -2,7 +2,8 @@
   "domain": "daikin_heat_pump_control",
   "name": "Daikin Heat Pump Control",
   "after_dependencies": [
-    "esphome"
+    "esphome",
+    "recorder"
   ],
   "categories": [
     "climate.heat_pumps_air_conditioning"

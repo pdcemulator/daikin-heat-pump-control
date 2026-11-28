@@ -1024,6 +1024,27 @@
       "title": "Mettre à jour le firmware bridge de {name}",
       "description": "Le nœud {name} ({host}) utilise le firmware bridge {version} ; cette version de l'intégration nécessite {required} ou plus récent. Ses bus restent indisponibles jusqu'à ce que le firmware bridge actuel soit flashé."
     },
+    "legacy_statistics": {
+      "title": "Reprendre les mesures des anciennes entités ESPHome",
+      "fix_flow": {
+        "step": {
+          "assign": {
+            "title": "Attribuer les valeurs restantes",
+            "description": "Aucune ancienne statistique n'a été trouvée pour ces valeurs. Choisir l'ancienne statistique correspondante ou laisser vide."
+          },
+          "confirm": {
+            "title": "Reprendre les mesures",
+            "description": "Les statistiques horaires des anciennes entités sont copiées vers {count} nouvelles entités ({hours} heures). Seules les heures précédant la première heure propre d'une nouvelle entité sont écrites ; rien n'est écrasé.\n\n{preview}"
+          }
+        },
+        "progress": {
+          "import": "Les statistiques sont en cours d'écriture. Cela peut prendre un moment."
+        },
+        "abort": {
+          "nothing_to_import": "Il n'y a (encore) rien à reprendre. Les nouvelles entités ont d'abord besoin d'une heure complète de statistiques."
+        }
+      }
+    },
     "no_bridge_firmware": {
       "description": "Le nœud {name} ({host}) n'utilise pas le firmware bridge Daikin ; ses bus restent indisponibles. Flashez l'un des exemples de firmware bridge. L'intégration vérifie à nouveau à chaque reconnexion.",
       "title": "{name} n'utilise pas le firmware bridge"
