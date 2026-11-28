@@ -3,7 +3,8 @@ name: Release
 # The Marketplace installs a release straight from the repository; nothing is
 # built or uploaded. A pushed tag is checked against the version in
 # manifest.json, which Home Assistant shows as installed version, and a draft
-# release with generated notes is created for it. For an existing tag the
+# release is created for it; its notes list the first line of every commit
+# since the previous version tag. For an existing tag the
 # workflow can be started by hand.
 
 on:
@@ -48,10 +49,22 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Draft release with generated notes
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      - name: Draft release with the commits since the previous tag
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists already"
             exit 0
           fi
-          gh release create "$TAG" --draft --title "$TAG" --generate-notes --verify-tag
+          # Previous version tag before this one; none for the first release.
+          previous=$(git describe --tags --abbrev=0 --match '[0-9]*' "$TAG^" 2>/dev/null || true)
+          range="${previous:+$previous..}$TAG"
+          # First line of each commit, oldest first; version bumps left out.
+          git log --no-merges --reverse --format='- %s' "$range" \
+            | grep -v -E '^- set version to ' > notes.md || true
+          echo "Notes for $TAG (since ${previous:-the start}):"
+          cat notes.md
+          gh release create "$TAG" --draft --title "$TAG" --notes-file notes.md --verify-tag
