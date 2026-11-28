@@ -27,6 +27,13 @@ logic runs in Home Assistant.
 
 ## Installation
 
+> [!IMPORTANT]
+> **Coming from the previous ESPHome components?** Keep the order below. The statistics (history) of
+> your previous entities can only be taken over while the ESP32 still runs the **latest version** of
+> [Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) or [esphome-components (UART)](https://github.com/wrfz/esphome-components), set up with this
+> integration. Once the bridge firmware is flashed, nothing can be taken over any more (unless you
+> flash the latest previous firmware again).
+
 ### 1. Update the previous ESPHome components (only if you used them)
 
 If your ESP32 boards run the previous ESPHome components
@@ -90,9 +97,10 @@ icon (admins).
 
 ## Taking over the previous statistics
 
-If you used the previous ESPHome components, a repair issue *Take over the measurements of the
-previous ESPHome entities* appears. It shows a preview and copies the hourly statistics of the
-previous entities to the new ones.
+If you used the previous ESPHome components and followed the order of the installation, a repair
+issue *Take over the measurements of the previous ESPHome entities* appears. It shows a preview and
+copies the hourly statistics of the previous entities to the new ones. Without the latest previous
+firmware (see *Installation*, step 1) there is nothing to take over.
 
 ## Troubleshooting
 

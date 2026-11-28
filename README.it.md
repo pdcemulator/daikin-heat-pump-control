@@ -29,6 +29,13 @@ logica gira in Home Assistant.
 
 ## Installazione
 
+> [!IMPORTANT]
+> **Si passa dai precedenti componenti ESPHome?** Rispettare l'ordine qui sotto. Le statistiche
+> (storico) delle entità precedenti si possono riprendere solo finché sull'ESP32 gira ancora l'**ultima
+> versione** di [Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) o [esphome-components (UART)](https://github.com/wrfz/esphome-components) e questa
+> integrazione è configurata con essa. Una volta installato il firmware del bridge non si può più
+> riprendere nulla (a meno di reinstallare l'ultimo firmware precedente).
+
 ### 1. Aggiornare i precedenti componenti ESPHome (solo se usati)
 
 Se sulle schede ESP32 girano i precedenti componenti ESPHome [Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) e/o
@@ -91,9 +98,10 @@ l'icona dell'ingranaggio (amministratori).
 
 ## Ripresa delle statistiche precedenti
 
-Chi ha usato i precedenti componenti ESPHome riceve la segnalazione *Riprendere le misure delle
-precedenti entità ESPHome*. Mostra un'anteprima e copia le statistiche orarie delle entità precedenti
-in quelle nuove.
+Chi ha usato i precedenti componenti ESPHome e ha rispettato l'ordine dell'installazione riceve la
+segnalazione *Riprendere le misure delle precedenti entità ESPHome*. Mostra un'anteprima e copia le
+statistiche orarie delle entità precedenti in quelle nuove. Senza l'ultimo firmware precedente (vedi
+*Installazione*, passo 1) non c'è nulla da riprendere.
 
 ## Risoluzione dei problemi
 

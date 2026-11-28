@@ -27,6 +27,13 @@ gesamte Logik läuft in Home Assistant.
 
 ## Installation
 
+> [!IMPORTANT]
+> **Umstieg von den bisherigen ESPHome-Komponenten?** Die Reihenfolge unten einhalten. Die Statistiken
+> (Verlauf) der bisherigen Entities lassen sich nur übernehmen, solange auf dem ESP32 noch die
+> **neueste Version** von [Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) bzw. [esphome-components (UART)](https://github.com/wrfz/esphome-components)
+> läuft und diese Integration damit eingerichtet ist. Ist die Bridge-Firmware geflasht, lässt sich
+> nichts mehr übernehmen (außer man flasht die neueste bisherige Firmware noch einmal).
+
 ### 1. Bisherige ESPHome-Komponenten aktualisieren (nur falls verwendet)
 
 Laufen auf den ESP32 die bisherigen ESPHome-Komponenten [Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) und/oder
@@ -91,9 +98,10 @@ Zahnrad (Admins).
 
 ## Übernahme der bisherigen Statistiken
 
-Wer die bisherigen ESPHome-Komponenten genutzt hat, bekommt das Repair-Issue *Messwerte der bisherigen
-ESPHome-Entities übernehmen*. Es zeigt eine Vorschau und kopiert die Stundenstatistiken der bisherigen
-Entities zu den neuen.
+Wer die bisherigen ESPHome-Komponenten genutzt und die Reihenfolge der Installation eingehalten hat,
+bekommt das Repair-Issue *Messwerte der bisherigen ESPHome-Entities übernehmen*. Es zeigt eine
+Vorschau und kopiert die Stundenstatistiken der bisherigen Entities zu den neuen. Ohne die neueste
+bisherige Firmware (siehe *Installation*, Schritt 1) gibt es nichts zu übernehmen.
 
 ## Fehlersuche
 
