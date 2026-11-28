@@ -28,51 +28,34 @@ logique tourne dans Home Assistant.
 ## Installation
 
 > [!IMPORTANT]
-> **Vous utilisiez les anciens composants ESPHome ?** Respecter l'ordre ci-dessous. Les statistiques
-> (historique) des anciennes entités ne peuvent être reprises que tant que l'ESP32 utilise encore la
-> **dernière version** de [Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) ou [esphome-components (UART)](https://github.com/wrfz/esphome-components) et
-> que cette intégration est configurée avec. Une fois le firmware du bridge flashé, plus rien ne peut
-> être repris (sauf à reflasher le dernier ancien firmware).
+> **Tu viens des anciens composants ESPHome ?** Suis plutôt le
+> [guide de migration](docs/migration.fr.md) : tu gardes ainsi l'historique de tes anciennes entités.
 
-### 1. Mettre à jour les anciens composants ESPHome (seulement s'ils étaient utilisés)
+### 1. Intégration
 
-Si vos cartes ESP32 utilisent les anciens composants ESPHome [Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) et/ou
-[esphome-components (UART)](https://github.com/wrfz/esphome-components), les mettre d'abord à jour vers leur dernière version et les
-flasher. Leur firmware indique alors à l'intégration quelle entité correspond à quelle valeur, afin
-qu'elle puisse reprendre de façon fiable les statistiques des anciennes entités (voir *Reprise des
-anciennes statistiques*).
+1. Ouvre le Marketplace (*Paramètres → Marketplace*) et, via le menu ⋮, ajoute
+   `https://github.com/wrfz/daikin-heat-pump-control` comme dépôt personnalisé (catégorie *Intégration*).
+2. Installe *Daikin Heat Pump Control* et redémarre Home Assistant.
 
-### 2. Intégration
+### 2. Firmware du bridge
 
-1. Ouvrir le Marketplace (*Paramètres → Marketplace*) et, via le menu ⋮, ajouter `https://github.com/wrfz/daikin-heat-pump-control` comme dépôt
-   personnalisé (catégorie *Intégration*). Une connexion GitHub est nécessaire.
-2. Installer *Daikin Heat Pump Control* et redémarrer Home Assistant.
+1. Copie l'exemple adapté de [`examples/`](examples) à côté de ta configuration ESPHome :
+   - `daikin-can-bridge.yaml` – CAN
+   - `daikin-uart-bridge.yaml` – UART
+   - `daikin-can-uart-bridge.yaml` – les deux bus sur un ESP32
+2. Adapte les valeurs marquées `# Adjust` : nom du nœud, carte, broches et noms de tes secrets
+   (`wifi_ssid`, `wifi_password`, `daikin_api_key`, `daikin_ota_password`).
+3. Compile et flashe le firmware.
+
+À la compilation, ESPHome charge le composant du bridge depuis ce dépôt ; tout le reste se trouve
+dans l'exemple. Pour une version figée, mets `ref:` sous `external_components` sur un tag de version
+au lieu de `main`.
 
 ### 3. Configuration
 
 *Paramètres → Appareils et services → Ajouter une intégration → Daikin Heat Pump Control*.
-L'intégration liste les nœuds ESPHome trouvés ; attribuer un nœud à chaque bus. Les nœuds marqués `*`
-utilisent encore l'ancien firmware ; leurs bus démarrent dès que le firmware du bridge est flashé. Un
-nœud peut aussi être saisi par hôte, port et clé API.
-
-### 4. Firmware du bridge
-
-Ne flasher le firmware du bridge qu'une fois l'intégration mise à jour et configurée : une version
-antérieure de l'intégration ne fonctionne pas avec le firmware actuel du bridge.
-
-1. Copier l'exemple adapté de [`examples/`](examples) à côté de sa configuration ESPHome :
-   - `daikin-can-bridge.yaml` – CAN
-   - `daikin-uart-bridge.yaml` – UART
-   - `daikin-can-uart-bridge.yaml` – les deux bus sur un ESP32
-2. Adapter les valeurs marquées `# Adjust` : nom du nœud, carte, broches et noms de ses secrets
-   (`wifi_ssid`, `wifi_password`, `daikin_api_key`, `daikin_ota_password`). En remplaçant un nœud doté
-   de l'ancien firmware, conserver son `name`.
-3. Compiler et flasher.
-
-À la compilation, ESPHome charge le composant du bridge depuis ce dépôt ; tout le reste se trouve
-dans l'exemple. Le bridge ne peut pas fonctionner avec les anciens composants sur le même ESP32 ; la
-compilation s'arrête alors avec un message. Pour une version figée, mettre `ref:` sous
-`external_components` sur un tag de version au lieu de `main`.
+L'intégration liste les nœuds ESPHome trouvés ; attribue un nœud à chaque bus. Tu peux aussi saisir un
+nœud par hôte, port et clé API.
 
 ## Options
 
@@ -95,19 +78,12 @@ type: custom:daikin-heat-pump-card
 L'apparence (disposition, animations, couleurs) se règle dans l'éditeur de la carte ou, pour le
 panneau, avec l'icône d'engrenage (administrateurs).
 
-## Reprise des anciennes statistiques
-
-Si vous utilisiez les anciens composants ESPHome et avez respecté l'ordre de l'installation, le
-problème *Reprendre les mesures des anciennes entités ESPHome* apparaît dans les réparations. Il montre
-un aperçu et copie les statistiques horaires des anciennes entités vers les nouvelles. Sans le dernier
-ancien firmware (voir *Installation*, étape 1), il n'y a rien à reprendre.
-
 ## Dépannage
 
 - **Problème « Mettre à jour le firmware bridge »** : le nœud utilise un firmware de bridge plus ancien ;
-  flasher l'exemple actuel.
+  flashe l'exemple actuel.
 - **Aucune valeur UART** : les entités UART apparaissent dès que le protocole de l'unité intérieure
-  est détecté, en général en quelques secondes. Sinon, régler le protocole (I ou S) dans les options.
+  est détecté, en général en quelques secondes. Sinon, règle le protocole (I ou S) dans les options.
 - **Diagnostic** : *Télécharger le diagnostic* sur l'intégration contient l'état des bridges, les
   dernières trames et les valeurs.
 

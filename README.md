@@ -28,51 +28,34 @@ logic runs in Home Assistant.
 ## Installation
 
 > [!IMPORTANT]
-> **Coming from the previous ESPHome components?** Keep the order below. The statistics (history) of
-> your previous entities can only be taken over while the ESP32 still runs the **latest version** of
-> [Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) or [esphome-components (UART)](https://github.com/wrfz/esphome-components), set up with this
-> integration. Once the bridge firmware is flashed, nothing can be taken over any more (unless you
-> flash the latest previous firmware again).
+> **Coming from the previous ESPHome components?** Follow the [migration guide](docs/migration.md)
+> instead; it keeps the history of your previous entities.
 
-### 1. Update the previous ESPHome components (only if you used them)
-
-If your ESP32 boards run the previous ESPHome components
-[Daikin-Rotex-HPSU-CAN](https://github.com/Trunks1982/Daikin-Rotex-HPSU-CAN) and/or [esphome-components (UART)](https://github.com/wrfz/esphome-components), update them to their
-latest version and flash them first. Their firmware then tells the integration which entity belongs to
-which value, so it can take over the statistics of the previous entities reliably (see *Taking over
-the previous statistics*).
-
-### 2. Integration
+### 1. Integration
 
 1. Open the Marketplace (*Settings → Marketplace*) and add `https://github.com/wrfz/daikin-heat-pump-control` from the ⋮ menu under
-   *Custom repositories* (category *Integration*). This needs a GitHub connection.
+   *Custom repositories* (category *Integration*).
 2. Install *Daikin Heat Pump Control* and restart Home Assistant.
 
-### 3. Set up
-
-*Settings → Devices & services → Add integration → Daikin Heat Pump Control*. The integration lists
-the ESPHome nodes it finds; assign a node to each bus. Nodes marked with `*` still run the previous
-firmware; their buses start as soon as the bridge firmware is flashed. A node can also be entered by
-host, port and API key.
-
-### 4. Bridge firmware
-
-Flash the bridge firmware only after the integration is updated and set up: an older version of the
-integration does not work with the current bridge firmware.
+### 2. Bridge firmware
 
 1. Copy the matching example from [`examples/`](examples) next to your ESPHome configuration:
    - `daikin-can-bridge.yaml` – CAN
    - `daikin-uart-bridge.yaml` – UART
    - `daikin-can-uart-bridge.yaml` – both buses on one ESP32
 2. Adjust the values marked with `# Adjust`: node name, board, pins and the names of your secrets
-   (`wifi_ssid`, `wifi_password`, `daikin_api_key`, `daikin_ota_password`). When replacing a node that
-   ran the previous firmware, keep its `name`.
+   (`wifi_ssid`, `wifi_password`, `daikin_api_key`, `daikin_ota_password`).
 3. Compile and flash.
 
 ESPHome loads the bridge component from this repository when compiling; everything else is in the
-example. The bridge cannot run together with the previous components on the same ESP32; compiling
-then stops with a message. For a fixed version set `ref:` under `external_components` to a release
-tag instead of `main`.
+example. For a fixed version set `ref:` under `external_components` to a release tag instead of
+`main`.
+
+### 3. Set up
+
+*Settings → Devices & services → Add integration → Daikin Heat Pump Control*. The integration lists
+the ESPHome nodes it finds; assign a node to each bus. A node can also be entered by host, port and
+API key.
 
 ## Options
 
@@ -94,13 +77,6 @@ type: custom:daikin-heat-pump-card
 
 Appearance (layout, animations, colours) is set in the card editor or, for the panel, with the gear
 icon (admins).
-
-## Taking over the previous statistics
-
-If you used the previous ESPHome components and followed the order of the installation, a repair
-issue *Take over the measurements of the previous ESPHome entities* appears. It shows a preview and
-copies the hourly statistics of the previous entities to the new ones. Without the latest previous
-firmware (see *Installation*, step 1) there is nothing to take over.
 
 ## Troubleshooting
 
