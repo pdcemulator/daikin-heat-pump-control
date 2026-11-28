@@ -199,5 +199,15 @@ export class DaikinHeatPumpPanel extends LitElement {
       color: var(--text-primary-color);
       border-color: var(--primary-color);
     }
+    /* Phones in portrait: the schematic takes the whole height below the
+       toolbar (see the view). */
+    @media (max-width: 767px) {
+      :host {
+        --daikin-view-height: calc(100vh - var(--header-height, 56px));
+      }
+      .content {
+        padding: 0;
+      }
+    }
   `;
 }

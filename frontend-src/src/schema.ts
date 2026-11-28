@@ -90,9 +90,34 @@ const create = <K extends keyof SVGElementTagNameMap>(
   return element;
 };
 
-const show = (element: Element | undefined, visible: boolean): void => {
-  if (element) (element as SVGElement).style.display = visible ? "" : "none";
+// The schematic is updated with every state change of Home Assistant. Only
+// real changes are written: each write makes the browser restyle and repaint
+// the large SVG, which flickers on phones.
+const setAttr = (element: Element, name: string, value: string): void => {
+  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 };
+
+const removeAttr = (element: Element, name: string): void => {
+  if (element.hasAttribute(name)) element.removeAttribute(name);
+};
+
+const setStyle = (element: SVGElement, name: string, value: string): void => {
+  if (element.style.getPropertyValue(name) !== value)
+    element.style.setProperty(name, value);
+};
+
+const removeStyle = (element: SVGElement, name: string): void => {
+  if (element.style.getPropertyValue(name) !== "")
+    element.style.removeProperty(name);
+};
+
+const show = (element: Element | undefined, visible: boolean): void => {
+  if (element)
+    setStyle(element as SVGElement, "display", visible ? "" : "none");
+};
+
+// Content last written by setText, to skip unchanged texts.
+const written = new WeakMap<Element, string>();
 
 const parseJson = <T>(svg: Element, name: string): Record<string, T> => {
   try {
@@ -336,11 +361,11 @@ export class Schema {
     for (const symbol of this.svg.querySelectorAll("[data-more-info]")) {
       const entityId = entityOf(symbol.getAttribute("data-more-info") ?? "");
       if (entityId && hass.states[entityId]) {
-        symbol.setAttribute("data-entity", entityId);
-        symbol.setAttribute("cursor", "pointer");
+        setAttr(symbol, "data-entity", entityId);
+        setAttr(symbol, "cursor", "pointer");
       } else {
-        symbol.removeAttribute("data-entity");
-        symbol.removeAttribute("cursor");
+        removeAttr(symbol, "data-entity");
+        removeAttr(symbol, "cursor");
       }
     }
   }
@@ -376,10 +401,10 @@ export class Schema {
     let bottom = group.top;
     visible.forEach(({ row, value, entity }, index) => {
       const y = group.slots[index] ?? num(row.rect, "y");
-      row.rect.setAttribute("y", String(y));
+      setAttr(row.rect, "y", String(y));
       if (row.divider) {
-        row.divider.setAttribute("y1", String(y));
-        row.divider.setAttribute("y2", String(y));
+        setAttr(row.divider, "y1", String(y));
+        setAttr(row.divider, "y2", String(y));
         show(row.divider, index > 0 || group.hasLabel);
       }
       if (row.text)
@@ -387,10 +412,11 @@ export class Schema {
       bottom = y + row.height;
     });
     if (group.frame) {
-      group.frame.setAttribute("height", String(bottom - group.top));
+      setAttr(group.frame, "height", String(bottom - group.top));
       for (const leader of group.bottomLeaders) {
         const [x, y] = apply(leader.toPath, leader.start[0], bottom);
-        leader.path.setAttribute(
+        setAttr(
+          leader.path,
           "d",
           `M${x.toFixed(2)} ${y.toFixed(2)} L${leader.end}`,
         );
@@ -433,21 +459,24 @@ export class Schema {
     const rect = row.rect;
     const left =
       group.spec.alignLeft || rect.getAttribute("data-align") === "left";
-    text.setAttribute(
+    setAttr(
+      text,
       "x",
       String(left ? num(rect, "x") : num(rect, "x") + num(rect, "width") / 2),
     );
-    text.setAttribute("text-anchor", left ? "start" : "middle");
-    text.setAttribute(
+    setAttr(text, "text-anchor", left ? "start" : "middle");
+    setAttr(
+      text,
       "y",
       String(y + row.height / 2 + (group.spec.offset ?? DEFAULT_OFFSET)),
     );
-    text.setAttribute("data-entity", entity.entity_id);
-    text.setAttribute("cursor", "pointer");
-    text.setAttribute("data-state", state);
+    setAttr(text, "data-entity", entity.entity_id);
+    setAttr(text, "cursor", "pointer");
+    setAttr(text, "data-state", state);
     // Layouts that style the states themselves only get the state.
     if (state === "normal" || !this.style.ownStates) {
-      text.setAttribute(
+      setAttr(
+        text,
         "fill",
         state === "normal"
           ? (this.style.text ?? "currentColor")
@@ -456,7 +485,7 @@ export class Schema {
             : "orange",
       );
     } else {
-      text.removeAttribute("fill");
+      removeAttr(text, "fill");
     }
   }
 
@@ -472,6 +501,9 @@ export class Schema {
     separator: number | undefined,
   ): void {
     const index = separator !== undefined ? separatorIndex(content) : -1;
+    const key = JSON.stringify([content, prefix, index, separator]);
+    if (written.get(text) === key) return;
+    written.set(text, key);
     text.textContent = "";
     if (!prefix && index < 0) {
       text.textContent = content;
@@ -532,7 +564,7 @@ export class Schema {
               : state === "on";
         result = hit ? "on" : "off";
       }
-      element.setAttribute("data-state", result);
+      setAttr(element, "data-state", result);
     }
   }
 
@@ -551,9 +583,9 @@ export class Schema {
           1,
           Math.max(0, (value - rule.min) / (rule.max - rule.min)),
         );
-        this.svg.style.setProperty(name, k.toFixed(3));
+        setStyle(this.svg, name, k.toFixed(3));
       } else {
-        this.svg.style.removeProperty(name);
+        removeStyle(this.svg, name);
       }
     }
   }
@@ -580,15 +612,16 @@ export class Schema {
         ).split(" ");
         const a0 = num(flap, "data-a0");
         const a1 = num(flap, "data-a1");
-        flap.setAttribute(
+        setAttr(
+          flap,
           "transform",
           `rotate(${a0 + (a1 - a0) * position} ${px} ${py})`,
         );
       }
       const open = this.find(openId) as SVGElement | null;
       const closed = this.find(closedId) as SVGElement | null;
-      if (open) open.style.opacity = String(position);
-      if (closed) closed.style.opacity = String(1 - position);
+      if (open) setStyle(open, "opacity", String(position));
+      if (closed) setStyle(closed, "opacity", String(1 - position));
     }
   }
 }

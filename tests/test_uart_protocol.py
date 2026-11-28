@@ -8,6 +8,7 @@ from custom_components.daikin_heat_pump_control.uart.protocol import (
     Protocol,
     ProtocolDetector,
     checksum,
+    recognise,
     request,
     s_frame_length,
 )
@@ -164,3 +165,18 @@ def test_detect_without_answer() -> None:
     assert probe is None
     assert detection is not None
     assert detection.protocol is None
+
+
+def test_recognise() -> None:
+    """Complete valid answers read along show the protocol; nothing else does."""
+    i_answer = bytes((0x40, 0x61, 0x03, 0x05))
+    i_answer += bytes((checksum(i_answer),))
+    assert recognise(i_answer) is Protocol.I
+    assert recognise(i_answer[:-1]) is None
+    assert recognise(i_answer[:-1] + bytes((0x00,))) is None
+    s_answer = bytes((0x56,)) + bytes(4)
+    s_answer += bytes((checksum(s_answer),))
+    assert recognise(s_answer) is Protocol.S
+    assert recognise(s_answer[:-1]) is None
+    assert recognise(bytes((0x15, 0xEA))) is None
+    assert recognise(b"") is None

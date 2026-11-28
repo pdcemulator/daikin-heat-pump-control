@@ -135,7 +135,8 @@ Mehrere HA-Instanzen (z. B. Produktiv und Entwicklung) können an derselben Brid
 - Option „Bevorzugter Master“ (Options-Flow, Standard aus): die Integration wird nach jedem Verbinden
   Master. Für die Produktiv-Instanz gedacht, damit sie nach einem Neustart wieder steuert.
 - Wer nicht Master ist, schreibt nicht (Fehler `not_master`); Abtauoptimierung, Schreibzähler und
-  UART-Erkennung laufen nur beim Master.
+  die UART-Erkennung mit Proben laufen nur beim Master. Ein Nicht-Master ohne bekanntes Protokoll
+  erkennt es an den mitgelesenen Antworten auf die Anfragen des Masters.
 - Kein anderer Sender auf demselben ESP: `daikin_bridge` lehnt beim Validieren der Konfiguration die
   bisherigen Komponenten und weitere Sender auf dem Bus ab; reines Mitlesen (`on_frame`) bleibt
   erlaubt.

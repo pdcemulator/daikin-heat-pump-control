@@ -167,6 +167,30 @@ S_PROBE_REGISTER: Final = 0x53
 S_ANSWER_REGISTERS: Final = frozenset({0x50, 0x53, 0x54, 0x55, 0x56})
 
 
+def recognise(answer: bytes) -> Protocol | None:
+    """Return the protocol of a complete answer read along, if it shows one.
+
+    Used by an instance that does not send itself: a valid I answer means I,
+    a valid S answer of a register that only S units send means S. NAKs and
+    incomplete or invalid bytes show nothing.
+    """
+    if (
+        len(answer) >= 3
+        and answer[0] == I_ANSWER
+        and 2 <= answer[2] <= I_MAX_LENGTH
+        and len(answer) >= 2 + answer[2]
+    ):
+        raw = answer[: 2 + answer[2]]
+        if checksum(raw[:-1]) == raw[-1]:
+            return Protocol.I
+    if answer and answer[0] in S_ANSWER_REGISTERS:
+        length = s_frame_length(answer[0])
+        raw = answer[:length]
+        if len(raw) == length and checksum(raw[:-1]) == raw[-1]:
+            return Protocol.S
+    return None
+
+
 class ProbeStep(StrEnum):
     """Step of the protocol detection."""
 

@@ -34,6 +34,7 @@ from .uart.protocol import (
     FrameParser,
     Protocol,
     ProtocolDetector,
+    recognise,
 )
 from .uart.scheduler import FAILED_INTERVAL_MS, UartScheduler
 from .uart.table import (
@@ -156,6 +157,8 @@ class UartCoordinator:
         for value in self._polled.values():
             self._by_register[value.layout.register].append(value)
         self._detector = ProtocolDetector()
+        # Answer read along while another instance polls and no protocol is known.
+        self._listened = bytearray()
         self._detecting = False
         self._fallback = False
         self._halted = False
@@ -265,6 +268,7 @@ class UartCoordinator:
         self._cancel_answer_poll()
         self.scheduler.reset()
         self.parser.clear()
+        self._listened.clear()
         self._detecting = False
         self._states.clear()
         self._raw.clear()
@@ -299,7 +303,9 @@ class UartCoordinator:
             for piece in result.pieces:
                 if piece.fresh:
                     self.parser.clear()
-                if self.protocol is not None or master:
+                if self.protocol is None and not master:
+                    self._listen(piece.fresh, piece.data)
+                elif self.protocol is not None or master:
                     self._handle_bytes(
                         clock.extend(piece.timestamp), piece.data, changed
                     )
@@ -419,6 +425,16 @@ class UartCoordinator:
             self._set(SUPERHEAT, result.superheat, changed)
 
     # ----------------------------------------------------------- detection
+
+    def _listen(self, fresh: bool, data: bytes) -> None:
+        """Recognise the protocol in the answers to the requests of the master."""
+        if not self.may_detect:
+            return
+        if fresh:
+            self._listened.clear()
+        self._listened.extend(data)
+        if (protocol := recognise(bytes(self._listened))) is not None:
+            self._detected(protocol)
 
     def _should_detect(self, now: int) -> bool:
         if not self.may_detect:

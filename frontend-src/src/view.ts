@@ -228,9 +228,22 @@ export class DaikinHeatPumpView extends LitElement {
       width: 100%;
       height: auto;
     }
-    :host([fit]) .schema svg {
+    /* Panel: as large as fits into the page, centred. */
+    :host([fit]) .schema {
       height: var(--daikin-view-height, auto);
-      max-height: var(--daikin-view-height, none);
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    :host([fit]) .schema svg {
+      height: 100%;
+    }
+    /* Phones in portrait: full height so every value stays readable without
+       zooming; the sides can be scrolled. */
+    @media (max-width: 767px) {
+      :host([fit]) .schema svg {
+        width: auto;
+        max-width: none;
+      }
     }
     .message {
       padding: 16px;

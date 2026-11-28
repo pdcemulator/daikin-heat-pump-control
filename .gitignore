@@ -12,3 +12,4 @@ esphome/.esphome/
 esphome/**/.esphome/
 esphome/secrets.yaml
 .venv/
+AGENTS.md

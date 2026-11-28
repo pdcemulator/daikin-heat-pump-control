@@ -22,6 +22,7 @@ from homeassistant.helpers import issue_registry as ir
 from helpers import DOMAIN, MAC_CAN, call_with_bus, daikin_entry, state_of
 from sim.esp import FIRMWARE_BRIDGE_V1, SimulatedEsp
 from sim.heat_pump import HeatPump, uart_checksum
+from sim.indoor import load_s
 
 OTHER = "other-instance"
 TV = "sensor.daikin_can_tv"
@@ -368,3 +369,41 @@ async def test_uart_master_lost_during_request(
     await _run(hass, freezer, other, 0.4)
     assert not coordinator.master
     assert coordinator.scheduler.open is None
+
+
+@pytest.mark.parametrize("protocol", ["i", "s"])
+async def test_uart_protocol_recognised_while_listening(
+    hass: HomeAssistant,
+    uart_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+    protocol: str,
+) -> None:
+    """Without a known protocol a listening instance takes it from the answers."""
+    if protocol == "s":
+        load_s(heat_pump)
+    other = OtherInstance(uart_esp)
+    other.claim()
+    entry = await _setup(
+        hass,
+        uart=uart_esp,
+        options={"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "auto"},
+    )
+    # A NAK shows nothing; the instance keeps waiting.
+    other.uart_data = "0340FF00" if protocol == "i" else "02FF00"
+    await _run(hass, freezer, other, 0.6)
+    assert "uart_detected_protocol" not in entry.data
+    register = 0x61 if protocol == "i" else 0x54
+    other.uart_data = (
+        _uart_request(register) if protocol == "i" else _s_request(register)
+    )
+    await _run(hass, freezer, other, 0.6)
+    await hass.async_block_till_done()
+    assert entry.data["uart_detected_protocol"] == protocol
+    # Nothing was sent by this instance.
+    assert uart_esp.clients.master == OTHER
+
+
+def _s_request(register: int) -> str:
+    request = bytes((0x02, register))
+    return (request + bytes((uart_checksum(request),))).hex().upper()
