@@ -402,16 +402,13 @@ Während der Tests wechselt der Nutzer zwischen Bridge-Firmware und bisheriger F
 Die Langzeit-Statistiken (Stundenwerte) der bisherigen ESPHome-Entities werden auf Wunsch zu den
 neuen Entities übernommen. Der genaue Verlauf der letzten Tage (`states`) wird nicht übernommen.
 
-Zuordnung alt → neu, in dieser Reihenfolge:
-1. **Registry:** Solange die bisherige Firmware läuft, tragen ihre Entities die unique_id
-   `<MAC>/0/<Art>/<Originalname>`. MAC = Knoten, Originalname über die Übersetzungstabellen der
-   bisherigen Komponenten (de/en/fr/it) → Schlüssel. Die Integration merkt sich diese Zuordnung im
-   Store, damit sie nach dem Flashen erhalten bleibt (ESPHome entfernt dann die alten Entities).
-2. **Statistik-IDs:** Ohne gemerkte Zuordnung: erwartete alte Entity-ID aus dem Namen des
-   ESPHome-Geräts mit derselben MAC und dem Originalnamen je Sprache; zugeordnet, wenn es dazu
-   Statistiken gibt.
-3. **Von Hand:** Für die übrigen Werte wählt der Nutzer im Dialog eine Statistik ohne Entity mit
-   passender Einheit, oder keine.
+Zuordnung alt → neu nur über das Manifest der bisherigen Firmware (`rotex_can_manifest`,
+`rotex_uart_manifest`: Schlüssel → Name der Entity in der YAML des Nutzers). Solange die bisherige
+Firmware läuft, liest die Integration das Manifest und sucht die Entities in der Registry
+(unique_id `<MAC>/0/sensor/<Name>`, MAC = Knoten). Die Zuordnung kommt in den Store, damit sie nach dem
+Flashen der Bridge erhalten bleibt. Ohne Manifest wird nichts übernommen; es wird nichts aus Namen
+oder IDs erraten und nichts von Hand zugeordnet. Wer schon geflasht hat, flasht vorübergehend die
+neueste bisherige Firmware.
 
 Ablauf: Gibt es Stunden zu übernehmen, meldet die Integration ein Repair-Issue „Bisherige Messdaten
 übernehmen“ (geprüft beim Einrichten und nach dem Erfassen alter Entities). Der Dialog zeigt eine Vorschau (Wert, Quelle, Zeitraum, Stunden), der Nutzer bestätigt,
@@ -423,8 +420,8 @@ Regeln beim Schreiben: nur Stunden vor der ersten eigenen Stunde der neuen Entit
 der nächsten; Einheiten, die nur anders heißen (°C/K bei Differenzen), werden übernommen, andere
 nicht; Zähler bekommen eine fortlaufende Summe ohne Sprung beim Wechsel.
 
-Empfehlung an den Nutzer (README, Release-Notizen): Integration vor dem Flashen einrichten, dann
-greift Stufe 1.
+Empfehlung an den Nutzer (README, Release-Notizen): bisherige Komponenten auf die neueste Version
+aktualisieren, Integration einrichten, erst dann die Bridge flashen.
 
 ## 10. Dashboard (Panel und Card)
 

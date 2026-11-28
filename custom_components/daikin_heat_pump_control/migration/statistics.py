@@ -220,31 +220,3 @@ async def async_import(hass: HomeAssistant, jobs: Iterable[Job]) -> int:
         )
     await instance.async_block_till_done()
     return hours
-
-
-def list_orphans(hass: HomeAssistant, entity_ids: set[str]) -> dict[str, str | None]:
-    """Return recorder statistics without entity -> their unit (executor)."""
-    return {
-        statistic_id: meta["unit_of_measurement"]
-        for statistic_id, (_, meta) in get_metadata(
-            hass, statistic_source="recorder"
-        ).items()
-        if statistic_id not in entity_ids
-    }
-
-
-async def async_list_orphans(
-    hass: HomeAssistant, entity_ids: set[str]
-) -> dict[str, str | None]:
-    """Return recorder statistics without entity -> their unit."""
-    return await get_instance(hass).async_add_executor_job(
-        list_orphans, hass, entity_ids
-    )
-
-
-async def async_existing(hass: HomeAssistant, statistic_ids: set[str]) -> set[str]:
-    """Return those of the statistic ids that have statistics."""
-    found = await get_instance(hass).async_add_executor_job(
-        lambda: get_metadata(hass, statistic_ids=statistic_ids)
-    )
-    return set(found)

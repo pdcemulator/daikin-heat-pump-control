@@ -1028,10 +1028,6 @@
       "title": "Take over the measurements of the previous ESPHome entities",
       "fix_flow": {
         "step": {
-          "assign": {
-            "title": "Assign the remaining values",
-            "description": "No previous statistics were found for these values. Pick the previous statistics that belong to them, or leave them empty."
-          },
           "confirm": {
             "title": "Take over the measurements",
             "description": "The hourly statistics of the previous entities are copied to {count} new entities ({hours} hours). Only hours before the first own hour of a new entity are written; nothing is overwritten.\n\n{preview}"

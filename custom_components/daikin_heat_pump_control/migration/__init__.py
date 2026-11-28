@@ -1,4 +1,9 @@
-"""Take over the statistics of the entities of the previous ESPHome components."""
+"""Take over the statistics of the entities of the previous ESPHome components.
+
+Only entities named in the manifest of the previous firmware are taken over.
+The manifest is read while the previous firmware runs; the assignment is
+stored, so it is still known after the bridge firmware is flashed.
+"""
 
 from collections.abc import Mapping
 import logging
@@ -12,8 +17,8 @@ from ..bridge.node import BridgeNode
 from ..const import DOMAIN, Bus
 from ..entity import bus_unique_id
 from ..storage import MigrationStorage
-from .mapping import STATISTICS_DOMAIN, capture, device_names, expected_entity_ids
-from .statistics import async_existing, async_plan
+from .mapping import STATISTICS_DOMAIN, capture
+from .statistics import async_plan
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -21,7 +26,7 @@ ISSUE_LEGACY_STATISTICS: Final = "legacy_statistics"
 
 
 class LegacyMigration:
-    """Find the previous statistics of the new entities and offer to take them over."""
+    """Offer to take over the statistics of the entities named in the manifests."""
 
     def __init__(
         self,
@@ -41,10 +46,6 @@ class LegacyMigration:
         """Return True if the recorder keeps statistics."""
         return "recorder" in self.hass.config.components
 
-    def nodes_buses(self) -> set[Bus]:
-        """Return the buses of the nodes."""
-        return {bus for node in self.nodes.values() for bus in node.assigned_buses}
-
     def targets(self, bus: Bus) -> dict[str, str]:
         """Return key -> entity id of the new sensors of a bus."""
         prefix = bus_unique_id(self.entry, bus, "")
@@ -60,47 +61,37 @@ class LegacyMigration:
     async def async_capture(
         self, node: BridgeNode, manifest: Mapping[Bus, Mapping[str, str]]
     ) -> None:
-        """Remember the previous entities of a node running the previous firmware."""
+        """Remember the previous entities named in the manifests of a node."""
         new = False
-        for bus in node.assigned_buses:
-            found = capture(self.hass, node.mac, bus, manifest.get(bus))
-            if found:
-                _LOGGER.debug(
-                    "%s: %d previous %s entities found", node.title, len(found), bus
-                )
+        for bus, names in manifest.items():
+            if bus not in node.assigned_buses or not names:
+                continue
+            found = capture(self.hass, node.mac, names)
+            _LOGGER.debug(
+                "%s: %d previous %s entities found", node.title, len(found), bus
+            )
             new = await self.storage.async_capture(bus, found) or new
         if new:
             await self.async_check()
 
-    async def async_pairs(self) -> dict[str, list[str]]:
-        """Return new entity id -> previous statistic ids, captured ones first."""
+    def pairs(self) -> dict[str, list[str]]:
+        """Return new entity id -> previous statistic ids."""
         pairs: dict[str, list[str]] = {}
-        for node in self.nodes.values():
-            names = device_names(self.hass, node.mac, node.name)
-            for bus in sorted(node.assigned_buses):
-                targets = self.targets(bus)
-                sources: dict[str, list[str]] = {}
-                for entity_id, key in self.storage.captured.get(bus, {}).items():
-                    sources.setdefault(key, []).append(entity_id)
-                expected = expected_entity_ids(names, bus)
-                for entity_id in sorted(await async_existing(self.hass, set(expected))):
-                    key = expected[entity_id]
-                    if entity_id not in sources.get(key, []):
-                        sources.setdefault(key, []).append(entity_id)
-                for key, ids in sources.items():
-                    if (target := targets.get(key)) is not None:
-                        pairs.setdefault(target, [])
-                        pairs[target] += [i for i in ids if i not in pairs[target]]
+        for bus in Bus:
+            targets = self.targets(bus)
+            for entity_id, key in self.storage.captured.get(bus, {}).items():
+                if (target := targets.get(key)) is not None:
+                    pairs.setdefault(target, []).append(entity_id)
         return pairs
 
     async def async_check(self) -> None:
-        """Offer the take-over as repair issue while there is something to take."""
-        if self.storage.done or not self.available:
-            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_LEGACY_STATISTICS)
-            return
-        # Only while there are hours to write: statistics taken over before
-        # (or by other means) leave nothing to do.
-        if not await async_plan(self.hass, await self.async_pairs()):
+        """Offer the take-over as repair issue while there are hours to write."""
+        if (
+            self.storage.done
+            or not self.available
+            or not (pairs := self.pairs())
+            or not await async_plan(self.hass, pairs)
+        ):
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_LEGACY_STATISTICS)
             return
         ir.async_create_issue(

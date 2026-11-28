@@ -1028,10 +1028,6 @@
       "title": "Reprendre les mesures des anciennes entités ESPHome",
       "fix_flow": {
         "step": {
-          "assign": {
-            "title": "Attribuer les valeurs restantes",
-            "description": "Aucune ancienne statistique n'a été trouvée pour ces valeurs. Choisir l'ancienne statistique correspondante ou laisser vide."
-          },
           "confirm": {
             "title": "Reprendre les mesures",
             "description": "Les statistiques horaires des anciennes entités sont copiées vers {count} nouvelles entités ({hours} heures). Seules les heures précédant la première heure propre d'une nouvelle entité sont écrites ; rien n'est écrasé.\n\n{preview}"

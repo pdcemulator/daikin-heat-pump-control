@@ -1028,10 +1028,6 @@
       "title": "Riprendere le misure delle precedenti entità ESPHome",
       "fix_flow": {
         "step": {
-          "assign": {
-            "title": "Assegnare i valori restanti",
-            "description": "Per questi valori non sono state trovate statistiche precedenti. Scegliere la statistica precedente corrispondente o lasciare vuoto."
-          },
           "confirm": {
             "title": "Riprendere le misure",
             "description": "Le statistiche orarie delle entità precedenti vengono copiate in {count} nuove entità ({hours} ore). Vengono scritte solo le ore precedenti la prima ora propria di una nuova entità; nulla viene sovrascritto.\n\n{preview}"

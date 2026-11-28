@@ -1028,10 +1028,6 @@
       "title": "Messwerte der bisherigen ESPHome-Entities übernehmen",
       "fix_flow": {
         "step": {
-          "assign": {
-            "title": "Übrige Werte zuordnen",
-            "description": "Für diese Werte wurden keine bisherigen Statistiken gefunden. Die zugehörige bisherige Statistik auswählen oder leer lassen."
-          },
           "confirm": {
             "title": "Messwerte übernehmen",
             "description": "Die Stundenstatistiken der bisherigen Entities werden zu {count} neuen Entities kopiert ({hours} Stunden). Geschrieben werden nur Stunden vor der ersten eigenen Stunde einer neuen Entity; nichts wird überschrieben.\n\n{preview}"
