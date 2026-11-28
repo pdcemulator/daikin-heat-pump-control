@@ -122,6 +122,12 @@ mypy -p custom_components.daikin_heat_pump_control
 cd frontend-src && npm ci && npm run lint && npm test && npm run build
 ```
 
+## Marchi
+
+Questo progetto non è affiliato, approvato né collegato a Daikin Industries, Ltd. o alle sue società
+controllate. Daikin, Rotex, Altherma ed ECH₂O sono marchi dei rispettivi proprietari; sono citati solo
+per indicare con quali apparecchi funziona l'integrazione.
+
 ## Licenza
 
 [Apache License 2.0](LICENSE)
