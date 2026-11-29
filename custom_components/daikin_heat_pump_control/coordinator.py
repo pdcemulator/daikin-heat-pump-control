@@ -20,6 +20,7 @@ from .can.table import (
     CAN_VALUES,
     CAN_VALUES_BY_KEY,
     SYSTEM_TIME_PARTS,
+    CanValue,
     Decoded,
     Group,
     Platform,
@@ -37,6 +38,16 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     TV_MAX_POLL_INTERVAL,
+    Bus,
+)
+from .debug import (
+    RX,
+    TX,
+    BusLog,
+    LineBuilder,
+    entity_name_key,
+    format_state,
+    value_entry,
 )
 from .logic.defrost import ANTIFREEZE_OFF, DefrostOptimizer
 from .logic.derived import DERIVED, SMOOTHED, Derived, WindowMax, system_time
@@ -159,6 +170,13 @@ def needed_values(active: Iterable[str]) -> set[str]:
     return needed
 
 
+def _entity_platform(platform: Platform) -> str | None:
+    """Return the entity platform of a table value, None for internal values."""
+    if platform is Platform.INTERNAL:
+        return None
+    return "sensor" if platform is Platform.ENUM else platform.value
+
+
 def _same(first: object, second: object) -> bool:
     if isinstance(first, float) and isinstance(second, float):
         return math.isclose(first, second, abs_tol=1e-6)
@@ -177,9 +195,13 @@ class CanCoordinator:
         intervals: Mapping[str, float],
         storage: CanStorage,
         settings: ErrorSettings | None = None,
+        log: BusLog | None = None,
     ) -> None:
         """Initialize the coordinator for the given active entity keys."""
         self.hass = hass
+        self._log = log
+        self._lines: LineBuilder | None = None
+        self._overflows: int | None = None
         self.channel = channel
         self.storage = storage
         active = expand_active(active)
@@ -193,6 +215,7 @@ class CanCoordinator:
         self.scheduler = CanScheduler(
             (value for value in CAN_VALUES if value.key in needed), poll_intervals
         )
+        self.scheduler.on_lost = self._on_lost
         self._derived: dict[str, list[Derived]] = defaultdict(list)
         for derived in DERIVED:
             if derived.key in active or derived.smoothed in active:
@@ -306,15 +329,24 @@ class CanCoordinator:
     def _handle_result(self, result: CanExchangeResult) -> None:
         clock = self.channel.clock
         now = clock.extend(result.now)
+        lines = self._lines = (
+            self._log.builder(Bus.CAN, now) if self._log is not None else None
+        )
+        self._log_overflows(lines, result.overflows + result.dropped)
         changed: set[str] = set()
         for item in result.sent:
-            key = self.scheduler.handle_sent(clock.extend(item.timestamp), item.frame)
+            timestamp = clock.extend(item.timestamp)
+            if lines is not None:
+                lines.frame(TX, timestamp, item.frame.data, can_id=item.frame.can_id)
+            key = self.scheduler.handle_sent(timestamp, item.frame)
             if key is not None:
                 self.storage.record_write(key)
                 changed.add(WRITES_TODAY)
         for item in result.received:
             timestamp = clock.extend(item.timestamp)
             match = self.scheduler.handle_frame(timestamp, item.frame)
+            if lines is not None:
+                self._log_frame(lines, timestamp, item.frame, match)
             if match is None:
                 continue
             value, decoded = match
@@ -334,6 +366,57 @@ class CanCoordinator:
             and (frames := self.scheduler.next_request(now))
         ):
             self.channel.async_send(frames)
+        self._lines = None
+        if self._log is not None:
+            self._log.async_emit(lines)
+
+    # --------------------------------------------------------- debug log
+
+    def _log_overflows(self, lines: LineBuilder | None, count: int) -> None:
+        previous, self._overflows = self._overflows, count
+        if lines is not None and previous is not None and count > previous:
+            lines.event("overflow", count=count - previous)
+
+    @staticmethod
+    def _log_frame(
+        lines: LineBuilder,
+        timestamp: int,
+        frame: CanFrame,
+        match: tuple[CanValue, Decoded | None] | None,
+    ) -> None:
+        if match is None:
+            lines.frame(
+                RX,
+                timestamp,
+                frame.data,
+                can_id=frame.can_id,
+                event={"kind": "unknown"},
+            )
+            return
+        value, decoded = match
+        name = entity_name_key(_entity_platform(value.platform), value.key)
+        if decoded is None:
+            lines.frame(
+                RX,
+                timestamp,
+                frame.data,
+                can_id=frame.can_id,
+                values=[value_entry(value.key, name, "—")],
+                event={"kind": "implausible", "key": value.key},
+            )
+            return
+        text = format_state(decoded.state, value.unit, value.precision)
+        lines.frame(
+            RX,
+            timestamp,
+            frame.data,
+            can_id=frame.can_id,
+            values=[value_entry(value.key, name, text)],
+        )
+
+    def _on_lost(self, key: str, write: bool) -> None:
+        if (lines := self._lines) is not None:
+            lines.event("no_read_back" if write else "no_answer", key=key)
 
     def _apply(
         self, key: str, decoded: Decoded, timestamp: int, changed: set[str]

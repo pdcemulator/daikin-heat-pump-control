@@ -534,6 +534,53 @@ Umsetzung (Teil 5):
   eingecheckt. CI-Job `frontend`: `npm ci`, Lint (ESLint, Prettier), Vitest, Build, danach
   `git diff --exit-code` auf `frontend/`.
 
+### 10.1 Debug-Panel
+
+Anforderung: die Kommunikation wie in den Logs der bisherigen Komponenten mitlesen, ohne ESPHome-Log
+und ohne Firmware-Änderung.
+
+- Option `show_debug_panel` im Schritt „Dashboard“ des Options-Flows, direkt unter `show_panel`,
+  Standard aus. Ist sie an, registriert die Integration ein zweites Panel: URL `daikin-debugger`,
+  Titel „Daikin Debugger“ (in allen Sprachen), Icon `mdi:bug`, `require_admin=True`.
+- Die Log-Zeilen entstehen in der Integration: sie bekommt jeden CAN-Frame (gesendet und empfangen)
+  und jedes UART-Stück mit ESP-Zeitstempel und dekodiert sie selbst. Die Bridge bleibt unverändert.
+- Aufgezeichnet wird nur, solange ein Debug-Panel zuhört und die Checkbox des Busses an ist; sonst
+  entstehen keine Zeilen (keine Last, kein Puffer in der Integration).
+- WebSocket (nur Admins):
+  - `daikin_heat_pump_control/debug/info` → `{"buses": ["can", "uart"]}` (eingerichtete Busse; ohne
+    geladenen Eintrag Fehler `not_loaded`);
+  - `daikin_heat_pump_control/debug/subscribe` mit `buses` (Liste) → Ereignisse `{"lines": […]}`, je
+    Austausch mit der Bridge ein Ereignis. Der Verteiler liegt in `hass.data` und übersteht das
+    Neuladen des Eintrags; eine offene Seite liest danach weiter.
+- Eine Zeile: `bus`, `dir` (`rx`, `tx` oder `event`), `time` (HA-Uhr in ms, aus dem ESP-Zeitstempel
+  zurückgerechnet), `esp` (ESP-Zeit in ms), bei Frames `data` (hex; CAN zusätzlich `can_id`), dazu
+  `values` (dekodierte Werte: `key`, `name` = Übersetzungsschlüssel des Entity-Namens oder leer,
+  `value` als Text mit Einheit) und bei Ereignissen `event` mit `key`/`register`/`count`.
+  Ereignisse: `unknown` (CAN-Frame ohne abgefragten Wert), `implausible`, `no_answer`,
+  `no_read_back`, `checksum` (S-Frame mit falscher Prüfsumme, trotzdem genutzt), `dropped`
+  (verworfene UART-Bytes, auch I-Frames mit falscher Prüfsumme), `nak`, `short_payload`, `overflow`
+  (Pufferüberlauf der Bridge), `detection` (UART-Bytes während der Protokollerkennung bzw. beim
+  Mitlesen ohne Protokoll).
+- Seite: zwei Checkboxen „CAN-Logs aktivieren“ / „UART-Logs aktivieren“ (eine Checkbox ohne den Bus
+  ist gesperrt), Textfilter (findet auch die Schlüssel), Pause/Fortsetzen (die Zeilen werden weiter
+  gesammelt), Leeren, Kopieren (Text der Liste), Exportieren, Importieren, automatisches Scrollen
+  (Standard an), „Neueste zuerst“ (Standard an; Reihenfolge der Liste, Kopieren folgt ihr) und die
+  Auswahl „Werte“: Name oder Schlüssel. Die Liste behält höchstens 5000 Zeilen.
+- Werte: Name = Entity-Name aus den Übersetzungen der Integration
+  (`component.<domain>.entity.<platform>.<key>.name` über `hass.localize`, in der Sprache des
+  Nutzers, nicht der in HA umbenannte Name), ohne Übersetzung der Schlüssel; Schlüssel = Schlüssel
+  der Werte-Tabelle (z. B. `defrost_operation`), zugleich `translation_key` und Ende der unique_id
+  `<entry_id>_<bus>_<key>`. Die Auswahl ändert nur die Anzeige; die Zeilen tragen immer den
+  Schlüssel. Ereignistexte im Bundle (de/en/fr/it).
+- Export: JSON-Datei `daikin-debug-<Zeit>.json` mit `format` = `daikin_heat_pump_control.debug_log`,
+  `version` 1, `exported` und `lines` (alle Zeilen der Liste, ungefiltert, älteste zuerst, eine
+  Zeile je Textzeile). Import liest nur solche Dateien; die Datei ersetzt die Anzeige, die Liste
+  steht still (wie Pause), die Live-Zeilen laufen im Hintergrund weiter und erscheinen mit
+  „Fortsetzen“.
+- Die Checkboxen und die Auswahl „Werte“ merkt sich der Browser (`localStorage`, Schlüssel
+  `daikin_heat_pump_control.debugger`); beim nächsten Öffnen liest das Panel die gemerkten Busse
+  sofort, sofern sie eingerichtet sind.
+
 ## 11. Tests (ohne Hardware)
 
 Grundsatz: so weit wie möglich gegen eine simulierte Wärmepumpe und simulierte ESPs; Mocks nur, wo
@@ -654,6 +701,7 @@ Tests und Frontend-Build.
 | Frontend-Build | Vite, ein ES-Modul ohne Hash, `?v=<Version>`, Build eingecheckt und in CI geprüft |
 | UART-Protokoll automatisch | Ergebnis gespeichert, einmal neu laden, nur passende Entities; neu erkennen bei Optionsänderung oder dauerhaftem Ausfall |
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
+| Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange ein Panel zuhört (10.1) |
 
 ## 14. Umsetzung in Teilen (je Teil eine Session)
 

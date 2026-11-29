@@ -28,6 +28,11 @@ export interface HomeAssistant {
   connection: Connection;
   callWS<T>(message: Record<string, unknown>): Promise<T>;
   formatEntityState?(stateObj: HassEntity, state?: string): string;
+  localize?(key: string): string;
+  loadBackendTranslation?(
+    category: string,
+    integration?: string,
+  ): Promise<unknown>;
 }
 
 /** Answer of the WebSocket command `daikin_heat_pump_control/entities`. */

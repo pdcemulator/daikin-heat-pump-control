@@ -9,8 +9,9 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
 from .bridge.client import BridgeError
-from .const import DOMAIN
+from .const import DOMAIN, Bus
 from .dashboard import dashboard_entities, info_rows
+from .debug import Line, bus_log
 from .panel import APPEARANCE_SCHEMA
 from .runtime import DaikinConfigEntry
 
@@ -25,6 +26,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_panel_config)
     websocket_api.async_register_command(hass, ws_subscribe_master)
     websocket_api.async_register_command(hass, ws_claim_master)
+    websocket_api.async_register_command(hass, ws_debug_info)
+    websocket_api.async_register_command(hass, ws_debug_subscribe)
 
 
 def _loaded_entry(
@@ -156,3 +159,45 @@ async def ws_claim_master(
         connection.send_error(msg["id"], "claim_failed", str(err))
         return
     connection.send_result(msg["id"], master_status(entry))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/debug/info"})
+@callback
+def ws_debug_info(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return the buses the debug panel can show."""
+    if (entry := _loaded_entry(hass, connection, msg["id"])) is None:
+        return
+    connection.send_result(
+        msg["id"],
+        {"buses": [bus.value for bus in Bus if bus in entry.runtime_data.channels]},
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/subscribe",
+        probatio.Required("buses"): [probatio.In([bus.value for bus in Bus])],
+    }
+)
+@callback
+def ws_debug_subscribe(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the log lines of the buses while the subscription lasts."""
+
+    @callback
+    def _lines(lines: list[Line]) -> None:
+        connection.send_event(msg["id"], {"lines": lines})
+
+    connection.subscriptions[msg["id"]] = bus_log(hass).async_subscribe(
+        {Bus(bus) for bus in msg["buses"]}, _lines
+    )
+    connection.send_result(msg["id"])

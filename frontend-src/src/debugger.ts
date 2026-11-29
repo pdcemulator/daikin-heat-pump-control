@@ -1,0 +1,660 @@
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { property, query, state } from "lit/decorators.js";
+
+import { bundleLanguage, localize } from "./localize";
+import type { HomeAssistant, UnsubscribeFunc } from "./types";
+import { DOMAIN } from "./view";
+
+/** The list keeps at most this many lines; older ones are dropped. */
+export const MAX_LINES = 5000;
+
+export type DebugBus = "can" | "uart";
+
+/** A decoded value of a log line. */
+export interface DebugValue {
+  key: string;
+  /** Translation key of the entity name, empty without an entity. */
+  name: string;
+  value: string;
+}
+
+/** A line of the bus log (WebSocket `debug/subscribe`). */
+export interface DebugLine {
+  bus: DebugBus;
+  dir: "rx" | "tx" | "event";
+  /** Home Assistant time in ms. */
+  time: number;
+  /** ESP time in ms. */
+  esp: number;
+  data?: string;
+  can_id?: string;
+  values?: DebugValue[];
+  event?: {
+    kind: string;
+    key?: string;
+    register?: string;
+    count?: number;
+  };
+}
+
+type Localize = (key: string) => string;
+
+const pad = (value: number, length = 2): string =>
+  String(value).padStart(length, "0");
+
+/** Local time of a line as `HH:MM:SS.mmm`. */
+export function formatTime(time: number): string {
+  const date = new Date(time);
+  return (
+    `${pad(date.getHours())}:${pad(date.getMinutes())}:` +
+    `${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`
+  );
+}
+
+/** Text of an event, with the value, register or count it names. */
+export function eventText(
+  language: string,
+  event: NonNullable<DebugLine["event"]>,
+): string {
+  const target =
+    event.key ?? (event.register !== undefined ? `0x${event.register}` : "");
+  return localize(language, `debugger.event_${event.kind}`)
+    .replace("{target}", target)
+    .replace("{count}", String(event.count ?? ""))
+    .replace(/[:\s]+$/, "");
+}
+
+/**
+ * One line of text as the list and the copy show it. Values are named by
+ * `entityName` (the entity name of the integration); without a name, or
+ * with the default, by their key.
+ */
+export function formatLine(
+  line: DebugLine,
+  language: string,
+  entityName: Localize = () => "",
+): string {
+  const parts = [
+    formatTime(line.time),
+    `[${line.esp}]`,
+    line.bus.toUpperCase().padEnd(4),
+    line.dir === "event" ? "--" : line.dir.toUpperCase(),
+  ];
+  if (line.can_id !== undefined) parts.push(line.can_id);
+  if (line.data !== undefined) parts.push(line.data);
+  let text = parts.join(" ");
+  for (const value of line.values ?? []) {
+    const name = (value.name && entityName(value.name)) || value.key;
+    text += ` | ${name}: ${value.value}`;
+  }
+  if (line.event) text += ` | ${eventText(language, line.event)}`;
+  return text;
+}
+
+/** Whether a line is a fault rather than plain traffic. */
+export function isWarning(line: DebugLine): boolean {
+  const kind = line.event?.kind;
+  return kind !== undefined && kind !== "detection" && kind !== "unknown";
+}
+
+/** Format of an exported log file. */
+export const LOG_FORMAT = "daikin_heat_pump_control.debug_log";
+export const LOG_VERSION = 1;
+
+/** Return a log file: JSON with one line of the log per line of text. */
+export function exportLog(lines: DebugLine[], exported = new Date()): string {
+  const head = JSON.stringify({
+    format: LOG_FORMAT,
+    version: LOG_VERSION,
+    exported: exported.toISOString(),
+  }).slice(0, -1);
+  const body = lines.map((line) => JSON.stringify(line)).join(",\n");
+  return `${head},"lines":[\n${body}\n]}\n`;
+}
+
+const isLine = (value: unknown): value is DebugLine => {
+  if (!value || typeof value !== "object") return false;
+  const line = value as Record<string, unknown>;
+  return (
+    (line.bus === "can" || line.bus === "uart") &&
+    (line.dir === "rx" || line.dir === "tx" || line.dir === "event") &&
+    typeof line.time === "number" &&
+    typeof line.esp === "number"
+  );
+};
+
+/** Return the lines of a log file; throws if it is none. */
+export function parseLog(text: string): DebugLine[] {
+  const file: unknown = JSON.parse(text);
+  const log = (file ?? {}) as Record<string, unknown>;
+  if (log.format !== LOG_FORMAT || log.version !== LOG_VERSION) {
+    throw new Error("not a log file of the debugger");
+  }
+  if (!Array.isArray(log.lines) || !log.lines.every(isLine)) {
+    throw new Error("invalid lines");
+  }
+  return log.lines;
+}
+
+/** Key of the panel settings in the local storage of the browser. */
+export const SETTINGS_KEY = "daikin_heat_pump_control.debugger";
+
+/** How the values are named: entity name or key of the integration. */
+export type NameMode = "name" | "key";
+
+/** The checkboxes and the naming of the panel; kept per browser. */
+export interface DebuggerSettings {
+  can: boolean;
+  uart: boolean;
+  autoScroll: boolean;
+  newestFirst: boolean;
+  names: NameMode;
+}
+
+const DEFAULT_SETTINGS: DebuggerSettings = {
+  can: false,
+  uart: false,
+  autoScroll: true,
+  newestFirst: true,
+  names: "name",
+};
+
+type Flag = "can" | "uart" | "autoScroll" | "newestFirst";
+
+/** Return the stored settings; missing or broken entries get the default. */
+export function loadSettings(
+  storage: Storage = localStorage,
+): DebuggerSettings {
+  let stored: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(SETTINGS_KEY) ?? "{}");
+    if (parsed && typeof parsed === "object") {
+      stored = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Unreadable: the defaults apply.
+  }
+  const flag = (key: Flag): boolean =>
+    typeof stored[key] === "boolean" ? stored[key] : DEFAULT_SETTINGS[key];
+  return {
+    can: flag("can"),
+    uart: flag("uart"),
+    autoScroll: flag("autoScroll"),
+    newestFirst: flag("newestFirst"),
+    names:
+      stored.names === "name" || stored.names === "key"
+        ? stored.names
+        : DEFAULT_SETTINGS.names,
+  };
+}
+
+/** Store the settings; a browser without storage keeps them for the page only. */
+export function saveSettings(
+  settings: DebuggerSettings,
+  storage: Storage = localStorage,
+): void {
+  try {
+    storage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage full or blocked.
+  }
+}
+
+/** CSS classes of a line in the list. */
+export function lineClass(line: DebugLine): string {
+  return `line ${line.dir}${isWarning(line) ? " warning" : ""}`;
+}
+
+/** Sidebar panel with the CAN and UART traffic (administrators only). */
+export class DaikinDebuggerPanel extends LitElement {
+  @property({ attribute: false }) hass?: HomeAssistant;
+  @property({ type: Boolean }) narrow = false;
+
+  private settings = loadSettings();
+
+  @state() private buses: DebugBus[] = [];
+  @state() private enabled: Record<DebugBus, boolean> = {
+    can: this.settings.can,
+    uart: this.settings.uart,
+  };
+  @state() private lines: DebugLine[] = [];
+  @state() private snapshot?: DebugLine[];
+  @state() private missed = 0;
+  @state() private filter = "";
+  @state() private autoScroll = this.settings.autoScroll;
+  @state() private newestFirst = this.settings.newestFirst;
+  @state() private names: NameMode = this.settings.names;
+  /** A loaded log file, shown instead of the live lines until resumed. */
+  @state() private imported?: { file: string; lines: DebugLine[] };
+  @state() private importError = false;
+  @state() private notLoaded = false;
+  @state() private copied = false;
+
+  @query(".list") private list?: HTMLElement;
+  @query(".import-file") private importFile?: HTMLInputElement;
+
+  private loaded = false;
+  private unsubscribe?: Promise<UnsubscribeFunc | undefined>;
+
+  private get language(): string {
+    return bundleLanguage(this.hass?.locale?.language ?? this.hass?.language);
+  }
+
+  private t(key: string): string {
+    return localize(this.language, `debugger.${key}`);
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.stop();
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (this.loaded) this.restart();
+  }
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has("hass") && this.hass && !this.loaded) {
+      this.loaded = true;
+      void this.load();
+    }
+  }
+
+  protected override updated(): void {
+    if (this.autoScroll && !this.paused && this.list) {
+      // Follow the newest line, at the top or at the bottom.
+      this.list.scrollTop = this.newestFirst ? 0 : this.list.scrollHeight;
+    }
+  }
+
+  private async load(): Promise<void> {
+    if (!this.hass) return;
+    void this.hass.loadBackendTranslation?.("entity", DOMAIN);
+    try {
+      const result = await this.hass.callWS<{ buses: DebugBus[] }>({
+        type: `${DOMAIN}/debug/info`,
+      });
+      this.buses = result.buses;
+    } catch {
+      this.notLoaded = true;
+    }
+    this.restart();
+  }
+
+  private save(): void {
+    this.settings = {
+      can: this.enabled.can,
+      uart: this.enabled.uart,
+      autoScroll: this.autoScroll,
+      newestFirst: this.newestFirst,
+      names: this.names,
+    };
+    saveSettings(this.settings);
+  }
+
+  /** True while the list stands still: paused or showing a log file. */
+  private get paused(): boolean {
+    return this.snapshot !== undefined || this.imported !== undefined;
+  }
+
+  /** The lines of the list before filter and order. */
+  private get source(): DebugLine[] {
+    return this.imported?.lines ?? this.snapshot ?? this.lines;
+  }
+
+  /** The buses to read: checked and set up. */
+  private get chosen(): DebugBus[] {
+    return (["can", "uart"] as const).filter(
+      (bus) => this.enabled[bus] && this.buses.includes(bus),
+    );
+  }
+
+  private stop(): void {
+    void this.unsubscribe?.then((unsubscribe) => unsubscribe?.());
+    this.unsubscribe = undefined;
+  }
+
+  private restart(): void {
+    this.stop();
+    const buses = this.chosen;
+    if (!this.hass || buses.length === 0) return;
+    this.unsubscribe = this.hass.connection
+      .subscribeMessage<{ lines: DebugLine[] }>(
+        (message) => this.add(message.lines),
+        { type: `${DOMAIN}/debug/subscribe`, buses },
+      )
+      .catch(() => undefined);
+  }
+
+  private add(lines: DebugLine[]): void {
+    const all = [...this.lines, ...lines];
+    this.lines = all.length > MAX_LINES ? all.slice(-MAX_LINES) : all;
+    if (this.paused) this.missed += lines.length;
+  }
+
+  private toggleBus(bus: DebugBus, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.enabled = { ...this.enabled, [bus]: checked };
+    this.save();
+    this.restart();
+  }
+
+  private entityName = (key: string): string =>
+    this.names === "name" ? (this.hass?.localize?.(key) ?? "") : "";
+
+  /**
+   * The lines shown, filtered, in the chosen order. The filter also finds the
+   * keys while the names are shown.
+   */
+  private get shown(): { line: DebugLine; text: string }[] {
+    const filter = this.filter.trim().toLowerCase();
+    const shown = this.source
+      .map((line) => ({
+        line,
+        text: formatLine(line, this.language, this.entityName),
+      }))
+      .filter(
+        ({ line, text }) =>
+          !filter ||
+          text.toLowerCase().includes(filter) ||
+          (line.values ?? []).some((value) => value.key.includes(filter)),
+      );
+    return this.newestFirst ? shown.reverse() : shown;
+  }
+
+  /** Copy in the order of the list. */
+  private get text(): string {
+    return this.shown.map(({ text }) => text).join("\n");
+  }
+
+  private togglePause(): void {
+    this.snapshot = this.paused ? undefined : this.lines;
+    this.imported = undefined;
+    this.missed = 0;
+  }
+
+  private clear(): void {
+    this.lines = [];
+    if (this.snapshot !== undefined) this.snapshot = [];
+    if (this.imported !== undefined)
+      this.imported = { ...this.imported, lines: [] };
+    this.missed = 0;
+  }
+
+  private async copy(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.text);
+      this.copied = true;
+      setTimeout(() => {
+        this.copied = false;
+      }, 2000);
+    } catch {
+      this.copied = false;
+    }
+  }
+
+  /** Save all lines of the list (unfiltered, oldest first) as a log file. */
+  private export(): void {
+    const blob = new Blob([exportLog(this.source)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    link.href = url;
+    link.download = `daikin-debug-${stamp}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private chooseImport(): void {
+    this.importFile?.click();
+  }
+
+  /** Show a log file instead of the live lines; the live lines go on. */
+  private async import(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const lines = parseLog(await file.text());
+      this.imported = { file: file.name, lines: lines.slice(-MAX_LINES) };
+      this.snapshot = undefined;
+      this.missed = 0;
+      this.importError = false;
+    } catch {
+      this.importError = true;
+    }
+  }
+
+  private checkbox(bus: DebugBus) {
+    const present = this.buses.includes(bus);
+    return html`<label class=${present ? "" : "absent"}>
+      <input
+        type="checkbox"
+        .checked=${this.enabled[bus] && present}
+        ?disabled=${!present}
+        @change=${(event: Event) => this.toggleBus(bus, event)}
+      />
+      ${this.t(`${bus}_logs`)}
+    </label>`;
+  }
+
+  protected override render() {
+    const shown = this.shown;
+    const paused = this.paused;
+    return html`
+      <div class="toolbar">
+        <ha-menu-button
+          .hass=${this.hass}
+          .narrow=${this.narrow}
+        ></ha-menu-button>
+        <div class="title">Daikin Debugger</div>
+      </div>
+      <div class="controls">
+        ${this.checkbox("can")} ${this.checkbox("uart")}
+        <input
+          class="filter"
+          type="search"
+          .value=${this.filter}
+          placeholder=${this.t("filter")}
+          @input=${(event: Event) => {
+            this.filter = (event.target as HTMLInputElement).value;
+          }}
+        />
+        <button type="button" class="pause" @click=${this.togglePause}>
+          ${paused ? this.t("resume") : this.t("pause")}
+        </button>
+        <button type="button" class="clear" @click=${this.clear}>
+          ${this.t("clear")}
+        </button>
+        <button type="button" class="copy" @click=${this.copy}>
+          ${this.copied ? this.t("copied") : this.t("copy")}
+        </button>
+        <button type="button" class="export" @click=${this.export}>
+          ${this.t("export")}
+        </button>
+        <button type="button" class="import" @click=${this.chooseImport}>
+          ${this.t("import")}
+        </button>
+        <input
+          class="import-file"
+          type="file"
+          accept=".json,application/json"
+          hidden
+          @change=${this.import}
+        />
+        <label>
+          ${this.t("names")}
+          <select
+            class="names"
+            .value=${this.names}
+            @change=${(event: Event) => {
+              this.names = (event.target as HTMLSelectElement)
+                .value as NameMode;
+              this.save();
+            }}
+          >
+            <option value="name" ?selected=${this.names === "name"}>
+              ${this.t("names_name")}
+            </option>
+            <option value="key" ?selected=${this.names === "key"}>
+              ${this.t("names_key")}
+            </option>
+          </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            class="autoscroll"
+            .checked=${this.autoScroll}
+            @change=${(event: Event) => {
+              this.autoScroll = (event.target as HTMLInputElement).checked;
+              this.save();
+            }}
+          />
+          ${this.t("autoscroll")}
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            class="newest-first"
+            .checked=${this.newestFirst}
+            @change=${(event: Event) => {
+              this.newestFirst = (event.target as HTMLInputElement).checked;
+              this.save();
+            }}
+          />
+          ${this.t("newest_first")}
+        </label>
+      </div>
+      ${this.notLoaded ? html`<p class="note">${this.t("not_loaded")}</p>` : ""}
+      ${
+        this.importError
+          ? html`<p class="note">${this.t("import_error")}</p>`
+          : ""
+      }
+      <div class="status">
+        ${this.t("lines").replace("{count}", String(shown.length))}
+        ${
+          this.imported
+            ? html` ·
+              ${this.t("imported")
+                .replace("{file}", this.imported.file)
+                .replace("{count}", String(this.missed))}`
+            : paused
+              ? html` ·
+                ${this.t("paused").replace("{count}", String(this.missed))}`
+              : nothing
+        }
+      </div>
+      <div class="list">
+        ${
+          shown.length === 0
+            ? html`<div class="empty">${this.t("empty")}</div>`
+            : shown.map(
+                // No whitespace around the text: the line keeps it (pre).
+                ({ line, text }) =>
+                  html`<div class=${lineClass(line)}>${text}</div>`,
+              )
+        }
+      </div>
+    `;
+  }
+
+  static override styles = css`
+    :host {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      background: var(--primary-background-color);
+      color: var(--primary-text-color);
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      height: var(--header-height, 56px);
+      flex: none;
+      padding: 0 12px;
+      box-sizing: border-box;
+      background: var(--app-header-background-color, var(--primary-color));
+      color: var(--app-header-text-color, var(--text-primary-color));
+      border-bottom: var(--app-header-border-bottom, none);
+    }
+    .title {
+      flex: 1;
+      margin-left: 12px;
+      font-size: 20px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+      padding: 12px 16px 4px;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    label.absent {
+      color: var(--disabled-text-color);
+      cursor: default;
+    }
+    .filter {
+      flex: 1;
+      min-width: 160px;
+      font: inherit;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color);
+      color: var(--primary-text-color);
+    }
+    button {
+      font: inherit;
+      padding: 6px 14px;
+      border-radius: 18px;
+      border: 1px solid var(--divider-color);
+      background: none;
+      color: var(--primary-color);
+      cursor: pointer;
+    }
+    .note {
+      margin: 4px 16px;
+      color: var(--error-color);
+    }
+    .status {
+      padding: 0 16px 8px;
+      color: var(--secondary-text-color);
+      font-size: 13px;
+    }
+    .list {
+      flex: 1;
+      overflow: auto;
+      margin: 0 16px 16px;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--card-background-color);
+      font-family: var(--code-font-family, monospace);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .line {
+      white-space: pre;
+    }
+    .line.tx {
+      color: var(--secondary-text-color);
+    }
+    .line.warning {
+      color: var(--error-color);
+    }
+    .empty {
+      color: var(--secondary-text-color);
+    }
+  `;
+}

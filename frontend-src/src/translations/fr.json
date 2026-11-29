@@ -78,5 +78,38 @@
   "master": {
     "claim": "Devenir maître",
     "claim_error": "Cette instance n'a pas pu devenir maître."
+  },
+  "debugger": {
+    "can_logs": "Activer les journaux CAN",
+    "uart_logs": "Activer les journaux UART",
+    "filter": "Filtre",
+    "pause": "Pause",
+    "resume": "Reprendre",
+    "clear": "Effacer",
+    "copy": "Copier",
+    "copied": "Copié",
+    "autoscroll": "Défilement automatique",
+    "lines": "{count} lignes",
+    "paused": "en pause, {count} nouvelles lignes",
+    "empty": "Aucune ligne pour l'instant. Activez les journaux CAN ou UART.",
+    "not_loaded": "Daikin Heat Pump Control n'est pas configuré ou pas chargé.",
+    "event_unknown": "aucune valeur interrogée",
+    "event_implausible": "valeur non plausible de {target}",
+    "event_no_answer": "pas de réponse : {target}",
+    "event_no_read_back": "pas de relecture après l'écriture : {target}",
+    "event_checksum": "somme de contrôle incorrecte, utilisée quand même",
+    "event_dropped": "octets rejetés",
+    "event_nak": "refusé (NAK) : {target}",
+    "event_short_payload": "trop peu d'octets pour {target}",
+    "event_overflow": "dépassement du tampon du bridge : {count} perdus",
+    "event_detection": "détection du protocole",
+    "newest_first": "Plus récentes en premier",
+    "export": "Exporter",
+    "import": "Importer",
+    "import_error": "Le fichier n'est pas un journal du Daikin Debugger.",
+    "imported": "fichier {file}, {count} nouvelles lignes en direct",
+    "names": "Valeurs :",
+    "names_name": "Nom",
+    "names_key": "Clé"
   }
 }

@@ -11,7 +11,16 @@ from homeassistant.helpers.event import async_call_later
 
 from .bridge.node import UartChannel
 from .bridge.protocol import UartExchangeResult
-from .const import DOMAIN, UartProtocol
+from .const import DOMAIN, Bus, UartProtocol
+from .debug import (
+    RX,
+    TX,
+    BusLog,
+    LineBuilder,
+    entity_name_key,
+    format_state,
+    value_entry,
+)
 from .logic.derived import DERIVED, Derived
 from .logic.refrigerant import (
     CIRCUIT_TRIGGERS,
@@ -40,6 +49,7 @@ from .uart.scheduler import FAILED_INTERVAL_MS, UartScheduler
 from .uart.table import (
     ActiveValue,
     OutdoorUnit,
+    Platform,
     StateValue,
     Status,
     decode,
@@ -122,6 +132,16 @@ def needed_values(values: dict[str, ActiveValue], active: Iterable[str]) -> set[
     return {key for key in needed if key in values}
 
 
+def _log_value(active: ActiveValue, state: UartState) -> dict[str, str]:
+    """Return a decoded value for the debug log."""
+    value = active.value
+    platform = "sensor" if value.platform is Platform.ENUM else value.platform.value
+    name = entity_name_key(platform, value.translation_key or value.key)
+    return value_entry(
+        value.key, name, format_state(state, value.unit, value.precision)
+    )
+
+
 class UartCoordinator:
     """Poll the indoor unit over a bridge channel and keep the states."""
 
@@ -135,6 +155,7 @@ class UartCoordinator:
         may_detect: bool,
         active: Iterable[str],
         on_detected: Callable[[Protocol], None],
+        log: BusLog | None = None,
     ) -> None:
         """Initialize the coordinator.
 
@@ -142,6 +163,9 @@ class UartCoordinator:
         is called when a detection finds another protocol than `protocol`.
         """
         self.hass = hass
+        self._log = log
+        self._lines: LineBuilder | None = None
+        self._overflows: int | None = None
         self.channel = channel
         self.unit = unit
         self.protocol = protocol
@@ -289,8 +313,21 @@ class UartCoordinator:
             return
         clock = self.channel.clock
         now = clock.extend(result.now)
+        self._lines = (
+            self._log.builder(Bus.UART, now) if self._log is not None else None
+        )
+        try:
+            self._handle_exchange(result, now)
+        finally:
+            if self._log is not None:
+                self._log.async_emit(self._lines)
+            self._lines = None
+
+    def _handle_exchange(self, result: UartExchangeResult, now: int) -> None:
+        clock = self.channel.clock
         master = self.master
         changed: set[str] = set()
+        self._log_overflows(result.overflows)
         if result.sent_at is not None and master:
             sent_at = clock.extend(result.sent_at)
             if self._detecting:
@@ -298,12 +335,15 @@ class UartCoordinator:
             else:
                 self.scheduler.handle_sent(sent_at)
         if self._detecting:
+            for piece in result.pieces:
+                self._log_raw(clock.extend(piece.timestamp), piece.data)
             self._run_detection(now, b"".join(piece.data for piece in result.pieces))
         else:
             for piece in result.pieces:
                 if piece.fresh:
                     self.parser.clear()
                 if self.protocol is None and not master:
+                    self._log_raw(clock.extend(piece.timestamp), piece.data)
                     self._listen(piece.fresh, piece.data)
                 elif self.protocol is not None or master:
                     self._handle_bytes(
@@ -312,7 +352,14 @@ class UartCoordinator:
                 if self.is_halted():
                     return
             if master:
+                waiting = self.scheduler.open
                 changed.update(self._register_keys(self.scheduler.check_timeout(now)))
+                if (
+                    waiting is not None
+                    and self.scheduler.open is None
+                    and self._lines is not None
+                ):
+                    self._lines.event("no_answer", register=f"{waiting.register:02X}")
         if self.is_halted():
             return
         for key, smoother in self._smoothers.items():
@@ -324,7 +371,7 @@ class UartCoordinator:
         if not self._detecting and self._should_detect(now):
             self._start_detection(now)
         elif not self._detecting and (request := self.scheduler.next_request(now)):
-            self.channel.async_send(request)
+            self._send(request)
         if self._detecting or self.scheduler.open is not None:
             self._schedule_answer_poll()
 
@@ -355,14 +402,41 @@ class UartCoordinator:
             self._unsub_answer_poll()
             self._unsub_answer_poll = None
 
+    def _send(self, data: bytes) -> None:
+        if (lines := self._lines) is not None:
+            lines.frame(TX, lines.now, data)
+        self.channel.async_send(data)
+
+    def _log_overflows(self, count: int) -> None:
+        previous, self._overflows = self._overflows, count
+        if self._lines is not None and previous is not None and count > previous:
+            self._lines.event("overflow", count=count - previous)
+
+    def _log_raw(self, timestamp: int, data: bytes) -> None:
+        if self._lines is not None and data:
+            self._lines.frame(RX, timestamp, data, event={"kind": "detection"})
+
     def _handle_bytes(self, timestamp: int, data: bytes, changed: set[str]) -> None:
         if not data:
             return
         for event in self.parser.feed(data):
             match event.kind:
                 case EventKind.NAK:
+                    if self._lines is not None:
+                        details = (
+                            {"register": f"{self.scheduler.open.register:02X}"}
+                            if self.scheduler.open is not None
+                            else {}
+                        )
+                        self._lines.frame(
+                            RX, timestamp, event.data, event={"kind": "nak", **details}
+                        )
                     changed.update(self._register_keys(self.scheduler.handle_failure()))
                 case EventKind.INVALID:
+                    if self._lines is not None:
+                        self._lines.frame(
+                            RX, timestamp, event.data, event={"kind": "dropped"}
+                        )
                     _LOGGER.debug("Dropped UART bytes %s", event.data.hex(" ").upper())
                 case EventKind.FRAME:
                     assert event.frame is not None
@@ -382,8 +456,11 @@ class UartCoordinator:
             self._detected(Protocol.I)
             return
         decoded: set[str] = set()
+        values: list[dict[str, str]] = []
+        short: list[str] = []
         for active in self._by_register.get(frame.register, ()):
             if not active.layout.fits(frame.payload):
+                short.append(active.key)
                 if active.key not in self._short_payload_logged:
                     self._short_payload_logged.add(active.key)
                     _LOGGER.warning(
@@ -395,9 +472,30 @@ class UartCoordinator:
                 continue
             self._raw[active.key] = frame.raw.hex().upper()
             state = decode(active.value, active.layout, frame.payload, self.unit)
+            if self._lines is not None:
+                values.append(_log_value(active, state))
             self._set(active.key, state, changed)
             decoded.add(active.key)
+        if self._lines is not None:
+            self._log_frame(self._lines, timestamp, frame, values, short)
         self._update_circuit(decoded, changed)
+
+    @staticmethod
+    def _log_frame(
+        lines: LineBuilder,
+        timestamp: int,
+        frame: Frame,
+        values: list[dict[str, str]],
+        short: list[str],
+    ) -> None:
+        event: dict[str, Any] | None = None
+        if not frame.checksum_ok:
+            event = {"kind": "checksum"}
+        elif short:
+            event = {"kind": "short_payload", "key": ", ".join(short)}
+        elif not values:
+            event = {"kind": "unknown", "register": f"{frame.register:02X}"}
+        lines.frame(RX, timestamp, frame.raw, values=values, event=event)
 
     def _set(self, key: str, state: UartState, changed: set[str]) -> None:
         if key in self._states and self._states[key] == state:
@@ -453,14 +551,14 @@ class UartCoordinator:
         self._last_detection = now
         self.scheduler.open = None
         self.parser.clear()
-        self.channel.async_send(self._detector.start(now))
+        self._send(self._detector.start(now))
 
     def _run_detection(self, now: int, data: bytes) -> None:
         detection = self._detector.feed(data) if data else None
         if detection is None:
             probe, detection = self._detector.check_timeout(now)
             if probe is not None:
-                self.channel.async_send(probe)
+                self._send(probe)
         if detection is not None:
             self._detection_done(now, detection)
 

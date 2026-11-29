@@ -113,11 +113,16 @@ DEFAULT_MAX_SPREAD: Final = 0.3
 
 # Dashboard (panel and card).
 CONF_SHOW_PANEL: Final = "show_panel"
+CONF_SHOW_DEBUG_PANEL: Final = "show_debug_panel"
 CONF_INFO_ROWS: Final = "info_rows"
 CONF_EXTERNAL_PREFIX: Final = "external_"
 PANEL_URL_PATH: Final = "daikin-heat-pump"
 PANEL_ICON: Final = "mdi:heat-pump"
 PANEL_ELEMENT: Final = "daikin-heat-pump-panel"
+DEBUG_PANEL_URL_PATH: Final = "daikin-debugger"
+DEBUG_PANEL_ICON: Final = "mdi:bug"
+DEBUG_PANEL_ELEMENT: Final = "daikin-debugger-panel"
+DEBUG_PANEL_TITLE: Final = "Daikin Debugger"
 FRONTEND_URL: Final = f"/{DOMAIN}/frontend"
 FRONTEND_MODULE: Final = "daikin-heat-pump.js"
 

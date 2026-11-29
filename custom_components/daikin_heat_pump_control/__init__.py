@@ -36,6 +36,7 @@ from .coordinator import (
     error_settings,
     polling_intervals,
 )
+from .debug import bus_log
 from .entity import (
     async_register_devices,
     async_update_bridge_device,
@@ -150,6 +151,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
             intervals=polling_intervals(entry.options),
             storage=storage,
             settings=error_settings(entry.options),
+            log=bus_log(hass),
         )
         entry.async_on_unload(can.async_start())
     uart = None
@@ -254,6 +256,7 @@ def _create_uart(
         may_detect=may_detect,
         active=_active_keys(hass, entry, Bus.UART, entities),
         on_detected=_on_detected,
+        log=bus_log(hass),
     )
 
 

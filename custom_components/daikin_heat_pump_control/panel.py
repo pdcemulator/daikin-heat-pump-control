@@ -1,5 +1,6 @@
 """Frontend module, card and sidebar panel."""
 
+from functools import partial
 from pathlib import Path
 from typing import Any, Final
 
@@ -11,7 +12,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
 from .const import (
+    CONF_SHOW_DEBUG_PANEL,
     CONF_SHOW_PANEL,
+    DEBUG_PANEL_ELEMENT,
+    DEBUG_PANEL_ICON,
+    DEBUG_PANEL_TITLE,
+    DEBUG_PANEL_URL_PATH,
     DOMAIN,
     FRONTEND_MODULE,
     FRONTEND_URL,
@@ -83,23 +89,47 @@ async def async_setup_frontend(hass: HomeAssistant) -> None:
 
 
 async def async_register_panel(hass: HomeAssistant, entry: DaikinConfigEntry) -> None:
-    """Add the panel to the sidebar unless it is switched off."""
-    if not entry.options.get(CONF_SHOW_PANEL, True):
-        return
+    """Add the panels to the sidebar that are switched on.
+
+    The dashboard panel is on by default, the debug panel (admins only) off.
+    """
     integration = await async_get_integration(hass, DOMAIN)
+    module_url = f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={integration.version}"
     config: dict[str, Any] = {"entry_id": entry.entry_id}
-    await panel_custom.async_register_panel(
-        hass,
-        frontend_url_path=PANEL_URL_PATH,
-        webcomponent_name=PANEL_ELEMENT,
-        sidebar_title=panel_title(hass.config.language),
-        sidebar_icon=PANEL_ICON,
-        module_url=f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={integration.version}",
-        config=config,
-        require_admin=False,
-    )
+    panels: list[tuple[str, str, str, str, bool]] = []
+    if entry.options.get(CONF_SHOW_PANEL, True):
+        panels.append(
+            (
+                PANEL_URL_PATH,
+                PANEL_ELEMENT,
+                panel_title(hass.config.language),
+                PANEL_ICON,
+                False,
+            )
+        )
+    if entry.options.get(CONF_SHOW_DEBUG_PANEL, False):
+        panels.append(
+            (
+                DEBUG_PANEL_URL_PATH,
+                DEBUG_PANEL_ELEMENT,
+                DEBUG_PANEL_TITLE,
+                DEBUG_PANEL_ICON,
+                True,
+            )
+        )
+    for url_path, element, title, icon, require_admin in panels:
+        await panel_custom.async_register_panel(
+            hass,
+            frontend_url_path=url_path,
+            webcomponent_name=element,
+            sidebar_title=title,
+            sidebar_icon=icon,
+            module_url=module_url,
+            config=config,
+            require_admin=require_admin,
+        )
+        entry.async_on_unload(partial(_remove_panel, hass, url_path))
 
-    def _remove() -> None:
-        frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
 
-    entry.async_on_unload(_remove)
+def _remove_panel(hass: HomeAssistant, url_path: str) -> None:
+    frontend.async_remove_panel(hass, url_path, warn_if_unknown=False)

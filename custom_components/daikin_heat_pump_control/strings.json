@@ -1135,6 +1135,7 @@
           "external_room_setpoint": "Room setpoint",
           "external_room_temperature": "Room temperature",
           "info_rows": "Info box",
+          "show_debug_panel": "Debug panel in the sidebar",
           "show_panel": "Panel in the sidebar"
         },
         "data_description": {
@@ -1145,6 +1146,7 @@
           "external_room_setpoint": "Entity with the room setpoint.",
           "external_room_temperature": "Temperature sensor of the room.",
           "info_rows": "Rows of the info box in the order of the selection.",
+          "show_debug_panel": "Shows the Daikin Debugger with the CAN and UART communication as a page in the sidebar (administrators only).",
           "show_panel": "Shows the heat pump dashboard as a page in the sidebar."
         },
         "description": "Values from other entities and the rows of the info box, used by the panel and every card.",

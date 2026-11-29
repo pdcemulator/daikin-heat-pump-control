@@ -47,6 +47,8 @@ class Outcome:
 
 
 type Done = Callable[[Outcome], None]
+# Called with the key of a request without answer and whether it was a write.
+type LostListener = Callable[[str, bool], None]
 
 
 @dataclass(slots=True)
@@ -133,6 +135,7 @@ class CanScheduler:
         self._open: _OpenRequest | None = None
         self._jobs: deque[Job] = deque()
         self._counters = _Counters()
+        self.on_lost: LostListener | None = None
 
     @property
     def keys(self) -> list[str]:
@@ -340,6 +343,11 @@ class CanScheduler:
 
     def _request_lost(self, request: _OpenRequest) -> None:
         self._open = None
+        if self.on_lost is not None:
+            if (job := request.job) is not None:
+                self.on_lost(job.key, job.slot is not None)
+            elif request.slot is not None:
+                self.on_lost(request.slot.value.key, False)
         if (job := request.job) is not None:
             if job.slot is not None:
                 self._counters.write_failures += 1

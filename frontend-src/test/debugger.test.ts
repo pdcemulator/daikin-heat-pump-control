@@ -1,0 +1,497 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import "../src/main";
+import {
+  MAX_LINES,
+  SETTINGS_KEY,
+  eventText,
+  exportLog,
+  formatLine,
+  formatTime,
+  isWarning,
+  loadSettings,
+  parseLog,
+  saveSettings,
+  type DaikinDebuggerPanel,
+  type DebugLine,
+} from "../src/debugger";
+import { mockHass, settle, type MockHass } from "./helpers";
+
+const SUBSCRIBE = "daikin_heat_pump_control/debug/subscribe";
+const TIME = new Date(2026, 10, 29, 14, 47, 15, 649).getTime();
+
+const CAN_LINE: DebugLine = {
+  bus: "can",
+  dir: "rx",
+  time: TIME,
+  esp: 247577,
+  can_id: "180",
+  data: "D2 00 FA 01 80 00 3C",
+  values: [
+    {
+      key: "max_dhw_loading",
+      name: "component.daikin_heat_pump_control.entity.number.max_dhw_loading.name",
+      value: "60 min",
+    },
+  ],
+};
+
+const UART_LINE: DebugLine = {
+  bus: "uart",
+  dir: "tx",
+  time: TIME,
+  esp: 1000,
+  data: "03 40 20 9C",
+};
+
+afterEach(() => {
+  document.body.replaceChildren();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+async function panel(
+  buses: string[] | Error = ["can"],
+): Promise<{ element: DaikinDebuggerPanel; hass: MockHass }> {
+  const hass = mockHass([], {
+    "daikin_heat_pump_control/debug/info":
+      buses instanceof Error ? buses : { buses },
+  });
+  hass.localize = (key: string) =>
+    key.endsWith("max_dhw_loading.name") ? "Max. Ladezeit" : "";
+  hass.loadBackendTranslation = vi.fn(() => Promise.resolve());
+  const element = document.createElement("daikin-debugger-panel");
+  element.hass = hass;
+  document.body.appendChild(element);
+  await settle();
+  await element.updateComplete;
+  return { element, hass };
+}
+
+const root = (element: DaikinDebuggerPanel): ShadowRoot => element.shadowRoot!;
+
+const checkboxes = (element: DaikinDebuggerPanel): HTMLInputElement[] => [
+  ...root(element).querySelectorAll<HTMLInputElement>(
+    ".controls input[type=checkbox]",
+  ),
+];
+
+async function click(
+  element: DaikinDebuggerPanel,
+  selector: string,
+): Promise<void> {
+  root(element).querySelector<HTMLElement>(selector)!.click();
+  await settle();
+  await element.updateComplete;
+}
+
+async function check(
+  element: DaikinDebuggerPanel,
+  index: number,
+  on = true,
+): Promise<void> {
+  const box = checkboxes(element)[index]!;
+  box.checked = on;
+  box.dispatchEvent(new Event("change"));
+  await settle();
+  await element.updateComplete;
+}
+
+async function send(
+  element: DaikinDebuggerPanel,
+  hass: MockHass,
+  lines: DebugLine[],
+): Promise<void> {
+  const callbacks = hass.subscriptions[SUBSCRIBE]!;
+  callbacks[callbacks.length - 1]!({ lines });
+  await element.updateComplete;
+}
+
+const shownLines = (element: DaikinDebuggerPanel): string[] =>
+  [...root(element).querySelectorAll(".line")].map(
+    // Lit markers are comments; the text itself must not be padded.
+    (line) => line.textContent ?? "",
+  );
+
+describe("formatting", () => {
+  it("formats the time", () => {
+    expect(formatTime(TIME)).toBe("14:47:15.649");
+  });
+
+  it("formats a CAN answer with the entity name", () => {
+    expect(formatLine(CAN_LINE, "de", () => "Max. Ladezeit")).toBe(
+      "14:47:15.649 [247577] CAN  RX 180 D2 00 FA 01 80 00 3C | " +
+        "Max. Ladezeit: 60 min",
+    );
+  });
+
+  it("falls back to the key and shows requests", () => {
+    expect(formatLine(CAN_LINE, "en")).toContain("| max_dhw_loading: 60 min");
+    expect(formatLine(UART_LINE, "en")).toBe(
+      "14:47:15.649 [1000] UART TX 03 40 20 9C",
+    );
+  });
+
+  it("names the events", () => {
+    expect(eventText("de", { kind: "no_answer", key: "tv" })).toBe(
+      "keine Antwort: tv",
+    );
+    expect(eventText("en", { kind: "no_answer", register: "21" })).toBe(
+      "no answer: 0x21",
+    );
+    expect(eventText("en", { kind: "nak" })).toBe("rejected (NAK)");
+    expect(eventText("en", { kind: "overflow", count: 3 })).toBe(
+      "bridge buffer overflow: 3 lost",
+    );
+    const line: DebugLine = {
+      ...UART_LINE,
+      dir: "event",
+      data: undefined,
+      event: { kind: "no_answer", register: "61" },
+    };
+    expect(formatLine(line, "en")).toBe(
+      "14:47:15.649 [1000] UART -- | no answer: 0x61",
+    );
+  });
+
+  it("marks faults", () => {
+    expect(isWarning(CAN_LINE)).toBe(false);
+    expect(isWarning({ ...CAN_LINE, event: { kind: "unknown" } })).toBe(false);
+    expect(isWarning({ ...CAN_LINE, event: { kind: "detection" } })).toBe(
+      false,
+    );
+    expect(isWarning({ ...CAN_LINE, event: { kind: "implausible" } })).toBe(
+      true,
+    );
+  });
+});
+
+describe("log file", () => {
+  it("is read back unchanged", () => {
+    const event: DebugLine = {
+      ...UART_LINE,
+      dir: "event",
+      data: undefined,
+      event: { kind: "no_answer", register: "21" },
+    };
+    const lines = [CAN_LINE, UART_LINE, event];
+    const text = exportLog(lines, new Date(TIME));
+    expect(text.split("\n")).toHaveLength(lines.length + 3);
+    expect(JSON.parse(text).exported).toBe(new Date(TIME).toISOString());
+    expect(parseLog(text)).toEqual(JSON.parse(JSON.stringify(lines)));
+    expect(parseLog(exportLog([]))).toEqual([]);
+  });
+
+  it("refuses other files", () => {
+    expect(() => parseLog("{")).toThrow();
+    expect(() => parseLog("null")).toThrow();
+    expect(() => parseLog('{"format": "other", "version": 1}')).toThrow();
+    const file = (lines: unknown): string =>
+      JSON.stringify({
+        format: "daikin_heat_pump_control.debug_log",
+        version: 1,
+        lines,
+      });
+    expect(() => parseLog(file("x"))).toThrow();
+    expect(() => parseLog(file([{ ...UART_LINE, bus: "lin" }]))).toThrow();
+    expect(() => parseLog(file([{ ...UART_LINE, dir: "up" }]))).toThrow();
+    expect(() => parseLog(file([{ ...UART_LINE, time: "now" }]))).toThrow();
+    expect(() => parseLog(file([7]))).toThrow();
+  });
+});
+
+describe("settings", () => {
+  it("default to no bus, scrolling along and the newest line first", () => {
+    expect(loadSettings()).toEqual({
+      can: false,
+      uart: false,
+      autoScroll: true,
+      newestFirst: true,
+      names: "name",
+    });
+  });
+
+  it("ignore broken entries", () => {
+    localStorage.setItem(SETTINGS_KEY, "{broken");
+    expect(loadSettings().autoScroll).toBe(true);
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ can: "yes", uart: true, names: "label" }),
+    );
+    expect(loadSettings()).toMatchObject({
+      can: false,
+      uart: true,
+      names: "name",
+    });
+    localStorage.setItem(SETTINGS_KEY, "null");
+    expect(loadSettings().can).toBe(false);
+  });
+
+  it("survive a blocked storage", () => {
+    const blocked = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    } as unknown as Storage;
+    expect(loadSettings(blocked).newestFirst).toBe(true);
+    expect(() =>
+      saveSettings(
+        {
+          can: true,
+          uart: true,
+          autoScroll: true,
+          newestFirst: true,
+          names: "key",
+        },
+        blocked,
+      ),
+    ).not.toThrow();
+  });
+});
+
+describe("debugger panel", () => {
+  it("keeps the checkboxes for the next visit", async () => {
+    const first = await panel(["can", "uart"]);
+    await check(first.element, 0);
+    await check(first.element, 2, false);
+    await check(first.element, 3, false);
+    first.element.remove();
+
+    const { element, hass } = await panel(["can", "uart"]);
+    expect(checkboxes(element).map((box) => box.checked)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    // The stored bus is read right away.
+    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(1);
+  });
+
+  it("does not read a stored bus that is not set up", async () => {
+    saveSettings({
+      can: true,
+      uart: true,
+      autoScroll: true,
+      newestFirst: true,
+      names: "name",
+    });
+    const { element, hass } = await panel(["uart"]);
+    expect(checkboxes(element)[0]!.checked).toBe(false);
+    expect(checkboxes(element)[1]!.checked).toBe(true);
+    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(1);
+  });
+
+  it("offers the configured buses and loads the entity names", async () => {
+    const { element, hass } = await panel(["can"]);
+    const [can, uart] = checkboxes(element);
+    expect(can!.disabled).toBe(false);
+    expect(uart!.disabled).toBe(true);
+    expect(hass.loadBackendTranslation).toHaveBeenCalledWith(
+      "entity",
+      "daikin_heat_pump_control",
+    );
+    expect(root(element).querySelector(".empty")).not.toBeNull();
+    expect(hass.subscriptions[SUBSCRIBE]).toBeUndefined();
+  });
+
+  it("subscribes to the chosen buses and shows the lines", async () => {
+    const { element, hass } = await panel(["can", "uart"]);
+    await check(element, 0);
+    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(1);
+    await send(element, hass, [CAN_LINE]);
+    expect(shownLines(element)).toEqual([
+      formatLine(CAN_LINE, "en", () => "Max. Ladezeit"),
+    ]);
+    await check(element, 1);
+    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(2);
+    await check(element, 0, false);
+    await check(element, 1, false);
+    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(3);
+    element.remove();
+  });
+
+  it("filters, pauses, clears and keeps the newest lines", async () => {
+    const { element, hass } = await panel(["can", "uart"]);
+    await check(element, 0);
+    await send(element, hass, [CAN_LINE, UART_LINE]);
+    const newest = [
+      formatLine(UART_LINE, "en"),
+      formatLine(CAN_LINE, "en", () => "Max. Ladezeit"),
+    ];
+    expect(shownLines(element)).toEqual(newest);
+    const order =
+      root(element).querySelector<HTMLInputElement>(".newest-first")!;
+    order.checked = false;
+    order.dispatchEvent(new Event("change"));
+    await element.updateComplete;
+    expect(shownLines(element)).toEqual([...newest].reverse());
+    order.checked = true;
+    order.dispatchEvent(new Event("change"));
+    await element.updateComplete;
+    const filter = root(element).querySelector<HTMLInputElement>(".filter")!;
+    filter.value = "9c";
+    filter.dispatchEvent(new Event("input"));
+    await element.updateComplete;
+    expect(shownLines(element)).toHaveLength(1);
+    filter.value = "";
+    filter.dispatchEvent(new Event("input"));
+    await element.updateComplete;
+
+    await click(element, ".pause");
+    await send(element, hass, [UART_LINE]);
+    expect(shownLines(element)).toHaveLength(2);
+    expect(root(element).querySelector(".status")!.textContent).toContain(
+      "1 new lines",
+    );
+    await click(element, ".pause");
+    expect(shownLines(element)).toHaveLength(3);
+
+    await click(element, ".clear");
+    expect(shownLines(element)).toHaveLength(0);
+    await click(element, ".pause");
+    await click(element, ".clear");
+    await click(element, ".pause");
+
+    const many = Array.from({ length: MAX_LINES + 10 }, (_, index) => ({
+      ...UART_LINE,
+      esp: index,
+    }));
+    await send(element, hass, many);
+    expect(shownLines(element)).toHaveLength(MAX_LINES);
+    // Newest first.
+    expect(shownLines(element)[0]).toContain(`[${MAX_LINES + 9}]`);
+    expect(shownLines(element).at(-1)).toContain("[10]");
+  });
+
+  it("names the values by entity name or key", async () => {
+    const { element, hass } = await panel(["can"]);
+    await check(element, 0);
+    await send(element, hass, [CAN_LINE]);
+    expect(shownLines(element)[0]).toContain("| Max. Ladezeit: 60 min");
+    const filter = root(element).querySelector<HTMLInputElement>(".filter")!;
+    filter.value = "max_dhw";
+    filter.dispatchEvent(new Event("input"));
+    await element.updateComplete;
+    expect(shownLines(element)).toHaveLength(1);
+
+    const names = root(element).querySelector<HTMLSelectElement>(".names")!;
+    names.value = "key";
+    names.dispatchEvent(new Event("change"));
+    await element.updateComplete;
+    expect(shownLines(element)[0]).toContain("| max_dhw_loading: 60 min");
+    expect(loadSettings().names).toBe("key");
+    element.remove();
+    const again = await panel(["can"]);
+    expect(
+      root(again.element).querySelector<HTMLSelectElement>(".names")!.value,
+    ).toBe("key");
+  });
+
+  it("exports the lines and shows an imported file", async () => {
+    let saved: Blob | undefined;
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      saved = blob;
+      return "blob:debug";
+    });
+    URL.revokeObjectURL = vi.fn();
+    const clicked = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    const { element, hass } = await panel(["can"]);
+    await check(element, 0);
+    await send(element, hass, [CAN_LINE]);
+    await click(element, ".export");
+    expect(clicked).toHaveBeenCalled();
+    expect(parseLog(await saved!.text())).toEqual([CAN_LINE]);
+
+    const input =
+      root(element).querySelector<HTMLInputElement>(".import-file")!;
+    const chooser = vi
+      .spyOn(input, "click")
+      .mockImplementation(() => undefined);
+    await click(element, ".import");
+    expect(chooser).toHaveBeenCalled();
+    const choose = async (file: File | undefined): Promise<void> => {
+      Object.defineProperty(input, "files", {
+        value: file ? [file] : [],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event("change"));
+      await settle();
+      await element.updateComplete;
+    };
+    await choose(new File([exportLog([UART_LINE])], "old.json"));
+    expect(shownLines(element)).toEqual([formatLine(UART_LINE, "en")]);
+    expect(root(element).querySelector(".status")!.textContent).toContain(
+      "old.json",
+    );
+    // The live lines go on, the file stays in view until resumed.
+    await send(element, hass, [CAN_LINE]);
+    expect(shownLines(element)).toHaveLength(1);
+    expect(root(element).querySelector(".pause")!.textContent).toContain(
+      "Resume",
+    );
+    await click(element, ".export");
+    expect(parseLog(await saved!.text())).toEqual([UART_LINE]);
+    await click(element, ".clear");
+    expect(shownLines(element)).toHaveLength(0);
+
+    await choose(new File(["no log"], "bad.json"));
+    expect(root(element).querySelector(".note")!.textContent).toContain(
+      "not a log",
+    );
+    await choose(undefined);
+    await click(element, ".pause");
+    expect(shownLines(element)).toEqual([]);
+    await send(element, hass, [CAN_LINE]);
+    expect(shownLines(element)).toHaveLength(1);
+  });
+
+  it("copies the shown lines", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const { element, hass } = await panel(["uart"]);
+    await check(element, 1);
+    await send(element, hass, [UART_LINE]);
+    await send(element, hass, [{ ...UART_LINE, esp: 2000 }]);
+    await click(element, ".copy");
+    expect(writeText).toHaveBeenCalledWith(
+      [
+        formatLine({ ...UART_LINE, esp: 2000 }, "en"),
+        formatLine(UART_LINE, "en"),
+      ].join("\n"),
+    );
+    expect(root(element).querySelector(".copy")!.textContent).toContain(
+      "Copied",
+    );
+
+    writeText.mockImplementation(() => Promise.reject(new Error("denied")));
+    await click(element, ".copy");
+    expect(root(element).querySelector(".copy")!.textContent).toContain("Copy");
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the subscription across a reconnect and scrolls along", async () => {
+    const { element, hass } = await panel(["can"]);
+    await check(element, 0);
+    const autoscroll =
+      root(element).querySelector<HTMLInputElement>(".autoscroll")!;
+    autoscroll.checked = false;
+    autoscroll.dispatchEvent(new Event("change"));
+    await element.updateComplete;
+    element.remove();
+    document.body.appendChild(element);
+    await settle();
+    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(2);
+  });
+
+  it("tells when the integration is not loaded", async () => {
+    const { element } = await panel(new Error("not_loaded"));
+    expect(root(element).querySelector(".note")).not.toBeNull();
+    expect(checkboxes(element)[0]!.disabled).toBe(true);
+  });
+});

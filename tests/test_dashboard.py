@@ -32,6 +32,7 @@ from sim.esp import SimulatedEsp
 ROOT = Path(__file__).resolve().parent.parent
 LAYOUTS = sorted((ROOT / "frontend-src" / "layouts").glob("daikin_glass_*.svg"))
 PANEL = "daikin-heat-pump"
+DEBUG_PANEL = "daikin-debugger"
 
 
 def _svg_value_ids(text: str) -> set[str]:
@@ -363,8 +364,22 @@ async def test_frontend_and_panel(hass: HomeAssistant, can_esp: SimulatedEsp) ->
     assert panel.require_admin is False
     assert panel.config["_panel_custom"]["name"] == "daikin-heat-pump-panel"
     assert panel.config["entry_id"] == ENTRY_ID
+    assert DEBUG_PANEL not in hass.data[DATA_PANELS]
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert PANEL not in hass.data[DATA_PANELS]
+
+
+async def test_debug_panel(hass: HomeAssistant, can_esp: SimulatedEsp) -> None:
+    """The debug panel is for admins and follows the entry."""
+    entry = await _setup(hass, can=can_esp, options={"show_debug_panel": True})
+    panel = hass.data[DATA_PANELS][DEBUG_PANEL]
+    assert panel.sidebar_title == "Daikin Debugger"
+    assert panel.sidebar_icon == "mdi:bug"
+    assert panel.require_admin is True
+    assert panel.config["_panel_custom"]["name"] == "daikin-debugger-panel"
+    assert PANEL in hass.data[DATA_PANELS]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert DEBUG_PANEL not in hass.data[DATA_PANELS]
 
 
 async def test_static_files(
@@ -389,6 +404,7 @@ async def test_options_dashboard(hass: HomeAssistant, can_esp: SimulatedEsp) -> 
     fields = {str(key) for key in result["data_schema"].schema}
     assert fields == {
         "show_panel",
+        "show_debug_panel",
         "info_rows",
         *(f"external_{value.id}" for value in EXTERNAL_VALUES),
     }
@@ -396,6 +412,7 @@ async def test_options_dashboard(hass: HomeAssistant, can_esp: SimulatedEsp) -> 
         result["flow_id"],
         {
             "show_panel": False,
+            "show_debug_panel": True,
             "external_electric_power": "sensor.heat_pump_power",
             "info_rows": ["thermal_power", "error_code"],
         },
@@ -405,11 +422,13 @@ async def test_options_dashboard(hass: HomeAssistant, can_esp: SimulatedEsp) -> 
     assert entry.options == {
         "scan_interval": 60,
         "show_panel": False,
+        "show_debug_panel": True,
         "external_electric_power": "sensor.heat_pump_power",
         "info_rows": ["thermal_power", "error_code"],
     }
     assert entry.state is ConfigEntryState.LOADED
     assert PANEL not in hass.data[DATA_PANELS]
+    assert DEBUG_PANEL in hass.data[DATA_PANELS]
     result = await options_step(hass, entry, "dashboard")
     defaults = {
         str(key): key.default()
@@ -418,6 +437,7 @@ async def test_options_dashboard(hass: HomeAssistant, can_esp: SimulatedEsp) -> 
     }
     assert defaults["info_rows"] == ["thermal_power", "error_code"]
     assert defaults["show_panel"] is False
+    assert defaults["show_debug_panel"] is True
     suggested = {
         str(key): (key.description or {}).get("suggested_value")
         for key in result["data_schema"].schema

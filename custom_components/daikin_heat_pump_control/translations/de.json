@@ -1135,6 +1135,7 @@
           "external_room_setpoint": "Raum-Soll",
           "external_room_temperature": "Raum-Ist",
           "info_rows": "Info-Box",
+          "show_debug_panel": "Debug Panel in der Seitenleiste",
           "show_panel": "Panel in der Seitenleiste"
         },
         "data_description": {
@@ -1145,6 +1146,7 @@
           "external_room_setpoint": "Entity mit dem Raum-Soll.",
           "external_room_temperature": "Temperatursensor des Raums.",
           "info_rows": "Zeilen der Info-Box in der Reihenfolge der Auswahl.",
+          "show_debug_panel": "Zeigt den Daikin Debugger mit der CAN- und UART-Kommunikation als Seite in der Seitenleiste (nur für Administratoren).",
           "show_panel": "Zeigt das Dashboard der Wärmepumpe als Seite in der Seitenleiste."
         },
         "description": "Werte aus anderen Entities und die Zeilen der Info-Box; gilt für das Panel und jede Card.",

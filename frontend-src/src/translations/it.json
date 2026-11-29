@@ -78,5 +78,38 @@
   "master": {
     "claim": "Diventa master",
     "claim_error": "Questa istanza non è potuta diventare master."
+  },
+  "debugger": {
+    "can_logs": "Attiva log CAN",
+    "uart_logs": "Attiva log UART",
+    "filter": "Filtro",
+    "pause": "Pausa",
+    "resume": "Riprendi",
+    "clear": "Svuota",
+    "copy": "Copia",
+    "copied": "Copiato",
+    "autoscroll": "Scorrimento automatico",
+    "lines": "{count} righe",
+    "paused": "in pausa, {count} nuove righe",
+    "empty": "Ancora nessuna riga. Attiva i log CAN o UART.",
+    "not_loaded": "Daikin Heat Pump Control non è configurato o non è caricato.",
+    "event_unknown": "nessun valore interrogato",
+    "event_implausible": "valore non plausibile di {target}",
+    "event_no_answer": "nessuna risposta: {target}",
+    "event_no_read_back": "nessuna rilettura dopo la scrittura: {target}",
+    "event_checksum": "checksum errato, usato comunque",
+    "event_dropped": "byte scartati",
+    "event_nak": "rifiutato (NAK): {target}",
+    "event_short_payload": "troppo pochi byte per {target}",
+    "event_overflow": "overflow del buffer del bridge: {count} persi",
+    "event_detection": "rilevamento del protocollo",
+    "newest_first": "Più recenti prima",
+    "export": "Esporta",
+    "import": "Importa",
+    "import_error": "Il file non è un log del Daikin Debugger.",
+    "imported": "file {file}, {count} nuove righe live",
+    "names": "Valori:",
+    "names_name": "Nome",
+    "names_key": "Chiave"
   }
 }
