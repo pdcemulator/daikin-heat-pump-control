@@ -91,7 +91,7 @@
           "uart_protocol": "Protokoll"
         },
         "data_description": {
-          "outdoor_unit": "Modell des Außengeräts; bestimmt Kältemittel und Registeraufbau.",
+          "outdoor_unit": "Modell laut Typenschild des Außengeräts; bestimmt Kältemittel und Registerbelegung. Aufbau, z. B. **RRLQ006CAV3**:\n- Buchstabe 1: Marke – **R** Rotex, **E** Daikin\n- Buchstaben 2–3: Baureihe, z. B. **RL**, **RG**\n- Buchstabe 4: Kältemittel – **Q** R410A, **A** R32\n- Ziffern: Leistungsklasse in kW – **006** = 6 kW\n- danach: Serie – **BA**, **CA**, **DA**, **EA** …\n- Netzanschluss – **V3** einphasig 230 V, **W1** dreiphasig 3×400 V",
           "uart_protocol": "Protokoll des Innengeräts; die automatische Erkennung passt für die meisten Geräte."
         },
         "title": "UART"
@@ -1049,37 +1049,67 @@
   "options": {
     "step": {
       "bus": {
-        "data": {
-          "interval_counter": "Intervall Zähler",
-          "interval_measurement": "Intervall Messwerte",
-          "interval_setting": "Intervall Einstellungen",
-          "interval_state": "Intervall Zustände",
-          "max_spread_tvbh_tr": "Max. Differenz TVBH − TR",
-          "max_spread_tvbh_tv": "Max. Differenz TVBH − TV",
-          "outdoor_unit": "Außengerät",
-          "preferred_master": "Bevorzugter Master",
-          "scan_interval": "Abfrageintervall",
-          "tr_offset": "Offset TR",
-          "tv_offset": "Offset TV",
-          "tvbh_offset": "Offset TVBH",
-          "uart_protocol": "Protokoll"
-        },
-        "data_description": {
-          "interval_counter": "Energie, Laufzeiten und Systemzeit. Leer: Standard.",
-          "interval_measurement": "Temperaturen, Druck, Durchfluss, Pumpe und Ventile. Leer: Standard.",
-          "interval_setting": "Zahlen, Auswahlen und Schalter. Änderungen am Bedienteil kommen ohne Abfrage an. Leer: Standard.",
-          "interval_state": "Binäre Werte, Betriebsart, Fehlercode und Smart-Grid-Zustand. Leer: Standard.",
-          "max_spread_tvbh_tr": "Bei Bypassventil 100 % und mehr als 600 L/h meldet eine größere Differenz über 10 Minuten das Bypassventil als defekt.",
-          "max_spread_tvbh_tv": "Bei Mischer Warmwasser 0 % und mehr als 600 L/h meldet eine größere Differenz über 10 Minuten das 3-Wege-Ventil als defekt.",
-          "outdoor_unit": "Modell des Außengeräts; bestimmt Kältemittel und Registeraufbau.",
-          "preferred_master": "Nach jedem Verbinden Master der Bridges werden. Für die Haupt-Instanz von Home Assistant, wenn mehrere Instanzen dieselben Bridges nutzen; in den anderen aus lassen.",
-          "scan_interval": "Intervall in Sekunden für alle CAN-Werte ohne Gruppenintervall.",
-          "tr_offset": "Korrektur von TR für die Ventilprüfungen des Fehlercodes.",
-          "tv_offset": "Korrektur von TV für die Ventilprüfungen des Fehlercodes.",
-          "tvbh_offset": "Korrektur von TVBH für die Ventilprüfungen des Fehlercodes.",
-          "uart_protocol": "Protokoll des Innengeräts; die automatische Erkennung passt für die meisten Geräte."
-        },
-        "title": "Bus und Abfrage"
+        "title": "Bus und Abfrage",
+        "sections": {
+          "outdoor": {
+            "name": "Außengerät (UART)",
+            "description": "Modell und serielles Protokoll des Innengeräts.",
+            "data": {
+              "outdoor_unit": "Außengerät",
+              "uart_protocol": "Protokoll"
+            },
+            "data_description": {
+              "outdoor_unit": "Modell laut Typenschild des Außengeräts; bestimmt Kältemittel und Registerbelegung. Aufbau, z. B. **RRLQ006CAV3**:\n- Buchstabe 1: Marke – **R** Rotex, **E** Daikin\n- Buchstaben 2–3: Baureihe, z. B. **RL**, **RG**\n- Buchstabe 4: Kältemittel – **Q** R410A, **A** R32\n- Ziffern: Leistungsklasse in kW – **006** = 6 kW\n- danach: Serie – **BA**, **CA**, **DA**, **EA** …\n- Netzanschluss – **V3** einphasig 230 V, **W1** dreiphasig 3×400 V",
+              "uart_protocol": "Protokoll des Innengeräts; die automatische Erkennung passt für die meisten Geräte."
+            }
+          },
+          "polling": {
+            "name": "Abfrageintervalle (CAN)",
+            "description": "Wie oft die Werte von der RoCon-Regelung gelesen werden.",
+            "data": {
+              "scan_interval": "Abfrageintervall",
+              "interval_measurement": "Intervall Messwerte",
+              "interval_state": "Intervall Zustände",
+              "interval_setting": "Intervall Einstellungen",
+              "interval_counter": "Intervall Zähler"
+            },
+            "data_description": {
+              "scan_interval": "Intervall in Sekunden für alle CAN-Werte ohne Gruppenintervall.",
+              "interval_measurement": "Temperaturen, Druck, Durchfluss, Pumpe und Ventile. Leer: Standard.",
+              "interval_state": "Binäre Werte, Betriebsart, Fehlercode und Smart-Grid-Zustand. Leer: Standard.",
+              "interval_setting": "Zahlen, Auswahlen und Schalter. Änderungen am Bedienteil kommen ohne Abfrage an. Leer: Standard.",
+              "interval_counter": "Energie, Laufzeiten und Systemzeit. Leer: Standard."
+            }
+          },
+          "error_checks": {
+            "name": "Fehlererkennung (CAN)",
+            "description": "Fühlerkorrekturen und Grenzwerte der Zusatzprüfungen des Fehlercodes.",
+            "data": {
+              "tv_offset": "Offset TV",
+              "tvbh_offset": "Offset TVBH",
+              "tr_offset": "Offset TR",
+              "max_spread_tvbh_tv": "Max. Differenz TVBH − TV",
+              "max_spread_tvbh_tr": "Max. Differenz TVBH − TR"
+            },
+            "data_description": {
+              "tv_offset": "Korrektur von TV für die Ventilprüfungen des Fehlercodes.",
+              "tvbh_offset": "Korrektur von TVBH für die Ventilprüfungen des Fehlercodes.",
+              "tr_offset": "Korrektur von TR für die Ventilprüfungen des Fehlercodes.",
+              "max_spread_tvbh_tv": "Bei Mischer Warmwasser 0 % und mehr als 600 L/h meldet eine größere Differenz über 10 Minuten das 3-Wege-Ventil als defekt.",
+              "max_spread_tvbh_tr": "Bei Bypassventil 100 % und mehr als 600 L/h meldet eine größere Differenz über 10 Minuten das Bypassventil als defekt."
+            }
+          },
+          "instances": {
+            "name": "Mehrere Home-Assistant-Instanzen",
+            "description": "Nur nötig, wenn mehr als eine Instanz dieselben Bridges nutzt.",
+            "data": {
+              "preferred_master": "Bevorzugter Master"
+            },
+            "data_description": {
+              "preferred_master": "Nach jedem Verbinden Master der Bridges werden. Für die Haupt-Instanz von Home Assistant, wenn mehrere Instanzen dieselben Bridges nutzen; in den anderen aus lassen."
+            }
+          }
+        }
       },
       "dashboard": {
         "data": {

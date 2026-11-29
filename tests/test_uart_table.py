@@ -214,6 +214,11 @@ def test_profiles() -> None:
         Status.UNCONFIRMED,
     }
     assert outdoor_unit(None).model == "unknown"
+    assert unknown.label == "R410A · XYZ"
+    assert unknown.supply is None
+    assert OUTDOOR_UNIT_PROFILES["RDLQ014AA6V3"].label == (
+        "Rotex (R410A) · 14 kW · 230 V · RDLQ014AA6V3"
+    )
     assert outdoor_unit("ERGA04EAV3").refrigerant is Refrigerant.R32
 
 

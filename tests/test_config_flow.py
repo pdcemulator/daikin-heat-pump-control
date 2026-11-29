@@ -502,6 +502,14 @@ async def test_reauth_key_from_esphome_entry(
     assert entry.data["nodes"][MAC_CAN]["noise_psk"] == make_noise_psk(60)
 
 
+def _section_fields(result: Any) -> dict[str, set[str]]:
+    """Return the fields of each section of a form, in the order of the sections."""
+    return {
+        str(key): {str(field) for field in value.schema.schema}
+        for key, value in result["data_schema"].schema.items()
+    }
+
+
 async def test_options(hass: HomeAssistant, uart_esp: SimulatedEsp) -> None:
     """Outdoor unit and protocol can be changed."""
     entry = daikin_entry(hass, uart=uart_esp)
@@ -509,7 +517,11 @@ async def test_options(hass: HomeAssistant, uart_esp: SimulatedEsp) -> None:
     await hass.async_block_till_done()
     result = await options_step(hass, entry, "bus")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"outdoor_unit": "ERGA04EAV3", "uart_protocol": "s"}
+        result["flow_id"],
+        {
+            "outdoor": {"outdoor_unit": "ERGA04EAV3", "uart_protocol": "s"},
+            "instances": {},
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -529,23 +541,30 @@ async def test_options_polling_intervals(
         hass, can=can_esp, options={"scan_interval": 30, "interval_counter": 600}
     )
     result = await options_step(hass, entry, "bus")
-    fields = {str(key) for key in result["data_schema"].schema}
-    assert fields == {
-        "scan_interval",
-        "interval_measurement",
-        "interval_state",
-        "interval_setting",
-        "interval_counter",
-        "tv_offset",
-        "tvbh_offset",
-        "tr_offset",
-        "max_spread_tvbh_tv",
-        "max_spread_tvbh_tr",
-        "preferred_master",
+    assert _section_fields(result) == {
+        "polling": {
+            "scan_interval",
+            "interval_measurement",
+            "interval_state",
+            "interval_setting",
+            "interval_counter",
+        },
+        "error_checks": {
+            "tv_offset",
+            "tvbh_offset",
+            "tr_offset",
+            "max_spread_tvbh_tv",
+            "max_spread_tvbh_tr",
+        },
+        "instances": {"preferred_master"},
     }
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {"scan_interval": 60, "interval_setting": 300, "tv_offset": -0.5},
+        {
+            "polling": {"scan_interval": 60, "interval_setting": 300},
+            "error_checks": {"tv_offset": -0.5},
+            "instances": {},
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options == {
@@ -564,5 +583,20 @@ async def test_options_both_buses(hass: HomeAssistant, both_esp: SimulatedEsp) -
     """With both buses the form holds the intervals and the UART settings."""
     entry = daikin_entry(hass, can=both_esp, uart=both_esp)
     result = await options_step(hass, entry, "bus")
-    fields = {str(key) for key in result["data_schema"].schema}
-    assert {"scan_interval", "outdoor_unit", "uart_protocol"} <= fields
+    sections = _section_fields(result)
+    assert list(sections) == ["outdoor", "polling", "error_checks", "instances"]
+    assert sections["outdoor"] == {"outdoor_unit", "uart_protocol"}
+    outdoor = result["data_schema"].schema["outdoor"].schema.schema
+    options = next(
+        value.config["options"]
+        for key, value in outdoor.items()
+        if key == "outdoor_unit"
+    )
+    assert options[0] == {
+        "value": "ERGA04EAV3",
+        "label": "Daikin Altherma 3 R (R32) · 4 kW · 230 V · ERGA04EAV3",
+    }
+    assert {
+        "value": "RRLQ011CAW1",
+        "label": "Rotex (R410A) · 11 kW · 3×400 V · RRLQ011CAW1",
+    } in options

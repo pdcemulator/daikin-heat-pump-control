@@ -19,6 +19,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
@@ -82,6 +83,7 @@ from .const import (
 )
 from .coordinator import group_option
 from .dashboard import EXTERNAL_VALUES, INFO_VALUES, external_option, info_rows
+from .uart.table import outdoor_unit_choices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -167,7 +169,11 @@ def _uart_schema(defaults: Mapping[str, Any]) -> probatio.Schema:
                 default=outdoor if outdoor in OUTDOOR_UNITS else probatio.UNDEFINED,
             ): SelectSelector(
                 SelectSelectorConfig(
-                    options=list(OUTDOOR_UNITS), mode=SelectSelectorMode.DROPDOWN
+                    options=[
+                        SelectOptionDict(value=model, label=label)
+                        for model, label in outdoor_unit_choices()
+                    ],
+                    mode=SelectSelectorMode.DROPDOWN,
                 )
             ),
             probatio.Required(
@@ -794,6 +800,20 @@ def _dashboard_schema(options: Mapping[str, Any]) -> dict[Any, Any]:
     return fields
 
 
+SECTION_OUTDOOR = "outdoor"
+SECTION_POLLING = "polling"
+SECTION_ERROR_CHECKS = "error_checks"
+SECTION_INSTANCES = "instances"
+
+
+def _flatten(user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the fields of the sections as flat options."""
+    flat: dict[str, Any] = {}
+    for fields in user_input.values():
+        flat.update(fields)
+    return flat
+
+
 class DaikinOptionsFlow(OptionsFlowWithReload):
     """Options of the integration."""
 
@@ -806,13 +826,13 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
     async def async_step_bus(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the options of the buses and the polling."""
+        """Show the options of the buses and the polling, in sections."""
         options = self.config_entry.options
         data = self.config_entry.data
         if user_input is not None:
             group_keys = {group_option(group) for group in Group}
             kept = {k: v for k, v in options.items() if k not in group_keys}
-            new_options = {**kept, **user_input}
+            new_options = {**kept, **_flatten(user_input)}
             if CONF_UART_DETECTED_PROTOCOL in data and _uart_changed(
                 options, new_options
             ):
@@ -827,17 +847,26 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
                 )
             return self.async_create_entry(data=new_options)
         fields: dict[Any, Any] = {}
-        if data.get(CONF_CAN_NODE) is not None:
-            fields.update(_interval_schema(options))
-            fields.update(_error_check_schema(options))
         if data.get(CONF_UART_NODE) is not None:
-            fields.update(_uart_schema(options).schema)
-        fields[
-            probatio.Required(
-                CONF_PREFERRED_MASTER,
-                default=options.get(CONF_PREFERRED_MASTER, False),
+            fields[probatio.Required(SECTION_OUTDOOR)] = section(_uart_schema(options))
+        if data.get(CONF_CAN_NODE) is not None:
+            fields[probatio.Required(SECTION_POLLING)] = section(
+                probatio.Schema(_interval_schema(options)), {"collapsed": True}
             )
-        ] = BooleanSelector()
+            fields[probatio.Required(SECTION_ERROR_CHECKS)] = section(
+                probatio.Schema(_error_check_schema(options)), {"collapsed": True}
+            )
+        fields[probatio.Required(SECTION_INSTANCES)] = section(
+            probatio.Schema(
+                {
+                    probatio.Required(
+                        CONF_PREFERRED_MASTER,
+                        default=options.get(CONF_PREFERRED_MASTER, False),
+                    ): BooleanSelector()
+                }
+            ),
+            {"collapsed": True},
+        )
         return self.async_show_form(step_id="bus", data_schema=probatio.Schema(fields))
 
     async def async_step_dashboard(

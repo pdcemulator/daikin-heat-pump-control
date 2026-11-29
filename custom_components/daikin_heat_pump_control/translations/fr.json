@@ -91,7 +91,7 @@
           "uart_protocol": "Protocole"
         },
         "data_description": {
-          "outdoor_unit": "Modèle de l'unité extérieure ; détermine le réfrigérant et la disposition des registres.",
+          "outdoor_unit": "Modèle selon la plaque signalétique de l'unité extérieure ; détermine le fluide frigorigène et l'affectation des registres. Structure, p. ex. **RRLQ006CAV3** :\n- lettre 1 : marque – **R** Rotex, **E** Daikin\n- lettres 2–3 : gamme, p. ex. **RL**, **RG**\n- lettre 4 : fluide frigorigène – **Q** R410A, **A** R32\n- chiffres : classe de puissance en kW – **006** = 6 kW\n- ensuite : série – **BA**, **CA**, **DA**, **EA** …\n- alimentation – **V3** monophasé 230 V, **W1** triphasé 3×400 V",
           "uart_protocol": "Protocole de l'unité intérieure ; la détection automatique convient à la plupart des appareils."
         },
         "title": "UART"
@@ -1049,37 +1049,67 @@
   "options": {
     "step": {
       "bus": {
-        "data": {
-          "interval_counter": "Intervalle compteurs",
-          "interval_measurement": "Intervalle mesures",
-          "interval_setting": "Intervalle réglages",
-          "interval_state": "Intervalle états",
-          "max_spread_tvbh_tr": "Différence max. TVBH − TR",
-          "max_spread_tvbh_tv": "Différence max. TVBH − TV",
-          "outdoor_unit": "Unité extérieure",
-          "preferred_master": "Maître préféré",
-          "scan_interval": "Intervalle d'interrogation",
-          "tr_offset": "Décalage TR",
-          "tv_offset": "Décalage TV",
-          "tvbh_offset": "Décalage TVBH",
-          "uart_protocol": "Protocole"
-        },
-        "data_description": {
-          "interval_counter": "Énergie, durées de fonctionnement et heure système. Vide : par défaut.",
-          "interval_measurement": "Températures, pression, débit, pompe et vannes. Vide : par défaut.",
-          "interval_setting": "Nombres, listes et interrupteurs. Les modifications sur le panneau arrivent sans interrogation. Vide : par défaut.",
-          "interval_state": "Valeurs binaires, état de fonctionnement, code d'erreur et état Smart Grid. Vide : par défaut.",
-          "max_spread_tvbh_tr": "Avec la vanne de dérivation à 100 % et plus de 600 L/h, une différence plus grande pendant 10 minutes signale la vanne de dérivation comme défectueuse.",
-          "max_spread_tvbh_tv": "Avec le mélangeur ECS à 0 % et plus de 600 L/h, une différence plus grande pendant 10 minutes signale la vanne 3 voies comme défectueuse.",
-          "outdoor_unit": "Modèle de l'unité extérieure ; détermine le réfrigérant et la disposition des registres.",
-          "preferred_master": "Devenir le maître des bridges après chaque connexion. Pour l'instance principale de Home Assistant lorsque plusieurs instances utilisent les mêmes bridges ; à laisser désactivé dans les autres.",
-          "scan_interval": "Intervalle en secondes pour toutes les valeurs CAN sans intervalle de groupe.",
-          "tr_offset": "Correction de TR pour les contrôles des vannes du code d'erreur.",
-          "tv_offset": "Correction de TV pour les contrôles des vannes du code d'erreur.",
-          "tvbh_offset": "Correction de TVBH pour les contrôles des vannes du code d'erreur.",
-          "uart_protocol": "Protocole de l'unité intérieure ; la détection automatique convient à la plupart des appareils."
-        },
-        "title": "Bus et interrogation"
+        "title": "Bus et interrogation",
+        "sections": {
+          "outdoor": {
+            "name": "Unité extérieure (UART)",
+            "description": "Modèle et protocole série de l'unité intérieure.",
+            "data": {
+              "outdoor_unit": "Unité extérieure",
+              "uart_protocol": "Protocole"
+            },
+            "data_description": {
+              "outdoor_unit": "Modèle selon la plaque signalétique de l'unité extérieure ; détermine le fluide frigorigène et l'affectation des registres. Structure, p. ex. **RRLQ006CAV3** :\n- lettre 1 : marque – **R** Rotex, **E** Daikin\n- lettres 2–3 : gamme, p. ex. **RL**, **RG**\n- lettre 4 : fluide frigorigène – **Q** R410A, **A** R32\n- chiffres : classe de puissance en kW – **006** = 6 kW\n- ensuite : série – **BA**, **CA**, **DA**, **EA** …\n- alimentation – **V3** monophasé 230 V, **W1** triphasé 3×400 V",
+              "uart_protocol": "Protocole de l'unité intérieure ; la détection automatique convient à la plupart des appareils."
+            }
+          },
+          "polling": {
+            "name": "Intervalles d'interrogation (CAN)",
+            "description": "Fréquence de lecture des valeurs du régulateur RoCon.",
+            "data": {
+              "scan_interval": "Intervalle d'interrogation",
+              "interval_measurement": "Intervalle mesures",
+              "interval_state": "Intervalle états",
+              "interval_setting": "Intervalle réglages",
+              "interval_counter": "Intervalle compteurs"
+            },
+            "data_description": {
+              "scan_interval": "Intervalle en secondes pour toutes les valeurs CAN sans intervalle de groupe.",
+              "interval_measurement": "Températures, pression, débit, pompe et vannes. Vide : par défaut.",
+              "interval_state": "Valeurs binaires, état de fonctionnement, code d'erreur et état Smart Grid. Vide : par défaut.",
+              "interval_setting": "Nombres, listes et interrupteurs. Les modifications sur le panneau arrivent sans interrogation. Vide : par défaut.",
+              "interval_counter": "Énergie, durées de fonctionnement et heure système. Vide : par défaut."
+            }
+          },
+          "error_checks": {
+            "name": "Détection des défauts (CAN)",
+            "description": "Corrections des sondes et limites des contrôles supplémentaires du code d'erreur.",
+            "data": {
+              "tv_offset": "Décalage TV",
+              "tvbh_offset": "Décalage TVBH",
+              "tr_offset": "Décalage TR",
+              "max_spread_tvbh_tv": "Différence max. TVBH − TV",
+              "max_spread_tvbh_tr": "Différence max. TVBH − TR"
+            },
+            "data_description": {
+              "tv_offset": "Correction de TV pour les contrôles des vannes du code d'erreur.",
+              "tvbh_offset": "Correction de TVBH pour les contrôles des vannes du code d'erreur.",
+              "tr_offset": "Correction de TR pour les contrôles des vannes du code d'erreur.",
+              "max_spread_tvbh_tv": "Avec le mélangeur ECS à 0 % et plus de 600 L/h, une différence plus grande pendant 10 minutes signale la vanne 3 voies comme défectueuse.",
+              "max_spread_tvbh_tr": "Avec la vanne de dérivation à 100 % et plus de 600 L/h, une différence plus grande pendant 10 minutes signale la vanne de dérivation comme défectueuse."
+            }
+          },
+          "instances": {
+            "name": "Plusieurs instances Home Assistant",
+            "description": "Nécessaire uniquement si plusieurs instances utilisent les mêmes passerelles.",
+            "data": {
+              "preferred_master": "Maître préféré"
+            },
+            "data_description": {
+              "preferred_master": "Devenir le maître des bridges après chaque connexion. Pour l'instance principale de Home Assistant lorsque plusieurs instances utilisent les mêmes bridges ; à laisser désactivé dans les autres."
+            }
+          }
+        }
       },
       "dashboard": {
         "data": {

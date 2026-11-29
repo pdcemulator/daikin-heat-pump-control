@@ -9,6 +9,7 @@ outdoor unit profiles tell which features a unit has.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+import re
 from typing import Final
 
 from .protocol import Protocol
@@ -145,10 +146,48 @@ class OutdoorUnit:
     refrigerant: Refrigerant
     fan_factor: float
     features: Mapping[Feature, Status] = field(default_factory=dict)
+    # Product line as on the type plate, without the refrigerant.
+    series: str = ""
 
     def status(self, feature: Feature) -> Status:
         """Return whether the unit has a feature."""
         return self.features.get(feature, Status.ABSENT)
+
+    @property
+    def kilowatts(self) -> int | None:
+        """Return the capacity class in kW from the model name (digits after the line)."""
+        match = _MODEL.match(self.model)
+        return int(match["kw"]) if match else None
+
+    @property
+    def supply(self) -> str | None:
+        """Return the power supply: '230 V' (V3, single phase) or three phase 400 V (W1)."""
+        match = _MODEL.match(self.model)
+        if match is None:
+            return None
+        return "3×400 V" if match["power"] == "W1" else "230 V"
+
+    @property
+    def label(self) -> str:
+        """Return the label of the selection, e.g. 'Rotex (R410A) · 6 kW · 230 V · RRLQ006CAV3'."""
+        parts = [
+            f"{self.series} ({self.refrigerant})" if self.series else self.refrigerant
+        ]
+        if (kilowatts := self.kilowatts) is not None:
+            parts.append(f"{kilowatts} kW")
+        if (supply := self.supply) is not None:
+            parts.append(supply)
+        parts.append(self.model)
+        return " · ".join(parts)
+
+    @property
+    def sort_key(self) -> tuple[str, str, int, str]:
+        """Return the order of the selection: line, refrigerant, capacity, model."""
+        return (self.series, self.refrigerant, self.kilowatts or 0, self.model)
+
+
+# Model names: four letters, capacity class, series, power supply, extras.
+_MODEL: Final = re.compile(r"^[A-Z]{4}(?P<kw>\d{2,3})[A-Z]{2}\d?(?P<power>V3|W1)")
 
 
 # ----------------------------------------------------------- conversion
@@ -617,15 +656,25 @@ _ERGA_E: Final = {
 }
 
 
+ROTEX: Final = "Rotex"
+ALTHERMA_LT: Final = "Daikin Altherma LT"
+ALTHERMA_3_R: Final = "Daikin Altherma 3 R"
+
+
 def _unit(
     model: str,
     features: Mapping[Feature, Status],
     *,
+    series: str = ROTEX,
     refrigerant: Refrigerant = Refrigerant.R410A,
     fan_factor: float = 10.0,
 ) -> OutdoorUnit:
     return OutdoorUnit(
-        model=model, refrigerant=refrigerant, fan_factor=fan_factor, features=features
+        model=model,
+        refrigerant=refrigerant,
+        fan_factor=fan_factor,
+        features=features,
+        series=series,
     )
 
 
@@ -636,14 +685,18 @@ OUTDOOR_UNIT_PROFILES: Final[dict[str, OutdoorUnit]] = {
         _unit("RRLQ006CAV3", _CAV3_WITHOUT_0X62),
         _unit("RRLQ008CAV3", _CAV3),
         _unit("RRLQ011CAW1", _UNCONFIRMED, fan_factor=100.0),
-        _unit("ERLQ016CAW1", _UNCONFIRMED, fan_factor=100.0),
-        _unit("ERGA04EAV3", _ERGA_E, refrigerant=Refrigerant.R32),
-        _unit("ERGA06EAV3", _ERGA_E, refrigerant=Refrigerant.R32),
-        _unit(
-            "ERGA08DAV3", _UNCONFIRMED, refrigerant=Refrigerant.R32, fan_factor=100.0
+        _unit("ERLQ016CAW1", _UNCONFIRMED, series=ALTHERMA_LT, fan_factor=100.0),
+        *(
+            _unit(model, _ERGA_E, series=ALTHERMA_3_R, refrigerant=Refrigerant.R32)
+            for model in ("ERGA04EAV3", "ERGA06EAV3", "ERGA08EAV3", "ERGA08EAV3H")
         ),
-        _unit("ERGA08EAV3", _ERGA_E, refrigerant=Refrigerant.R32),
-        _unit("ERGA08EAV3H", _ERGA_E, refrigerant=Refrigerant.R32),
+        _unit(
+            "ERGA08DAV3",
+            _UNCONFIRMED,
+            series=ALTHERMA_3_R,
+            refrigerant=Refrigerant.R32,
+            fan_factor=100.0,
+        ),
         _unit(
             "RRGA08DAV3", _UNCONFIRMED, refrigerant=Refrigerant.R32, fan_factor=100.0
         ),
@@ -688,4 +741,10 @@ def outdoor_unit(model: str | None) -> OutdoorUnit:
     """Return the profile of an outdoor unit; unknown models get no confirmed values."""
     if model in OUTDOOR_UNIT_PROFILES:
         return OUTDOOR_UNIT_PROFILES[model]
-    return _unit(model or "unknown", _UNCONFIRMED)
+    return _unit(model or "unknown", _UNCONFIRMED, series="")
+
+
+def outdoor_unit_choices() -> list[tuple[str, str]]:
+    """Return (model, label) of every known outdoor unit in the order of the selection."""
+    units = sorted(OUTDOOR_UNIT_PROFILES.values(), key=lambda unit: unit.sort_key)
+    return [(unit.model, unit.label) for unit in units]

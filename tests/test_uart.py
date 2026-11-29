@@ -528,13 +528,21 @@ async def test_options_change_detects_again(
     entry = await _setup(hass, uart_esp, protocol="auto", detected="i")
     result = await options_step(hass, entry, "bus")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "auto"}
+        result["flow_id"],
+        {
+            "outdoor": {"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "auto"},
+            "instances": {},
+        },
     )
     await hass.async_block_till_done()
     assert entry.data["uart_detected_protocol"] == "i"
     result = await options_step(hass, entry, "bus")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"outdoor_unit": "RRLQ006CAV3", "uart_protocol": "auto"}
+        result["flow_id"],
+        {
+            "outdoor": {"outdoor_unit": "RRLQ006CAV3", "uart_protocol": "auto"},
+            "instances": {},
+        },
     )
     await hass.async_block_till_done()
     assert "uart_detected_protocol" not in entry.data

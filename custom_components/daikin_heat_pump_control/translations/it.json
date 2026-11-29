@@ -91,7 +91,7 @@
           "uart_protocol": "Protocollo"
         },
         "data_description": {
-          "outdoor_unit": "Modello dell'unità esterna; determina il refrigerante e la disposizione dei registri.",
+          "outdoor_unit": "Modello secondo la targhetta dell'unità esterna; determina il refrigerante e la disposizione dei registri. Struttura, ad es. **RRLQ006CAV3**:\n- lettera 1: marca – **R** Rotex, **E** Daikin\n- lettere 2–3: gamma, ad es. **RL**, **RG**\n- lettera 4: refrigerante – **Q** R410A, **A** R32\n- cifre: classe di potenza in kW – **006** = 6 kW\n- poi: serie – **BA**, **CA**, **DA**, **EA** …\n- alimentazione – **V3** monofase 230 V, **W1** trifase 3×400 V",
           "uart_protocol": "Protocollo dell'unità interna; il rilevamento automatico funziona per la maggior parte dei dispositivi."
         },
         "title": "UART"
@@ -1049,37 +1049,67 @@
   "options": {
     "step": {
       "bus": {
-        "data": {
-          "interval_counter": "Intervallo contatori",
-          "interval_measurement": "Intervallo misure",
-          "interval_setting": "Intervallo impostazioni",
-          "interval_state": "Intervallo stati",
-          "max_spread_tvbh_tr": "Differenza max. TVBH − TR",
-          "max_spread_tvbh_tv": "Differenza max. TVBH − TV",
-          "outdoor_unit": "Unità esterna",
-          "preferred_master": "Master preferito",
-          "scan_interval": "Intervallo di interrogazione",
-          "tr_offset": "Offset TR",
-          "tv_offset": "Offset TV",
-          "tvbh_offset": "Offset TVBH",
-          "uart_protocol": "Protocollo"
-        },
-        "data_description": {
-          "interval_counter": "Energia, tempi di funzionamento e ora di sistema. Vuoto: predefinito.",
-          "interval_measurement": "Temperature, pressione, portata, pompa e valvole. Vuoto: predefinito.",
-          "interval_setting": "Numeri, selezioni e interruttori. Le modifiche sul pannello arrivano senza interrogazione. Vuoto: predefinito.",
-          "interval_state": "Valori binari, stato operativo, codice di errore e stato Smart Grid. Vuoto: predefinito.",
-          "max_spread_tvbh_tr": "Con la valvola di bypass al 100 % e oltre 600 L/h, una differenza maggiore per 10 minuti segnala la valvola di bypass come guasta.",
-          "max_spread_tvbh_tv": "Con il miscelatore ACS a 0 % e oltre 600 L/h, una differenza maggiore per 10 minuti segnala la valvola a 3 vie come guasta.",
-          "outdoor_unit": "Modello dell'unità esterna; determina il refrigerante e la disposizione dei registri.",
-          "preferred_master": "Diventare il master dei bridge dopo ogni connessione. Per l'istanza principale di Home Assistant quando più istanze usano gli stessi bridge; lasciarlo disattivato nelle altre.",
-          "scan_interval": "Intervallo in secondi per tutti i valori CAN senza intervallo di gruppo.",
-          "tr_offset": "Correzione di TR per i controlli delle valvole del codice errore.",
-          "tv_offset": "Correzione di TV per i controlli delle valvole del codice errore.",
-          "tvbh_offset": "Correzione di TVBH per i controlli delle valvole del codice errore.",
-          "uart_protocol": "Protocollo dell'unità interna; il rilevamento automatico funziona per la maggior parte dei dispositivi."
-        },
-        "title": "Bus e interrogazione"
+        "title": "Bus e interrogazione",
+        "sections": {
+          "outdoor": {
+            "name": "Unità esterna (UART)",
+            "description": "Modello e protocollo seriale dell'unità interna.",
+            "data": {
+              "outdoor_unit": "Unità esterna",
+              "uart_protocol": "Protocollo"
+            },
+            "data_description": {
+              "outdoor_unit": "Modello secondo la targhetta dell'unità esterna; determina il refrigerante e la disposizione dei registri. Struttura, ad es. **RRLQ006CAV3**:\n- lettera 1: marca – **R** Rotex, **E** Daikin\n- lettere 2–3: gamma, ad es. **RL**, **RG**\n- lettera 4: refrigerante – **Q** R410A, **A** R32\n- cifre: classe di potenza in kW – **006** = 6 kW\n- poi: serie – **BA**, **CA**, **DA**, **EA** …\n- alimentazione – **V3** monofase 230 V, **W1** trifase 3×400 V",
+              "uart_protocol": "Protocollo dell'unità interna; il rilevamento automatico funziona per la maggior parte dei dispositivi."
+            }
+          },
+          "polling": {
+            "name": "Intervalli di interrogazione (CAN)",
+            "description": "Ogni quanto vengono letti i valori dalla centralina RoCon.",
+            "data": {
+              "scan_interval": "Intervallo di interrogazione",
+              "interval_measurement": "Intervallo misure",
+              "interval_state": "Intervallo stati",
+              "interval_setting": "Intervallo impostazioni",
+              "interval_counter": "Intervallo contatori"
+            },
+            "data_description": {
+              "scan_interval": "Intervallo in secondi per tutti i valori CAN senza intervallo di gruppo.",
+              "interval_measurement": "Temperature, pressione, portata, pompa e valvole. Vuoto: predefinito.",
+              "interval_state": "Valori binari, stato operativo, codice di errore e stato Smart Grid. Vuoto: predefinito.",
+              "interval_setting": "Numeri, selezioni e interruttori. Le modifiche sul pannello arrivano senza interrogazione. Vuoto: predefinito.",
+              "interval_counter": "Energia, tempi di funzionamento e ora di sistema. Vuoto: predefinito."
+            }
+          },
+          "error_checks": {
+            "name": "Rilevamento guasti (CAN)",
+            "description": "Correzioni delle sonde e limiti dei controlli aggiuntivi del codice di errore.",
+            "data": {
+              "tv_offset": "Offset TV",
+              "tvbh_offset": "Offset TVBH",
+              "tr_offset": "Offset TR",
+              "max_spread_tvbh_tv": "Differenza max. TVBH − TV",
+              "max_spread_tvbh_tr": "Differenza max. TVBH − TR"
+            },
+            "data_description": {
+              "tv_offset": "Correzione di TV per i controlli delle valvole del codice errore.",
+              "tvbh_offset": "Correzione di TVBH per i controlli delle valvole del codice errore.",
+              "tr_offset": "Correzione di TR per i controlli delle valvole del codice errore.",
+              "max_spread_tvbh_tv": "Con il miscelatore ACS a 0 % e oltre 600 L/h, una differenza maggiore per 10 minuti segnala la valvola a 3 vie come guasta.",
+              "max_spread_tvbh_tr": "Con la valvola di bypass al 100 % e oltre 600 L/h, una differenza maggiore per 10 minuti segnala la valvola di bypass come guasta."
+            }
+          },
+          "instances": {
+            "name": "Più istanze di Home Assistant",
+            "description": "Necessario solo se più istanze usano gli stessi bridge.",
+            "data": {
+              "preferred_master": "Master preferito"
+            },
+            "data_description": {
+              "preferred_master": "Diventare il master dei bridge dopo ogni connessione. Per l'istanza principale di Home Assistant quando più istanze usano gli stessi bridge; lasciarlo disattivato nelle altre."
+            }
+          }
+        }
       },
       "dashboard": {
         "data": {

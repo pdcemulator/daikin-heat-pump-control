@@ -434,7 +434,12 @@ async def test_options_bus_keeps_dashboard(
     )
     result = await options_step(hass, entry, "bus")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"scan_interval": 20}
+        result["flow_id"],
+        {
+            "polling": {"scan_interval": 20},
+            "error_checks": {},
+            "instances": {},
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["external_cop"] == "sensor.cop"
