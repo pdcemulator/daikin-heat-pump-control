@@ -165,21 +165,16 @@ export class DaikinHeatPumpView extends LitElement {
     }
     const t = (key: string): string => localize(this.language, key);
     return html`${
-        this.listening
+        this.listening && this.hass?.user?.is_admin
           ? html`<div class="master">
-              <span>${t("master.listening")}</span>
-              ${
-                this.hass?.user?.is_admin
-                  ? html`<button type="button" @click=${this.claim}>
-                      ${t("master.claim")}
-                    </button>`
-                  : ""
-              }
               ${
                 this.claimError
                   ? html`<span class="error">${t("master.claim_error")}</span>`
                   : ""
               }
+              <button type="button" @click=${this.claim}>
+                ${t("master.claim")}
+              </button>
             </div>`
           : ""
       }
@@ -254,29 +249,27 @@ export class DaikinHeatPumpView extends LitElement {
     }
     .master {
       display: flex;
-      flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
-      gap: 8px 16px;
-      padding: 8px 16px;
-      margin-bottom: 8px;
-      border-radius: var(--ha-card-border-radius, 12px);
-      background: var(--warning-color, #ffa600);
-      color: var(--text-primary-color, #fff);
-    }
-    .master span {
-      flex: 1;
+      gap: 8px;
+      padding: 4px 8px 0;
     }
     .master .error {
-      flex-basis: 100%;
+      color: var(--error-color, #db4437);
+      font-size: 0.875em;
     }
     .master button {
       font: inherit;
-      padding: 6px 14px;
-      border-radius: 18px;
-      border: 1px solid currentColor;
-      background: none;
-      color: inherit;
+      font-size: 0.875em;
+      padding: 4px 12px;
+      border-radius: 16px;
+      border: none;
+      background: var(--warning-color, #ffa600);
+      color: var(--text-primary-color, #fff);
       cursor: pointer;
+    }
+    .master button:hover {
+      filter: brightness(1.1);
     }
   `;
 }

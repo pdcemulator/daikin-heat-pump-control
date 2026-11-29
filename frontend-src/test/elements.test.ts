@@ -356,7 +356,7 @@ describe("master", () => {
     });
     const element = await listening(hass, { master: false, clients: 2 });
     const banner = element.shadowRoot!.querySelector(".master");
-    expect(banner?.textContent).toContain("only shows the values");
+    expect(banner?.textContent?.trim()).toBe("Become master");
     banner!.querySelector("button")!.click();
     await settle();
     expect(hass.calls.some((call) => call.type === CLAIM)).toBe(true);
@@ -377,14 +377,13 @@ describe("master", () => {
     expect(element.shadowRoot!.querySelector(".master .error")).not.toBeNull();
   });
 
-  it("shows no button to other users", async () => {
+  it("shows nothing to other users", async () => {
     const hass = mockHass(
       STATES,
       { "daikin_heat_pump_control/entities": ENTITIES },
       { admin: false },
     );
     const element = await listening(hass, { master: false, clients: 2 });
-    expect(element.shadowRoot!.querySelector(".master")).not.toBeNull();
-    expect(element.shadowRoot!.querySelector(".master button")).toBeNull();
+    expect(element.shadowRoot!.querySelector(".master")).toBeNull();
   });
 });

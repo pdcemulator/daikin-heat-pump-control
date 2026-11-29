@@ -810,7 +810,6 @@ var Ye = {
 		description: "Schema der Wärmepumpe mit allen Werten der Integration Daikin Heat Pump Control."
 	},
 	master: {
-		listening: "Eine andere Home-Assistant-Instanz steuert die Wärmepumpe; diese zeigt nur die Werte an.",
 		claim: "Master werden",
 		claim_error: "Diese Instanz konnte nicht Master werden."
 	}
@@ -892,7 +891,6 @@ var Ye = {
 		description: "Schematic of the heat pump with all values of the Daikin Heat Pump Control integration."
 	},
 	master: {
-		listening: "Another Home Assistant instance controls the heat pump; this one only shows the values.",
 		claim: "Become master",
 		claim_error: "This instance could not become the master."
 	}
@@ -977,7 +975,6 @@ var Ye = {
 			description: "Schéma de la pompe à chaleur avec toutes les valeurs de l'intégration Daikin Heat Pump Control."
 		},
 		master: {
-			listening: "Une autre instance de Home Assistant pilote la pompe à chaleur ; celle-ci affiche seulement les valeurs.",
 			claim: "Devenir maître",
 			claim_error: "Cette instance n'a pas pu devenir maître."
 		}
@@ -1060,7 +1057,6 @@ var Ye = {
 			description: "Schema della pompa di calore con tutti i valori dell'integrazione Daikin Heat Pump Control."
 		},
 		master: {
-			listening: "Un'altra istanza di Home Assistant controlla la pompa di calore; questa mostra solo i valori.",
 			claim: "Diventa master",
 			claim_error: "Questa istanza non è potuta diventare master."
 		}
@@ -1844,12 +1840,11 @@ var Et = 500, Z = class extends k {
         ${L(this.language, this.error)}
       </div>`;
 		let e = (e) => L(this.language, e);
-		return C`${this.listening ? C`<div class="master">
-              <span>${e("master.listening")}</span>
-              ${this.hass?.user?.is_admin ? C`<button type="button" @click=${this.claim}>
-                      ${e("master.claim")}
-                    </button>` : ""}
+		return C`${this.listening && this.hass?.user?.is_admin ? C`<div class="master">
               ${this.claimError ? C`<span class="error">${e("master.claim_error")}</span>` : ""}
+              <button type="button" @click=${this.claim}>
+                ${e("master.claim")}
+              </button>
             </div>` : ""}
       <div class="schema" @click=${this.onClick}></div>`;
 	}
@@ -1907,29 +1902,27 @@ var Et = 500, Z = class extends k {
     }
     .master {
       display: flex;
-      flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
-      gap: 8px 16px;
-      padding: 8px 16px;
-      margin-bottom: 8px;
-      border-radius: var(--ha-card-border-radius, 12px);
-      background: var(--warning-color, #ffa600);
-      color: var(--text-primary-color, #fff);
-    }
-    .master span {
-      flex: 1;
+      gap: 8px;
+      padding: 4px 8px 0;
     }
     .master .error {
-      flex-basis: 100%;
+      color: var(--error-color, #db4437);
+      font-size: 0.875em;
     }
     .master button {
       font: inherit;
-      padding: 6px 14px;
-      border-radius: 18px;
-      border: 1px solid currentColor;
-      background: none;
-      color: inherit;
+      font-size: 0.875em;
+      padding: 4px 12px;
+      border-radius: 16px;
+      border: none;
+      background: var(--warning-color, #ffa600);
+      color: var(--text-primary-color, #fff);
       cursor: pointer;
+    }
+    .master button:hover {
+      filter: brightness(1.1);
     }
   `;
 	}
