@@ -11,6 +11,13 @@ export const EDITOR_TYPE = "daikin-heat-pump-card-editor";
 export class DaikinHeatPumpCard extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   @state() private config?: CardConfig;
+  /** In a dashboard view of type panel the card fills the page. */
+  @state() private inPanelView = false;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.inPanelView = isInPanelView(this);
+  }
 
   setConfig(config: CardConfig): void {
     validateAppearance(config as unknown as Record<string, unknown>);
@@ -36,6 +43,7 @@ export class DaikinHeatPumpCard extends LitElement {
   protected override render() {
     return html`<ha-card>
       <daikin-heat-pump-view
+        ?fit=${this.inPanelView}
         .hass=${this.hass}
         .appearance=${this.config ?? {}}
       ></daikin-heat-pump-view>
@@ -43,8 +51,25 @@ export class DaikinHeatPumpCard extends LitElement {
   }
 
   static override styles = css`
+    :host {
+      --daikin-view-height: calc(100vh - var(--header-height, 56px));
+    }
     ha-card {
       overflow: hidden;
     }
   `;
+}
+
+/** Return true if the element is (through shadow roots) inside a panel view. */
+export function isInPanelView(element: Element): boolean {
+  let node: Element | null = element;
+  while (node) {
+    if (node.tagName.toLowerCase() === "hui-panel-view") return true;
+    node =
+      node.parentElement ??
+      ((node.getRootNode() as ShadowRoot | Document) instanceof ShadowRoot
+        ? (node.getRootNode() as ShadowRoot).host
+        : null);
+  }
+  return false;
 }
