@@ -23,7 +23,7 @@ CODEOWNERS = ["@wrfz"]
 DEPENDENCIES = ["api"]
 AUTO_LOAD = ["json"]
 
-BRIDGE_VERSION = "2.0.0"
+BRIDGE_VERSION = "2.1.0"
 
 CONF_CAN = "can"
 CONF_UART = "uart"
@@ -40,6 +40,7 @@ CONFLICTING_COMPONENTS = ("daikin_rotex_can", "daikin_rotex_uart")
 ACTIONS = (
     "daikin_bridge_info",
     "daikin_bridge_claim",
+    "daikin_bridge_restart",
     "daikin_can_exchange",
     "daikin_uart_exchange",
 )

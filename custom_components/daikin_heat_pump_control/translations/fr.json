@@ -567,6 +567,9 @@
       "can_arbitration_lost": {
         "name": "Arbitrage CAN perdu"
       },
+      "can_bus_errors": {
+        "name": "Erreurs de bus CAN"
+      },
       "can_bus_off": {
         "name": "CAN bus-off"
       },
@@ -586,8 +589,17 @@
       "can_rx_errors": {
         "name": "Erreurs de réception CAN"
       },
+      "can_rx_missed": {
+        "name": "Trames CAN manquées"
+      },
+      "can_rx_overrun": {
+        "name": "Débordements de réception CAN"
+      },
       "can_tx_errors": {
         "name": "Erreurs d'émission CAN"
+      },
+      "can_tx_failed": {
+        "name": "Envois CAN échoués"
       },
       "circulation_pump": {
         "name": "Pompe de circulation"
@@ -999,6 +1011,9 @@
     },
     "raw_not_sent": {
       "message": "La trame CAN n'a pas été envoyée."
+    },
+    "restart_failed": {
+      "message": "Impossible de redémarrer {name} : {error}"
     },
     "value_not_polled": {
       "message": "{key} n'est pas lu depuis la pompe à chaleur."

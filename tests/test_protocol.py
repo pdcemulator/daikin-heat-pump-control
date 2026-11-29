@@ -172,6 +172,7 @@ def test_parse_bridge_info() -> None:
     assert info.can is not None
     assert info.can.state == "bus_off"
     assert info.can.tx_errors is None
+    assert info.can.bus_errors is None
     assert info.uart is not None
     assert info.uart.buffer == 1024
     assert info.clients == 2

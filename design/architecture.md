@@ -72,6 +72,7 @@ Aktionen der Bridge (Namen vorläufig):
 | `daikin_can_exchange` | 0…n zu sendende Frames (ID + Daten, hex) | alle seit dem letzten Aufruf empfangenen Frames mit ESP-Zeitstempel (ms), Überlauf-Zähler |
 | `daikin_uart_exchange` | 0…n zu sendende Bytes (hex) | alle seither empfangenen Bytes mit Zeitstempel des ersten Bytes, Überlauf-Zähler |
 | `daikin_bridge_claim` | – | macht den Aufrufer zum Master (Abschnitt 3.1) |
+| `daikin_bridge_restart` | – | startet den ESP neu; nur für den Master (Knopf „Neu starten“ am Bridge-Gerät) |
 
 - Takt: die Integration ruft `exchange` alle 200 ms auf (fest; darüber wäre der CAN langsamer als heute), sofort, sobald etwas
   zu senden ist, und beim UART nach einer Anfrage im 100-ms-Takt, bis die Antwort vollständig ist.
@@ -113,8 +114,10 @@ Datenformat (JSON in `response_data`, Zeitstempel `t` in ms seit Start des ESP, 
   "rx": "bytes hex", "tx_t": t, "overflows": n}`.
 - `daikin_bridge_info`: `{"bridge": version, "esphome": version, "buses": […], "uptime": s,
   "heap_free": n, "heap_max_block": n, "reset_reason": text, "wifi": {"rssi", "ssid", "ip"},
-  "can": {"buffer", "overflows", "state", "tx_errors", "rx_errors", "arbitration_lost",
-  "bus_off"}, "uart": {"buffer", "overflows"}}`. Eigene Erweiterungen des Nutzers (z. B. ein
+  "clients": n, "can": {"buffer", "state", "tx_errors", "rx_errors", "arbitration_lost",
+  "bus_errors", "tx_failed", "rx_missed", "rx_overrun", "bus_off"}, "uart": {"buffer"}}`; Felder, die
+  der CAN-Treiber nicht liefert, fehlen. Überläufe zählt die Bridge je Client (in der
+  `exchange`-Antwort). Eigene Erweiterungen des Nutzers (z. B. ein
 Relais für Smart Grid) bleiben in seiner YAML und damit in der ESPHome-Integration. Die Komponente setzt
 das ESPHome-Projekt selbst (Name aus den Bussen, Version = Version der Komponente; ein eigenes
 `esphome: project:` lehnt die Prüfung ab): `wrfz.daikin_can_bridge`, `wrfz.daikin_uart_bridge`,
@@ -327,7 +330,9 @@ testbar.
 
 Am Bridge-Gerät je ESP, Kategorie Diagnose: WLAN-Signal, IP, SSID, Laufzeit, freier Heap, größter
 Block, Reset-Grund, Firmware-Version (ESPHome + Bridge), Verbindung (binary_sensor), Überläufe der
-Puffer je Bus; mit CAN zusätzlich Busstatus, Sende-/Empfangsfehler, Arbitration lost, Bus-Off. Werte
+Puffer je Bus; mit CAN zusätzlich Busstatus, Sende-/Empfangsfehler, Arbitration lost, Busfehler,
+Sendeabbrüche, verpasste Frames, Empfangsüberläufe (die vier standardmäßig aus; nur soweit der
+CAN-Treiber sie liefert), Bus-Off. Werte
 aus `daikin_bridge_info`, abgefragt alle 60 s. „Schreibvorgänge heute“ gehört zum Gerät „Daikin CAN“.
 
 ## 7. Schreiben

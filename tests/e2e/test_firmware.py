@@ -215,11 +215,13 @@ async def test_probe_and_info(node: tuple[CanEndpoint, UartEndpoint]) -> None:
     assert identity.info is not None
     assert identity.info.can is not None
     assert identity.info.can.buffer == 256
+    # Counters of the CAN controller, as far as the platform reports them.
+    assert "bus_off" in identity.info.raw["can"]
     assert identity.info.uart is not None
     assert identity.info.uart.buffer == 1024
-    assert identity.info.bridge_version == "2.0.0"
+    assert identity.info.bridge_version == "2.1.0"
     # Set by the component, not by the YAML.
-    assert identity.project_version == "2.0.0"
+    assert identity.project_version == "2.1.0"
 
 
 async def test_can_exchange_and_quiet_time(
@@ -427,6 +429,22 @@ def test_no_other_sender(
             "nothing else may send on it" in output
             or "sets 'esphome: project:'" in output
         )
+
+
+async def test_restart_only_master(node: tuple[CanEndpoint, UartEndpoint]) -> None:
+    """Only the master may restart the bridge; other clients are refused."""
+    client, services = await _client()
+    try:
+        exchange = services["daikin_can_exchange"]
+        restart = services["daikin_bridge_restart"]
+        await _call(client, exchange, client=CLIENT, frames=[])
+        await _call(client, exchange, client=OTHER, frames=[])
+        refused = await _call(client, restart, client=OTHER)
+        assert refused == {"error": "not_master"}
+        accepted = await _call(client, restart, client=CLIENT)
+        assert accepted["master"]
+    finally:
+        await client.disconnect()
 
 
 @pytest.fixture(autouse=True)

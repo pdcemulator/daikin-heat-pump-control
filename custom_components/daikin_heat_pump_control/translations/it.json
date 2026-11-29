@@ -567,6 +567,9 @@
       "can_arbitration_lost": {
         "name": "Arbitraggio CAN perso"
       },
+      "can_bus_errors": {
+        "name": "Errori bus CAN"
+      },
       "can_bus_off": {
         "name": "CAN bus-off"
       },
@@ -586,8 +589,17 @@
       "can_rx_errors": {
         "name": "Errori di ricezione CAN"
       },
+      "can_rx_missed": {
+        "name": "Frame CAN persi"
+      },
+      "can_rx_overrun": {
+        "name": "Overrun ricezione CAN"
+      },
       "can_tx_errors": {
         "name": "Errori di trasmissione CAN"
+      },
+      "can_tx_failed": {
+        "name": "Invii CAN falliti"
       },
       "circulation_pump": {
         "name": "Pompa di circolazione"
@@ -999,6 +1011,9 @@
     },
     "raw_not_sent": {
       "message": "Il frame CAN non è stato inviato."
+    },
+    "restart_failed": {
+      "message": "Impossibile riavviare {name}: {error}"
     },
     "value_not_polled": {
       "message": "{key} non viene letto dalla pompa di calore."

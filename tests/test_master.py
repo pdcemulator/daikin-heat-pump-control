@@ -407,3 +407,59 @@ async def test_uart_protocol_recognised_while_listening(
 def _s_request(register: int) -> str:
     request = bytes((0x02, register))
     return (request + bytes((uart_checksum(request),))).hex().upper()
+
+
+async def test_restart_only_master(
+    hass: HomeAssistant, can_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
+) -> None:
+    """The restart button restarts the ESP only from the master instance."""
+    entry = await _setup(hass, can=can_esp)
+    other = OtherInstance(can_esp)
+    other.alive = False
+    await _run(hass, freezer, other, 0.4)
+    button = "button.daikin_bridge_daikin_can_restart"
+    assert state_of(hass, button) == "unknown"
+    await hass.services.async_call(
+        "button", "press", {"entity_id": button}, blocking=True
+    )
+    assert can_esp.restarts == 1
+
+    other.alive = True
+    other.claim()
+    await _run(hass, freezer, other, 0.4)
+    assert not entry.runtime_data.nodes[MAC_CAN].master
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "button", "press", {"entity_id": button}, blocking=True
+        )
+    assert err.value.translation_key == "not_master"
+    assert can_esp.restarts == 1
+
+
+async def test_restart_refused_by_bridge(
+    hass: HomeAssistant, can_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
+) -> None:
+    """A refusal of the bridge and a failing action are reported."""
+    entry = await _setup(hass, can=can_esp)
+    node = entry.runtime_data.nodes[MAC_CAN]
+    other = OtherInstance(can_esp)
+    other.alive = False
+    await _run(hass, freezer, other, 0.4)
+    button = "button.daikin_bridge_daikin_can_restart"
+    # The bridge already gave the master to another client.
+    can_esp.clients.set_master(OTHER)
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "button", "press", {"entity_id": button}, blocking=True
+        )
+    assert err.value.translation_key == "not_master"
+    can_esp.clients.set_master(node.client_id)
+    can_esp.fail_actions.add("daikin_bridge_restart")
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "button", "press", {"entity_id": button}, blocking=True
+        )
+    assert err.value.translation_key == "restart_failed"
+    await node.async_stop()
+    with pytest.raises(Exception, match="not connected"):
+        await node.async_restart()

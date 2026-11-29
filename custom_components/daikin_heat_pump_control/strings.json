@@ -567,6 +567,9 @@
       "can_arbitration_lost": {
         "name": "CAN arbitration lost"
       },
+      "can_bus_errors": {
+        "name": "CAN bus errors"
+      },
       "can_bus_off": {
         "name": "CAN bus off"
       },
@@ -586,8 +589,17 @@
       "can_rx_errors": {
         "name": "CAN receive errors"
       },
+      "can_rx_missed": {
+        "name": "CAN missed frames"
+      },
+      "can_rx_overrun": {
+        "name": "CAN receive overruns"
+      },
       "can_tx_errors": {
         "name": "CAN transmit errors"
+      },
+      "can_tx_failed": {
+        "name": "CAN failed sends"
       },
       "circulation_pump": {
         "name": "Circulation pump"
@@ -999,6 +1011,9 @@
     },
     "raw_not_sent": {
       "message": "The CAN frame was not sent."
+    },
+    "restart_failed": {
+      "message": "{name} could not be restarted: {error}"
     },
     "value_not_polled": {
       "message": "{key} is not read from the heat pump."

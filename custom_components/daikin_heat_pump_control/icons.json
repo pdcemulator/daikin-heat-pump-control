@@ -229,6 +229,9 @@
       "can_arbitration_lost": {
         "default": "mdi:swap-horizontal"
       },
+      "can_bus_errors": {
+        "default": "mdi:alert-circle-outline"
+      },
       "can_bus_off": {
         "default": "mdi:lan-disconnect"
       },
@@ -245,8 +248,17 @@
       "can_rx_errors": {
         "default": "mdi:alert-circle-outline"
       },
+      "can_rx_missed": {
+        "default": "mdi:download-off"
+      },
+      "can_rx_overrun": {
+        "default": "mdi:tray-full"
+      },
       "can_tx_errors": {
         "default": "mdi:alert-circle-outline"
+      },
+      "can_tx_failed": {
+        "default": "mdi:upload-off"
       },
       "circulation_pump": {
         "default": "mdi:pump"

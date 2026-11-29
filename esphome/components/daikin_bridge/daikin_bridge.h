@@ -145,6 +145,9 @@ class DaikinBridge : public Component {
   /// Answer of `daikin_bridge_claim`: make the client the master.
   void claim(const std::string &client, JsonObject root);
 
+  /// Answer of `daikin_bridge_restart`: restart the ESP if the client is the master.
+  void restart(const std::string &client, JsonObject root);
+
 #ifdef USE_DAIKIN_BRIDGE_CAN
   void set_canbus(canbus::Canbus *canbus) { this->canbus_ = canbus; }
   void set_can_buffer_size(size_t size) { this->can_rx_.set_capacity(size); }

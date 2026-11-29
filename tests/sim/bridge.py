@@ -87,6 +87,10 @@ class CanBridge:
         self.tx_errors = 0
         self.rx_errors = 0
         self.arbitration_lost = 0
+        self.bus_errors = 0
+        self.tx_failed = 0
+        self.rx_missed = 0
+        self.rx_overrun = 0
         self.sent: list[tuple[int, SimCanFrame]] = []
         self._events: list[_Event] = []
         self._seq = itertools.count()
@@ -219,6 +223,10 @@ class CanBridge:
             "tx_errors": self.tx_errors,
             "rx_errors": self.rx_errors,
             "arbitration_lost": self.arbitration_lost,
+            "bus_errors": self.bus_errors,
+            "tx_failed": self.tx_failed,
+            "rx_missed": self.rx_missed,
+            "rx_overrun": self.rx_overrun,
             "bus_off": self.bus_off,
         }
 

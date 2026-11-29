@@ -728,20 +728,24 @@
           'esphome_version': '2026.11.0',
           'firmware': 'bridge',
           'project_name': 'wrfz.daikin_can_bridge',
-          'project_version': '2.0.0',
+          'project_version': '2.1.0',
         }),
         'info': dict({
-          'bridge': '2.0.0',
+          'bridge': '2.1.0',
           'buses': list([
             'can',
           ]),
           'can': dict({
             'arbitration_lost': 0,
             'buffer': 256,
+            'bus_errors': 0,
             'bus_off': 0,
             'rx_errors': 0,
+            'rx_missed': 0,
+            'rx_overrun': 0,
             'state': 'error_active',
             'tx_errors': 0,
+            'tx_failed': 0,
           }),
           'clients': 0,
           'esphome': '2026.11.0',
@@ -788,10 +792,10 @@
           'esphome_version': '2026.11.0',
           'firmware': 'bridge',
           'project_name': 'wrfz.daikin_uart_bridge',
-          'project_version': '2.0.0',
+          'project_version': '2.1.0',
         }),
         'info': dict({
-          'bridge': '2.0.0',
+          'bridge': '2.1.0',
           'buses': list([
             'uart',
           ]),
@@ -1085,7 +1089,7 @@
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,
-    'state': '2.0.0',
+    'state': '2.1.0',
   })
 # ---
 # name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_arbitration_lost-entry]
@@ -1188,6 +1192,59 @@
     }),
     'context': <ANY>,
     'entity_id': 'sensor.daikin_bridge_daikin_can_can_buffer_overflows',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': '0',
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_bus_errors-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': dict({
+      <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
+    }),
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'device_class': None,
+    'device_id': <DeviceEntry identifiers=[('daikin_heat_pump_control', 'bridge_aa:bb:cc:00:00:01')]>,
+    'disabled_by': None,
+    'domain': 'sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'sensor.daikin_bridge_daikin_can_can_bus_errors',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'CAN bus errors',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'CAN bus errors',
+    'platform': 'daikin_heat_pump_control',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'can_bus_errors',
+    'unique_id': '01JDAIKINTESTENTRY00000000_aa:bb:cc:00:00:01_can_bus_errors',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_bus_errors-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin Bridge daikin-can CAN bus errors',
+      <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
+    }),
+    'context': <ANY>,
+    'entity_id': 'sensor.daikin_bridge_daikin_can_can_bus_errors',
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,
@@ -1313,6 +1370,112 @@
     'state': 'error_active',
   })
 # ---
+# name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_failed_sends-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': dict({
+      <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
+    }),
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'device_class': None,
+    'device_id': <DeviceEntry identifiers=[('daikin_heat_pump_control', 'bridge_aa:bb:cc:00:00:01')]>,
+    'disabled_by': None,
+    'domain': 'sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'sensor.daikin_bridge_daikin_can_can_failed_sends',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'CAN failed sends',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'CAN failed sends',
+    'platform': 'daikin_heat_pump_control',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'can_tx_failed',
+    'unique_id': '01JDAIKINTESTENTRY00000000_aa:bb:cc:00:00:01_can_tx_failed',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_failed_sends-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin Bridge daikin-can CAN failed sends',
+      <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
+    }),
+    'context': <ANY>,
+    'entity_id': 'sensor.daikin_bridge_daikin_can_can_failed_sends',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': '0',
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_missed_frames-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': dict({
+      <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
+    }),
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'device_class': None,
+    'device_id': <DeviceEntry identifiers=[('daikin_heat_pump_control', 'bridge_aa:bb:cc:00:00:01')]>,
+    'disabled_by': None,
+    'domain': 'sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'sensor.daikin_bridge_daikin_can_can_missed_frames',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'CAN missed frames',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'CAN missed frames',
+    'platform': 'daikin_heat_pump_control',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'can_rx_missed',
+    'unique_id': '01JDAIKINTESTENTRY00000000_aa:bb:cc:00:00:01_can_rx_missed',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_missed_frames-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin Bridge daikin-can CAN missed frames',
+      <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
+    }),
+    'context': <ANY>,
+    'entity_id': 'sensor.daikin_bridge_daikin_can_can_missed_frames',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': '0',
+  })
+# ---
 # name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_receive_errors-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
@@ -1360,6 +1523,59 @@
     }),
     'context': <ANY>,
     'entity_id': 'sensor.daikin_bridge_daikin_can_can_receive_errors',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': '0',
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_receive_overruns-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': dict({
+      <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
+    }),
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'device_class': None,
+    'device_id': <DeviceEntry identifiers=[('daikin_heat_pump_control', 'bridge_aa:bb:cc:00:00:01')]>,
+    'disabled_by': None,
+    'domain': 'sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'sensor.daikin_bridge_daikin_can_can_receive_overruns',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'CAN receive overruns',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'CAN receive overruns',
+    'platform': 'daikin_heat_pump_control',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'can_rx_overrun',
+    'unique_id': '01JDAIKINTESTENTRY00000000_aa:bb:cc:00:00:01_can_rx_overrun',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_bridge_daikin_can_can_receive_overruns-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin Bridge daikin-can CAN receive overruns',
+      <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
+    }),
+    'context': <ANY>,
+    'entity_id': 'sensor.daikin_bridge_daikin_can_can_receive_overruns',
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,
@@ -1888,7 +2104,7 @@
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,
-    'state': '2.0.0',
+    'state': '2.1.0',
   })
 # ---
 # name: test_entities[sensor][sensor.daikin_bridge_daikin_uart_esphome_version-entry]

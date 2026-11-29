@@ -3,6 +3,7 @@
 #include <cinttypes>
 #include <cstring>
 
+#include "esphome/core/application.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
@@ -33,6 +34,7 @@ static constexpr size_t MAX_UART_PIECES = 64;
 // A client that does not call for this long is gone.
 static constexpr uint32_t CLIENT_TIMEOUT = 3000;
 static constexpr size_t CLIENT_ID_MAX = 32;
+static constexpr uint32_t RESTART_DELAY = 500;
 
 static int hex_value(char ch) {
   if (ch >= '0' && ch <= '9')
@@ -153,6 +155,11 @@ void DaikinBridge::register_actions() {
       [](DaikinBridge *bridge, const api::ExecuteServiceRequest &req, JsonObject root) {
         bridge->claim(arg_string(req.args[0]), root);
       }));
+  server->register_user_service(new BridgeAction(  // NOLINT
+      this, "daikin_bridge_restart", {{"client", SERVICE_ARG_TYPE_STRING}},
+      [](DaikinBridge *bridge, const api::ExecuteServiceRequest &req, JsonObject root) {
+        bridge->restart(arg_string(req.args[0]), root);
+      }));
 #ifdef USE_DAIKIN_BRIDGE_CAN
   server->register_user_service(new BridgeAction(  // NOLINT
       this, "daikin_can_exchange", {{"client", SERVICE_ARG_TYPE_STRING}, {"frames", SERVICE_ARG_TYPE_STRING_ARRAY}},
@@ -242,6 +249,14 @@ void DaikinBridge::info(JsonObject root) {
   can["rx_errors"] = this->can_status_.rx_error_counter;
   if (this->can_status_.arb_lost_count != canbus::CAN_STATUS_UNSET)
     can["arbitration_lost"] = this->can_status_.arb_lost_count;
+  if (this->can_status_.bus_error_count != canbus::CAN_STATUS_UNSET)
+    can["bus_errors"] = this->can_status_.bus_error_count;
+  if (this->can_status_.tx_failed_count != canbus::CAN_STATUS_UNSET)
+    can["tx_failed"] = this->can_status_.tx_failed_count;
+  if (this->can_status_.rx_missed_count != canbus::CAN_STATUS_UNSET)
+    can["rx_missed"] = this->can_status_.rx_missed_count;
+  if (this->can_status_.rx_overrun_count != canbus::CAN_STATUS_UNSET)
+    can["rx_overrun"] = this->can_status_.rx_overrun_count;
   can["bus_off"] = this->can_bus_off_count_;
   can["send_errors"] = this->can_send_errors_;
 #endif
@@ -351,6 +366,20 @@ void DaikinBridge::claim(const std::string &client, JsonObject root) {
     return;
   this->set_master_(static_cast<int>(caller - this->clients_.data()));
   this->report_client_(caller, true, root);
+}
+
+void DaikinBridge::restart(const std::string &client, JsonObject root) {
+  Client *caller = this->client_(client, root);
+  if (caller == nullptr)
+    return;
+  if (!this->is_master_(caller)) {
+    root["error"] = "not_master";
+    return;
+  }
+  ESP_LOGI(TAG, "Restart requested by client %s", client.c_str());
+  this->report_client_(caller, true, root);
+  // Restart after the answer has been sent.
+  this->set_timeout(RESTART_DELAY, []() { App.safe_reboot(); });
 }
 
 #ifdef USE_DAIKIN_BRIDGE_CAN

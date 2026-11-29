@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from ..const import (
     ACTION_BRIDGE_CLAIM,
     ACTION_BRIDGE_INFO,
+    ACTION_BRIDGE_RESTART,
     ARG_CLIENT,
     BUS_EXCHANGE_ACTION,
     CONF_PREFERRED_MASTER,
@@ -460,6 +461,27 @@ class BridgeNode:
                 page += 1
             result[bus] = names
         return result
+
+    @property
+    def can_restart(self) -> bool:
+        """Return True if the bridge firmware offers a restart."""
+        return self.bridge_ready and ACTION_BRIDGE_RESTART in self._services
+
+    async def async_restart(self) -> None:
+        """Restart the ESP; only the master may.
+
+        Raises BridgeClientError with code `not_master` when another instance
+        is the master, BridgeActionError when the bridge cannot be reached.
+        """
+        client = self._client
+        service = self._services.get(ACTION_BRIDGE_RESTART)
+        if client is None or service is None or not self.bridge_ready:
+            raise BridgeActionError(f"{self.title} is not connected")
+        if not self.master:
+            raise BridgeClientError("not_master")
+        data = await async_execute(client, service, {ARG_CLIENT: self.client_id})
+        parse_claim(data)
+        _LOGGER.info("%s: restart requested", self.title)
 
     async def async_claim(self) -> None:
         """Become the master of the bridge."""

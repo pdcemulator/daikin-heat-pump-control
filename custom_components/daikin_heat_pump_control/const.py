@@ -65,6 +65,7 @@ ACTION_BRIDGE_INFO: Final = "daikin_bridge_info"
 ACTION_CAN_EXCHANGE: Final = "daikin_can_exchange"
 ACTION_UART_EXCHANGE: Final = "daikin_uart_exchange"
 ACTION_BRIDGE_CLAIM: Final = "daikin_bridge_claim"
+ACTION_BRIDGE_RESTART: Final = "daikin_bridge_restart"
 # Argument with which the bridge tells its clients apart.
 ARG_CLIENT: Final = "client"
 BUS_EXCHANGE_ACTION: Final[dict[Bus, str]] = {

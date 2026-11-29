@@ -567,6 +567,9 @@
       "can_arbitration_lost": {
         "name": "CAN-Arbitrierung verloren"
       },
+      "can_bus_errors": {
+        "name": "CAN-Busfehler"
+      },
       "can_bus_off": {
         "name": "CAN Bus-Off"
       },
@@ -586,8 +589,17 @@
       "can_rx_errors": {
         "name": "CAN-Empfangsfehler"
       },
+      "can_rx_missed": {
+        "name": "CAN-Frames verpasst"
+      },
+      "can_rx_overrun": {
+        "name": "CAN-Empfangsüberläufe"
+      },
       "can_tx_errors": {
         "name": "CAN-Sendefehler"
+      },
+      "can_tx_failed": {
+        "name": "CAN-Sendeabbrüche"
       },
       "circulation_pump": {
         "name": "Umwälzpumpe"
@@ -999,6 +1011,9 @@
     },
     "raw_not_sent": {
       "message": "Der CAN-Frame wurde nicht gesendet."
+    },
+    "restart_failed": {
+      "message": "{name} konnte nicht neu gestartet werden: {error}"
     },
     "value_not_polled": {
       "message": "{key} wird nicht von der Wärmepumpe gelesen."

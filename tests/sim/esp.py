@@ -376,7 +376,7 @@ class SimulatedEsp:
         clock: Callable[[], float] = time.monotonic,
         friendly_name: str = "",
         esphome_version: str = "2026.11.0",
-        bridge_version: str = "2.0.0",
+        bridge_version: str = "2.1.0",
     ) -> None:
         """Initialize the node."""
         self.name = name
@@ -400,6 +400,7 @@ class SimulatedEsp:
         self.fail_actions: set[str] = set()
         # Previous firmware: key -> entity name served by its manifest action.
         self.legacy_manifest: dict[str, str] = {}
+        self.restarts = 0
         self.host = "127.0.0.1"
         self.port = 0
         self._server: asyncio.Server | None = None
@@ -444,6 +445,14 @@ class SimulatedEsp:
                     "daikin_bridge_claim",
                     [("client", ARG_STRING)],
                     lambda args: self.claim(args["client"]),
+                )
+            )
+            actions.append(
+                _Action(
+                    0,
+                    "daikin_bridge_restart",
+                    [("client", ARG_STRING)],
+                    lambda args: self.restart(args["client"]),
                 )
             )
             if self.can is not None:
@@ -548,6 +557,17 @@ class SimulatedEsp:
             return {"error": client}
         self.clients.claims.append(client_id)
         self.clients.set_master(client_id)
+        return self.clients.report(client_id, client)
+
+    def restart(self, client_id: str) -> dict[str, Any]:
+        """Run `daikin_bridge_restart`: restart if the client is the master."""
+        client_id, client = self._client(client_id)
+        if isinstance(client, str):
+            return {"error": client}
+        if client_id != self.clients.master:
+            return {"error": "not_master"}
+        self.restarts += 1
+        self.reboot()
         return self.clients.report(client_id, client)
 
     def can_exchange(self, client_id: str, frames: list[str]) -> dict[str, Any]:

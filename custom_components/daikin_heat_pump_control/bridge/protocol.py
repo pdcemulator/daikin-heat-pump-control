@@ -120,6 +120,10 @@ class CanStatus:
     tx_errors: int | None
     rx_errors: int | None
     arbitration_lost: int | None
+    bus_errors: int | None = None
+    tx_failed: int | None = None
+    rx_missed: int | None = None
+    rx_overrun: int | None = None
     bus_off: int | None
 
 
@@ -302,6 +306,10 @@ def parse_bridge_info(data: bytes) -> BridgeInfo:
             tx_errors=_opt_int(can_obj, "tx_errors"),
             rx_errors=_opt_int(can_obj, "rx_errors"),
             arbitration_lost=_opt_int(can_obj, "arbitration_lost"),
+            bus_errors=_opt_int(can_obj, "bus_errors"),
+            tx_failed=_opt_int(can_obj, "tx_failed"),
+            rx_missed=_opt_int(can_obj, "rx_missed"),
+            rx_overrun=_opt_int(can_obj, "rx_overrun"),
             bus_off=_opt_int(can_obj, "bus_off"),
         )
     uart = None
