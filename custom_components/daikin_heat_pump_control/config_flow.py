@@ -61,6 +61,7 @@ from .const import (
     CONF_OUTDOOR_UNIT,
     CONF_PREFERRED_MASTER,
     CONF_SCAN_INTERVAL,
+    CONF_SHOW_DEBUG_PANEL,
     CONF_SHOW_PANEL,
     CONF_TR_OFFSET,
     CONF_TV_OFFSET,
@@ -771,7 +772,10 @@ def _dashboard_schema(options: Mapping[str, Any]) -> dict[Any, Any]:
     fields: dict[Any, Any] = {
         probatio.Required(
             CONF_SHOW_PANEL, default=options.get(CONF_SHOW_PANEL, True)
-        ): BooleanSelector()
+        ): BooleanSelector(),
+        probatio.Required(
+            CONF_SHOW_DEBUG_PANEL, default=options.get(CONF_SHOW_DEBUG_PANEL, False)
+        ): BooleanSelector(),
     }
     for value in EXTERNAL_VALUES:
         key = external_option(value)
