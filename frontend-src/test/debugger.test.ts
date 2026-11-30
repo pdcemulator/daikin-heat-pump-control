@@ -528,67 +528,18 @@ describe("debugger panel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("runs the survey and shows its progress and result", async () => {
+  it("reads the device head again when a recording ends", async () => {
     const { element, hass } = await panel(["uart"], DEVICE);
-    expect(root(element).querySelector(".survey")!.textContent).toContain(
-      "Start survey",
-    );
-    await click(element, ".survey");
-    const updates =
-      hass.subscriptions["daikin_heat_pump_control/debug/survey"]!;
-    expect(updates).toHaveLength(1);
-    updates[0]!({ progress: 3, total: 256 });
-    await element.updateComplete;
-    expect(root(element).querySelector(".survey")!.textContent).toContain(
-      "Survey 3/256 – stop",
-    );
-    updates[0]!({
-      done: true,
-      survey: {
-        at: "2026-11-29T18:00:00+00:00",
-        protocol: "i",
-        registers: { "00": { result: "answer" } },
-      },
-    });
-    await element.updateComplete;
-    expect(
-      root(element).querySelector(".survey-message")!.textContent,
-    ).toContain("finished");
-    expect(
-      root(element).querySelectorAll(".line.device")[2]!.textContent,
-    ).toContain("1 answers");
-
-    await click(element, ".survey");
-    updates[1]!({ aborted: "not_master" });
-    await element.updateComplete;
-    expect(
-      root(element).querySelector(".survey-message")!.textContent,
-    ).toContain("no longer the master");
-    await click(element, ".survey");
-    await click(element, ".survey");
-    expect(
-      root(element).querySelector(".survey-message")!.textContent,
-    ).toContain("stopped");
-  });
-
-  it("tells why a survey cannot start", async () => {
-    const { element, hass } = await panel(["uart"], DEVICE);
-    hass.connection.subscribeMessage = () =>
-      Promise.reject({ code: "not_master" });
-    await click(element, ".survey");
-    expect(
-      root(element).querySelector(".survey-message")!.textContent,
-    ).toContain("Only the master");
-    hass.connection.subscribeMessage = () => Promise.reject({});
-    await click(element, ".survey");
-    expect(
-      root(element).querySelector(".survey-message")!.textContent,
-    ).toContain("could not start");
-  });
-
-  it("offers no survey without UART", async () => {
-    const { element } = await panel(["can"], DEVICE);
-    expect(root(element).querySelector(".survey")).toBeNull();
+    const info = () =>
+      hass.calls.filter(
+        (call) => call.type === "daikin_heat_pump_control/debug/info",
+      ).length;
+    expect(info()).toBe(1);
+    root(element)
+      .querySelector("daikin-debugger-recordings")!
+      .dispatchEvent(new CustomEvent("recording-finished"));
+    await settle();
+    expect(info()).toBe(2);
   });
 
   it("copies the shown lines", async () => {

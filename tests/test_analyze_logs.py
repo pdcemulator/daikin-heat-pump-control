@@ -1,5 +1,6 @@
 """Tests for the summary of the debug logs (scripts/analyze_logs.py)."""
 
+import gzip
 import importlib.util
 import json
 from pathlib import Path
@@ -100,15 +101,19 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
         _log({"indoor_model": None, "uart_protocol": "s"}, [_rx(bytes(18))])
     )
     (folder / "broken.json").write_text("{")
+    (folder / "broken.json.gz").write_bytes(b"no gzip")
+    (folder / "maik" / "b.json.gz").write_bytes(
+        gzip.compress(_log({**device, "survey": second}, []).encode())
+    )
     (folder / "foreign.json").write_text('{"format": "other"}')
 
     out = tmp_path / "report.md"
     assert analyze.main([str(folder), "--out", str(out)]) == 0
     text = out.read_text()
     assert "## EHSH08P30EF / ERGA08EAV3 (selection ERGA08EAV3, protocol i)" in text
-    assert "Logs: jens.json, maik/a.json" in text
+    assert "Logs: jens.json, maik/a.json, maik/b.json.gz" in text
     assert "| 00 | answer 13 | answer 13 |" in text
-    assert "| 63 | answer 14 | nak | **differs**" in text
+    assert "| 63 | answer 14 | nak | nak | **differs**" in text
     assert "Same NAK / no answer in every survey: 01-02" in text
     assert "### Register 0x61: 3 frames, payload 2, 3 bytes" in text
     assert "| 0 | constant 0x80 |" in text

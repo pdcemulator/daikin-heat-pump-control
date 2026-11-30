@@ -10,20 +10,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import async_get_integration
 
 from .bridge.client import BridgeError
-from .const import (
-    CONF_INDOOR_MODEL,
-    CONF_OUTDOOR_MODEL,
-    CONF_OUTDOOR_UNIT,
-    CONF_UART_DETECTED_PROTOCOL,
-    CONF_UART_PROTOCOL,
-    DOMAIN,
-    Bus,
-)
+from .const import DOMAIN, Bus
 from .dashboard import dashboard_entities, info_rows
 from .debug import Line, bus_log
+from .device import device_info, master_status
 from .panel import APPEARANCE_SCHEMA
+from .recording import MINUTES, RecordingError, Recordings
 from .runtime import DaikinConfigEntry
-from .uart_coordinator import SurveyError
 
 ERR_NOT_LOADED: Final = "not_loaded"
 
@@ -38,7 +31,10 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_claim_master)
     websocket_api.async_register_command(hass, ws_debug_info)
     websocket_api.async_register_command(hass, ws_debug_subscribe)
-    websocket_api.async_register_command(hass, ws_debug_survey)
+    websocket_api.async_register_command(hass, ws_recordings_subscribe)
+    websocket_api.async_register_command(hass, ws_recording_start)
+    websocket_api.async_register_command(hass, ws_recording_stop)
+    websocket_api.async_register_command(hass, ws_recording_delete)
 
 
 def _loaded_entry(
@@ -106,15 +102,6 @@ async def ws_set_panel_config(
     connection.send_result(msg["id"], {"config": entry.runtime_data.panel.config})
 
 
-def master_status(entry: DaikinConfigEntry) -> dict[str, Any]:
-    """Return whether this instance is the master of all connected bridges."""
-    nodes = [node for node in entry.runtime_data.nodes.values() if node.bridge_ready]
-    return {
-        "master": all(node.master for node in nodes),
-        "clients": max((node.clients for node in nodes), default=0),
-    }
-
-
 @websocket_api.websocket_command(
     {probatio.Required("type"): f"{DOMAIN}/master/subscribe"}
 )
@@ -172,34 +159,6 @@ async def ws_claim_master(
     connection.send_result(msg["id"], master_status(entry))
 
 
-def device_info(entry: DaikinConfigEntry, version: str | None) -> dict[str, Any]:
-    """Return what a debug log needs to know about the heat pump and the bridges."""
-    runtime = entry.runtime_data
-    uart = runtime.uart
-    survey = None
-    if uart is not None and uart.survey_storage is not None:
-        survey = uart.survey_storage.survey
-    return {
-        "integration": version,
-        "indoor_model": entry.options.get(CONF_INDOOR_MODEL),
-        "outdoor_model": entry.options.get(CONF_OUTDOOR_MODEL),
-        "outdoor_unit": entry.options.get(CONF_OUTDOOR_UNIT),
-        "uart_protocol": entry.options.get(CONF_UART_PROTOCOL),
-        "uart_detected_protocol": entry.data.get(CONF_UART_DETECTED_PROTOCOL),
-        "master": master_status(entry)["master"],
-        "bridges": [
-            {
-                "name": node.title,
-                "buses": sorted(node.assigned_buses),
-                "bridge": node.identity.project_version if node.identity else None,
-                "esphome": node.identity.esphome_version if node.identity else None,
-            }
-            for node in runtime.nodes.values()
-        ],
-        "survey": survey,
-    }
-
-
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/debug/info"})
 @websocket_api.async_response
@@ -246,37 +205,100 @@ def ws_debug_subscribe(
     connection.send_result(msg["id"])
 
 
+def _recordings(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg_id: int
+) -> Recordings | None:
+    """Return the recordings of the loaded entry, or send an error."""
+    if (entry := _loaded_entry(hass, connection, msg_id)) is None:
+        return None
+    recordings = entry.runtime_data.recordings
+    assert recordings is not None
+    return recordings
+
+
 @websocket_api.require_admin
-@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/debug/survey"})
+@websocket_api.websocket_command(
+    {probatio.Required("type"): f"{DOMAIN}/debug/recordings/subscribe"}
+)
 @callback
-def ws_debug_survey(
+def ws_recordings_subscribe(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Run a survey of the UART registers; ending the subscription stops it."""
-    if (entry := _loaded_entry(hass, connection, msg["id"])) is None:
-        return
-    if (uart := entry.runtime_data.uart) is None:
-        connection.send_error(msg["id"], "no_uart", "No UART bus is set up")
+    """Send the running recording and the list now and whenever they change."""
+    if (recordings := _recordings(hass, connection, msg["id"])) is None:
         return
 
     @callback
-    def _progress(message: dict[str, Any]) -> None:
-        connection.send_event(msg["id"], message)
+    def _state(state: dict[str, Any]) -> None:
+        connection.send_event(msg["id"], state)
 
+    connection.subscriptions[msg["id"]] = recordings.async_subscribe(_state)
+    connection.send_result(msg["id"])
+    _state(recordings.state())
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/recording/start",
+        probatio.Required("minutes"): probatio.In(MINUTES),
+    }
+)
+@websocket_api.async_response
+async def ws_recording_start(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Start a long recording of the buses."""
+    if (recordings := _recordings(hass, connection, msg["id"])) is None:
+        return
     try:
-        uart.async_start_survey(_progress)
-    except SurveyError as err:
-        connection.send_error(
-            msg["id"], err.code, f"The survey cannot start: {err.code}"
-        )
+        await recordings.async_start(msg["minutes"])
+    except RecordingError as err:
+        connection.send_error(msg["id"], err.code, f"Recording not started: {err.code}")
         return
+    connection.send_result(msg["id"])
 
-    @callback
-    def _unsubscribe() -> None:
-        if uart.survey is not None and uart.survey_listener is _progress:
-            uart.async_cancel_survey()
 
-    connection.subscriptions[msg["id"]] = _unsubscribe
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {probatio.Required("type"): f"{DOMAIN}/debug/recording/stop"}
+)
+@websocket_api.async_response
+async def ws_recording_stop(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Stop the running recording; its file is kept."""
+    if (recordings := _recordings(hass, connection, msg["id"])) is None:
+        return
+    await recordings.async_stop()
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/recording/delete",
+        probatio.Required("recording_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_recording_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete a finished recording."""
+    if (recordings := _recordings(hass, connection, msg["id"])) is None:
+        return
+    try:
+        await recordings.async_delete(msg["recording_id"])
+    except RecordingError as err:
+        connection.send_error(msg["id"], err.code, f"Recording not deleted: {err.code}")
+        return
     connection.send_result(msg["id"])

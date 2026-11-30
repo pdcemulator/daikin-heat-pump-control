@@ -13,6 +13,7 @@ from .uart_coordinator import UartCoordinator
 
 if TYPE_CHECKING:
     from .migration import LegacyMigration
+    from .recording import Recordings
 
 
 @dataclass(slots=True, kw_only=True)
@@ -25,6 +26,7 @@ class DaikinRuntimeData:
     can: CanCoordinator | None = None
     uart: UartCoordinator | None = None
     migration: LegacyMigration | None = None
+    recordings: Recordings | None = None
 
 
 type DaikinConfigEntry = ConfigEntry[DaikinRuntimeData]

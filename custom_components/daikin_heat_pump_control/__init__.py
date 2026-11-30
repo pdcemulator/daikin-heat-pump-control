@@ -46,6 +46,7 @@ from .entity import (
 )
 from .migration import LegacyMigration
 from .panel import async_register_panel, async_setup_frontend
+from .recording import RESTART, Recordings, RecordingView
 from .runtime import DaikinConfigEntry, DaikinRuntimeData
 from .services import async_setup_services
 from .storage import CanStorage, MigrationStorage, PanelStorage, SurveyStorage
@@ -105,6 +106,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the services, the WebSocket API and the frontend module."""
     async_setup_services(hass)
     async_setup_websocket(hass)
+    hass.http.register_view(RecordingView())
     await async_setup_frontend(hass)
     return True
 
@@ -169,10 +171,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
     await migration_storage.async_load()
     migration = LegacyMigration(hass, entry, nodes, migration_storage)
     entry.runtime_data.migration = migration
+    recordings = Recordings(hass, entry)
+    await recordings.async_load()
+    entry.runtime_data.recordings = recordings
     _async_update_devices(hass, entry)
     _async_remove_stale_issues(hass, entry)
 
     async def _async_on_hass_stop(_event: Event) -> None:
+        await recordings.async_stop(RESTART)
         await _async_stop_nodes(nodes)
 
     entry.async_on_unload(
@@ -307,6 +313,8 @@ def _async_remove_stale_issues(hass: HomeAssistant, entry: DaikinConfigEntry) ->
 
 async def async_unload_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bool:
     """Unload a config entry."""
+    if (recordings := entry.runtime_data.recordings) is not None:
+        await recordings.async_stop(RESTART)
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await _async_stop_nodes(entry.runtime_data.nodes)
@@ -319,6 +327,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> N
     await PanelStorage(hass, entry.entry_id).async_remove()
     await MigrationStorage(hass, entry.entry_id).async_remove()
     await SurveyStorage(hass, entry.entry_id).async_remove()
+    await Recordings(hass, entry).async_remove()
 
 
 async def async_remove_config_entry_device(

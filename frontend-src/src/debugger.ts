@@ -301,6 +301,13 @@ export function saveSettings(
   }
 }
 
+/** Return the text of a log file; `.gz` files are decompressed. */
+export async function readFile(file: File): Promise<string> {
+  if (!file.name.endsWith(".gz")) return file.text();
+  const stream = file.stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text();
+}
+
 /** CSS classes of a line in the list. */
 export function lineClass(line: DebugLine): string {
   return `line ${line.dir}${isWarning(line) ? " warning" : ""}`;
@@ -332,9 +339,6 @@ export class DaikinDebuggerPanel extends LitElement {
     lines: DebugLine[];
   };
   @state() private device?: DebugDevice;
-  /** A running survey: registers done and in total. */
-  @state() private surveying?: { progress: number; total: number };
-  @state() private surveyMessage?: string;
   @state() private importError = false;
   @state() private notLoaded = false;
   @state() private copied = false;
@@ -344,7 +348,6 @@ export class DaikinDebuggerPanel extends LitElement {
 
   private loaded = false;
   private unsubscribe?: Promise<UnsubscribeFunc | undefined>;
-  private unsubscribeSurvey?: Promise<UnsubscribeFunc | undefined>;
 
   private get language(): string {
     return bundleLanguage(this.hass?.locale?.language ?? this.hass?.language);
@@ -357,7 +360,6 @@ export class DaikinDebuggerPanel extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.stop();
-    this.stopSurvey();
   }
 
   override connectedCallback(): void {
@@ -382,6 +384,13 @@ export class DaikinDebuggerPanel extends LitElement {
   private async load(): Promise<void> {
     if (!this.hass) return;
     void this.hass.loadBackendTranslation?.("entity", DOMAIN);
+    await this.loadInfo();
+    this.restart();
+  }
+
+  /** Read the buses and the device head. */
+  private loadInfo = async (): Promise<void> => {
+    if (!this.hass) return;
     try {
       const result = await this.hass.callWS<{
         buses: DebugBus[];
@@ -391,11 +400,11 @@ export class DaikinDebuggerPanel extends LitElement {
       });
       this.buses = result.buses;
       this.device = result.device;
+      this.notLoaded = false;
     } catch {
       this.notLoaded = true;
     }
-    this.restart();
-  }
+  };
 
   private save(): void {
     this.settings = {
@@ -532,54 +541,6 @@ export class DaikinDebuggerPanel extends LitElement {
     URL.revokeObjectURL(url);
   }
 
-  private stopSurvey(): void {
-    void this.unsubscribeSurvey?.then((unsubscribe) => unsubscribe?.());
-    this.unsubscribeSurvey = undefined;
-    this.surveying = undefined;
-  }
-
-  /** Start the survey, or stop the running one. */
-  private toggleSurvey(): void {
-    if (!this.hass) return;
-    if (this.surveying) {
-      this.stopSurvey();
-      this.surveyMessage = this.t("survey_aborted_cancelled");
-      return;
-    }
-    this.surveying = { progress: 0, total: 256 };
-    this.surveyMessage = undefined;
-    this.unsubscribeSurvey = this.hass.connection
-      .subscribeMessage<{
-        progress?: number;
-        total?: number;
-        done?: boolean;
-        survey?: Survey;
-        aborted?: string;
-      }>(
-        (message) => {
-          if (message.progress !== undefined) {
-            this.surveying = {
-              progress: message.progress,
-              total: message.total ?? 256,
-            };
-          } else if (message.done) {
-            this.device = { ...this.device, survey: message.survey ?? null };
-            this.surveyMessage = this.t("survey_done");
-            this.stopSurvey();
-          } else if (message.aborted) {
-            this.surveyMessage = this.t(`survey_aborted_${message.aborted}`);
-            this.stopSurvey();
-          }
-        },
-        { type: `${DOMAIN}/debug/survey` },
-      )
-      .catch((error: { code?: string }) => {
-        this.surveying = undefined;
-        this.surveyMessage = this.t(`survey_error_${error.code ?? "failed"}`);
-        return undefined;
-      });
-  }
-
   private chooseImport(): void {
     this.importFile?.click();
   }
@@ -591,7 +552,7 @@ export class DaikinDebuggerPanel extends LitElement {
     input.value = "";
     if (!file) return;
     try {
-      const log = parseLog(await file.text());
+      const log = parseLog(await readFile(file));
       this.imported = {
         file: file.name,
         device: log.device,
@@ -655,27 +616,10 @@ export class DaikinDebuggerPanel extends LitElement {
         <button type="button" class="import" @click=${this.chooseImport}>
           ${this.t("import")}
         </button>
-        ${
-          this.buses.includes("uart")
-            ? html`<button
-                type="button"
-                class="survey"
-                @click=${this.toggleSurvey}
-              >
-                ${
-                  this.surveying
-                    ? this.t("survey_cancel")
-                        .replace("{progress}", String(this.surveying.progress))
-                        .replace("{total}", String(this.surveying.total))
-                    : this.t("survey_start")
-                }
-              </button>`
-            : nothing
-        }
         <input
           class="import-file"
           type="file"
-          accept=".json,application/json"
+          accept=".json,.gz,application/json,application/gzip"
           hidden
           @change=${this.import}
         />
@@ -723,15 +667,15 @@ export class DaikinDebuggerPanel extends LitElement {
           ${this.t("newest_first")}
         </label>
       </div>
+      <daikin-debugger-recordings
+        .hass=${this.hass}
+        .master=${this.device?.master !== false}
+        @recording-finished=${this.loadInfo}
+      ></daikin-debugger-recordings>
       ${this.notLoaded ? html`<p class="note">${this.t("not_loaded")}</p>` : ""}
       ${
         this.importError
           ? html`<p class="note">${this.t("import_error")}</p>`
-          : ""
-      }
-      ${
-        this.surveyMessage
-          ? html`<p class="note survey-message">${this.surveyMessage}</p>`
           : ""
       }
       <div class="status">

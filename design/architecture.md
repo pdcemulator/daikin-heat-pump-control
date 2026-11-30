@@ -325,8 +325,8 @@ verwendet, wenn eingeschickte Logs sie belegen.
   erster, aufgeklappt, auch ohne UART) mit zwei Textfeldern `indoor_model` / `outdoor_model`
   (Modell vom Typenschild, frei, leer erlaubt). Sie steuern nichts; sie stehen in der Diagnose und im
   Kopf jedes Log-Exports. Speichern lädt den Eintrag wie jede Option des Schritts neu.
-- Bestandsaufnahme (nur UART, nur der Master, nur auf Knopfdruck im Debug-Panel „Bestandsaufnahme
-  starten“, WebSocket `debug/survey`, nur Admins):
+- Bestandsaufnahme (nur UART, nur der Master; sie läuft zu Beginn jeder Langzeitaufzeichnung, 10.2,
+  einen eigenen Knopf gibt es nicht):
   - Die normale Abfrage ruht; die Integration fragt nacheinander alle 256 Register 0x00–0xFF im
     erkannten bzw. gewählten Protokoll ab (I: `03 40 <reg> <crc>`, S: `02 <reg> <crc>`), immer nur
     Leseanfragen.
@@ -339,18 +339,18 @@ verwendet, wenn eingeschickte Logs sie belegen.
   - Das Ergebnis liegt im Store `daikin_heat_pump_control.<entry_id>.survey` (übersteht Neustarts,
     wird mit dem Eintrag entfernt), steht in der Diagnose und im Log-Export. Eine Instanz ohne
     Master-Status hat keins (die Anfragen sendet nur der Master).
-  - Jedes Register erscheint auch live im Debugger (Ereignisse `survey_answer`, `survey_nak`,
-    `survey_none` mit `register`). Der WebSocket-Befehl ist eine Subscription: Ereignisse
-    `{"progress", "total"}` je Register, am Ende `{"done": true, "survey": …}` oder
-    `{"aborted": "cancelled" | "not_master" | "unavailable"}`; Fehler beim Start `busy`,
-    `not_master`, `no_protocol` (noch kein Protokoll bekannt bzw. Erkennung läuft), `unavailable`,
-    `no_uart`. Das Ende der Subscription bricht die Bestandsaufnahme ab.
+  - Jedes Register erscheint auch im Debug-Log (Ereignisse `survey_answer`, `survey_nak`,
+    `survey_none` mit `register`). `UartCoordinator.async_start_survey` meldet `{"progress",
+    "total"}` je Register, am Ende `{"done": true, "survey": …}` oder `{"aborted": "cancelled" |
+    "not_master" | "unavailable"}`; sie startet nicht bei `busy`, `not_master`, `no_protocol` (noch
+    kein Protokoll bekannt bzw. Erkennung läuft) oder `unavailable`.
 - Kopf des Log-Exports (`device` neben `lines`): Version der Integration, je Bridge Firmware,
   ESPHome-Version, Busse; Typenschild Innen-/Außengerät; gewähltes Außengerät; Protokoll-Option und
   erkanntes Protokoll; Master ja/nein; die Bestandsaufnahme (Zeitpunkt, Protokoll und je Register
   das Ergebnis). Ihn liefert `debug/info` als `device`. Im Debugger steht er als Kopf über den
   Zeilen der Liste (drei Textzeilen, nicht gefiltert, unabhängig von der Reihenfolge) und am Anfang
-  der Kopie; ohne Bestandsaufnahme steht dort ein Hinweis, sie zu starten. Eine importierte Datei
+  der Kopie; ohne Bestandsaufnahme steht dort, dass sie zu Beginn jeder Langzeitaufzeichnung läuft; endet eine
+  Aufzeichnung, liest das Panel den Kopf neu. Eine importierte Datei
   zeigt ihren eigenen Kopf.
 - Auswertung (nicht Teil der Integration): eingeschickte Exporte liegen unter `data/devices/` im Repo
   (per `.gitignore` ausgeschlossen, also nicht veröffentlicht). `scripts/analyze_logs.py` liest alle
@@ -633,6 +633,43 @@ und ohne Firmware-Änderung.
   `daikin_heat_pump_control.debugger`); beim nächsten Öffnen liest das Panel die gemerkten Busse
   sofort, sofern sie eingerichtet sind.
 
+### 10.2 Langzeitaufzeichnung
+
+Anforderung: CAN und UART über Stunden aufzeichnen (z. B. bis ein Abtauvorgang dabei ist), ohne dass
+das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
+
+- Im Debug-Panel ein Knopf „Langzeitaufzeichnung“, der einen umrahmten Bereich auf- und zuklappt
+  (Zustand im Browser gemerkt, `daikin_heat_pump_control.recordings`). Läuft eine Aufzeichnung,
+  zeigt schon der Knopf „● H:MM:SS“.
+- Im Bereich: Dauer 1, 10 oder 30 min bzw. 1, 2 oder 5 h (Standard 10 min, gemerkt), ein Knopf
+  „Aufzeichnung starten“ / „Aufzeichnung beenden“, Status (Beginn, Laufzeit, Zeilen, Ende,
+  Fortschritt der Bestandsaufnahme), Hinweis bei einer Instanz ohne Master-Status (TX fehlt), Liste
+  der Aufzeichnungen (Beginn, Dauer, Zeilen, Größe, Grund des Endes; Herunterladen, Löschen mit
+  Rückfrage).
+- Die Integration zeichnet auf (`recording.py`, `Recordings` je Eintrag): sie hört auf alle
+  eingerichteten Busse des Debug-Logs (10.1), unabhängig von den Checkboxen und offenen Panels. Die
+  Zeilen erscheinen nicht im Logfenster des Panels (unter dem Bereich). Höchstens eine Aufzeichnung
+  gleichzeitig.
+- Beim Start läuft eine Bestandsaufnahme (6.2.1), wenn diese Instanz sie starten kann (UART, Master,
+  Protokoll bekannt, keine andere läuft); sonst enthält der Kopf die gespeicherte. Der Kopf wird
+  geschrieben, sobald sie fertig ist; die Zeilen warten so lange.
+- Datei: Zeilen alle 10 s angehängt an `<config>/daikin_heat_pump_control/recordings/<id>.part`
+  (id = Startzeit UTC `YYYYMMDDTHHMMSSZ`), am Ende komprimiert zu `<id>.json.gz` im Format des
+  Exports (zusätzlich `recording` mit `started` und `minutes`). Die Liste liegt im Store
+  `daikin_heat_pump_control.<entry_id>.recordings`; Dateien und Liste werden mit dem Eintrag
+  entfernt.
+- Ende: nach der Dauer (`done`), per Knopf (`stopped`), beim Entladen des Eintrags oder Stopp von
+  Home Assistant (`restart`). Eine beim Einrichten gefundene offene Datei (Absturz) wird
+  abgeschlossen (`interrupted`, Ende = letzte Änderung der Datei).
+- Höchstens 20 Aufzeichnungen; danach startet keine neue (`too_many`), bis eine gelöscht ist.
+- WebSocket (nur Admins): `debug/recordings/subscribe` (Zustand jetzt und bei Änderung, Zeilenzahl
+  höchstens einmal je Sekunde), `debug/recording/start` (`minutes`: 1, 10, 30, 60, 120, 300), `debug/recording/stop`,
+  `debug/recording/delete` (`recording_id`). Download über
+  `/api/daikin_heat_pump_control/recordings/<id>` (nur Admins, signierter Pfad über
+  `auth/sign_path`); 409 während die Aufzeichnung läuft.
+- Import im Debugger nimmt auch `.json.gz` (zeigt die letzten 5000 Zeilen); das Auswerteskript liest
+  `.json.gz`.
+
 ## 11. Tests (ohne Hardware)
 
 Grundsatz: so weit wie möglich gegen eine simulierte Wärmepumpe und simulierte ESPs; Mocks nur, wo
@@ -755,6 +792,7 @@ Tests und Frontend-Build.
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
 | Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange ein Panel zuhört (10.1) |
 | Gerätedaten | Typenschild Innen/Außen im Options-Flow (nur Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register auf Knopfdruck im Debugger, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
+| Langzeitaufzeichnung | in der Integration, 1/10/30 min oder 1/2/5 h, CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 20, Ende bei Neustart (10.2) |
 
 ## 14. Umsetzung in Teilen (je Teil eine Session)
 

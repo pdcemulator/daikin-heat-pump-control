@@ -1,0 +1,447 @@
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { property, state } from "lit/decorators.js";
+
+import { bundleLanguage, localize } from "./localize";
+import type { HomeAssistant, UnsubscribeFunc } from "./types";
+import { DOMAIN } from "./view";
+
+export const RECORDING_MINUTES = [1, 10, 30, 60, 120, 300] as const;
+export type RecordingMinutes = (typeof RECORDING_MINUTES)[number];
+
+/** A duration of the selection: `10 min`, `2 h`. */
+export function formatMinutes(minutes: number): string {
+  return minutes < 60 ? `${minutes} min` : `${minutes / 60} h`;
+}
+
+/** A finished recording (WebSocket `debug/recordings/subscribe`). */
+export interface RecordingItem {
+  id: string;
+  started: string;
+  ends: string;
+  minutes: number;
+  buses: string[];
+  lines: number;
+  ended: string | null;
+  reason: "done" | "stopped" | "restart" | "interrupted" | null;
+  size: number | null;
+}
+
+/** The running recording and the list of the finished ones. */
+export interface RecordingState {
+  active: {
+    id: string;
+    started: string;
+    ends: string;
+    minutes: number;
+    lines: number;
+    survey: { progress: number; total: number } | null;
+  } | null;
+  recordings: RecordingItem[];
+  max: number;
+}
+
+/** Key of the section settings in the local storage of the browser. */
+export const RECORDINGS_KEY = "daikin_heat_pump_control.recordings";
+
+interface SectionSettings {
+  open: boolean;
+  minutes: RecordingMinutes;
+}
+
+/** Return the stored section settings; broken entries get the default. */
+export function loadSection(storage: Storage = localStorage): SectionSettings {
+  let stored: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(RECORDINGS_KEY) ?? "{}");
+    if (parsed && typeof parsed === "object") {
+      stored = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Unreadable: the defaults apply.
+  }
+  return {
+    open: stored.open === true,
+    minutes: RECORDING_MINUTES.includes(stored.minutes as RecordingMinutes)
+      ? (stored.minutes as RecordingMinutes)
+      : 10,
+  };
+}
+
+function saveSection(settings: SectionSettings): void {
+  try {
+    localStorage.setItem(RECORDINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage full or blocked.
+  }
+}
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+/** A duration in ms as `H:MM:SS`. */
+export function formatElapsed(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return (
+    `${Math.floor(seconds / 3600)}:${pad(Math.floor(seconds / 60) % 60)}:` +
+    `${pad(seconds % 60)}`
+  );
+}
+
+/** A file size in bytes as kB or MB. */
+export function formatSize(bytes: number | null): string {
+  if (bytes === null) return "–";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} kB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/**
+ * The long recordings: a button that opens the section and shows a running
+ * recording, inside start/stop, duration, status and the list.
+ */
+export class DaikinDebuggerRecordings extends LitElement {
+  @property({ attribute: false }) hass?: HomeAssistant;
+  /** False while another instance sends the requests. */
+  @property({ type: Boolean }) master = true;
+
+  @state() private open = loadSection().open;
+  @state() private minutes: RecordingMinutes = loadSection().minutes;
+  @state() private recordings?: RecordingState;
+  @state() private now = Date.now();
+  @state() private error?: string;
+
+  private unsubscribe?: Promise<UnsubscribeFunc | undefined>;
+  private timer?: ReturnType<typeof setInterval>;
+
+  private get language(): string {
+    return bundleLanguage(this.hass?.locale?.language ?? this.hass?.language);
+  }
+
+  private t(key: string): string {
+    return localize(this.language, `debugger.recording_${key}`);
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.subscribe();
+    this.timer = setInterval(() => {
+      if (this.recordings?.active) this.now = Date.now();
+    }, 1000);
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    clearInterval(this.timer);
+    void this.unsubscribe?.then((unsubscribe) => unsubscribe?.());
+    this.unsubscribe = undefined;
+  }
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has("hass")) this.subscribe();
+  }
+
+  private subscribe(): void {
+    if (this.unsubscribe || !this.hass || !this.isConnected) return;
+    this.unsubscribe = this.hass.connection
+      .subscribeMessage<RecordingState>(
+        (recordings) => {
+          const finished = !!this.recordings?.active && !recordings.active;
+          this.recordings = recordings;
+          this.now = Date.now();
+          if (finished) {
+            // The recording may have stored a new survey.
+            this.dispatchEvent(new CustomEvent("recording-finished"));
+          }
+        },
+        { type: `${DOMAIN}/debug/recordings/subscribe` },
+      )
+      .catch(() => undefined);
+  }
+
+  private saveSection(): void {
+    saveSection({ open: this.open, minutes: this.minutes });
+  }
+
+  private toggleOpen(): void {
+    this.open = !this.open;
+    this.saveSection();
+  }
+
+  private async call(message: Record<string, unknown>): Promise<void> {
+    if (!this.hass) return;
+    this.error = undefined;
+    try {
+      await this.hass.callWS({ ...message });
+    } catch (error) {
+      const code = (error as { code?: string }).code ?? "failed";
+      this.error = this.t(`error_${code}`);
+    }
+  }
+
+  private async toggleRecording(): Promise<void> {
+    await (this.recordings?.active
+      ? this.call({ type: `${DOMAIN}/debug/recording/stop` })
+      : this.call({
+          type: `${DOMAIN}/debug/recording/start`,
+          minutes: this.minutes,
+        }));
+  }
+
+  private async download(item: RecordingItem): Promise<void> {
+    if (!this.hass) return;
+    this.error = undefined;
+    try {
+      const signed = await this.hass.callWS<{ path: string }>({
+        type: "auth/sign_path",
+        path: `/api/${DOMAIN}/recordings/${item.id}`,
+      });
+      const link = document.createElement("a");
+      link.href = signed.path;
+      link.download = `daikin-recording-${item.id}.json.gz`;
+      link.click();
+    } catch {
+      this.error = this.t("error_failed");
+    }
+  }
+
+  private async delete(item: RecordingItem): Promise<void> {
+    if (
+      !window.confirm(
+        this.t("delete_confirm").replace("{start}", this.time(item.started)),
+      )
+    ) {
+      return;
+    }
+    await this.call({
+      type: `${DOMAIN}/debug/recording/delete`,
+      recording_id: item.id,
+    });
+  }
+
+  private time(iso: string): string {
+    return new Date(iso).toLocaleString(this.language);
+  }
+
+  private get elapsed(): string {
+    const active = this.recordings?.active;
+    return active ? formatElapsed(this.now - Date.parse(active.started)) : "";
+  }
+
+  private renderStatus() {
+    const active = this.recordings?.active;
+    if (!active) return html`<p class="status">${this.t("idle")}</p>`;
+    return html`<p class="status running">
+      ${this.t("running")
+        .replace("{start}", this.time(active.started))
+        .replace("{elapsed}", this.elapsed)
+        .replace("{lines}", active.lines.toLocaleString(this.language))
+        .replace("{end}", this.time(active.ends))}
+      ${
+        active.survey
+          ? html`<br />${this.t("survey")
+                .replace("{progress}", String(active.survey.progress))
+                .replace("{total}", String(active.survey.total))}`
+          : nothing
+      }
+    </p>`;
+  }
+
+  private renderList() {
+    const state = this.recordings;
+    const items = state?.recordings ?? [];
+    return html`<div class="list-title">
+        ${this.t("list")
+          .replace("{count}", String(items.length))
+          .replace("{max}", String(state?.max ?? 20))}
+      </div>
+      ${
+        items.length === 0
+          ? html`<p class="empty">${this.t("empty")}</p>`
+          : html`<table>
+              <thead>
+                <tr>
+                  <th>${this.t("col_start")}</th>
+                  <th>${this.t("col_duration")}</th>
+                  <th>${this.t("col_lines")}</th>
+                  <th>${this.t("col_size")}</th>
+                  <th>${this.t("col_end")}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${items.map(
+                  (item) =>
+                    html`<tr>
+                      <td>${this.time(item.started)}</td>
+                      <td>
+                        ${
+                          item.ended
+                            ? formatElapsed(
+                                Date.parse(item.ended) -
+                                  Date.parse(item.started),
+                              )
+                            : "–"
+                        }
+                      </td>
+                      <td>${item.lines.toLocaleString(this.language)}</td>
+                      <td>${formatSize(item.size)}</td>
+                      <td>${this.t(`reason_${item.reason ?? "done"}`)}</td>
+                      <td class="actions">
+                        <button
+                          type="button"
+                          class="download"
+                          @click=${() => this.download(item)}
+                        >
+                          ${this.t("download")}
+                        </button>
+                        <button
+                          type="button"
+                          class="delete"
+                          @click=${() => this.delete(item)}
+                        >
+                          ${this.t("delete")}
+                        </button>
+                      </td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>`
+      }`;
+  }
+
+  protected override render() {
+    const active = this.recordings?.active;
+    return html`
+      <button
+        type="button"
+        class="section ${active ? "running" : ""}"
+        @click=${this.toggleOpen}
+      >
+        ${this.open ? "▾" : "▸"} ${this.t("title")}
+        ${active ? html` · ● ${this.elapsed}` : nothing}
+      </button>
+      ${
+        this.open
+          ? html`<fieldset>
+              <legend>${this.t("title")}</legend>
+              <div class="row">
+                <label>
+                  ${this.t("duration")}
+                  <select
+                    class="minutes"
+                    ?disabled=${!!active}
+                    @change=${(event: Event) => {
+                      this.minutes = Number(
+                        (event.target as HTMLSelectElement).value,
+                      ) as RecordingMinutes;
+                      this.saveSection();
+                    }}
+                  >
+                    ${RECORDING_MINUTES.map(
+                      (minutes) =>
+                        html`<option
+                          value=${minutes}
+                          ?selected=${minutes === this.minutes}
+                        >
+                          ${formatMinutes(minutes)}
+                        </option>`,
+                    )}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  class="toggle ${active ? "stop" : "start"}"
+                  @click=${this.toggleRecording}
+                >
+                  ${active ? this.t("stop") : this.t("start")}
+                </button>
+              </div>
+              ${this.renderStatus()}
+              ${
+                this.master
+                  ? nothing
+                  : html`<p class="warning">${this.t("not_master")}</p>`
+              }
+              ${this.error ? html`<p class="warning error">${this.error}</p>` : nothing}
+              ${this.renderList()}
+            </fieldset>`
+          : nothing
+      }
+    `;
+  }
+
+  static override styles = css`
+    :host {
+      display: block;
+      padding: 0 16px 8px;
+    }
+    button {
+      font: inherit;
+      padding: 6px 14px;
+      border-radius: 18px;
+      border: 1px solid var(--divider-color);
+      background: none;
+      color: var(--primary-color);
+      cursor: pointer;
+    }
+    button.section.running,
+    .status.running {
+      color: var(--error-color);
+    }
+    button.toggle.stop {
+      border-color: var(--error-color);
+      color: var(--error-color);
+    }
+    fieldset {
+      margin: 8px 0 0;
+      padding: 8px 12px 12px;
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+      background: var(--card-background-color);
+    }
+    legend {
+      padding: 0 4px;
+      color: var(--secondary-text-color);
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    p {
+      margin: 8px 0 0;
+    }
+    .empty,
+    .list-title {
+      color: var(--secondary-text-color);
+      font-size: 13px;
+    }
+    .list-title {
+      margin-top: 12px;
+    }
+    .warning {
+      color: var(--error-color);
+    }
+    table {
+      width: 100%;
+      margin-top: 4px;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th,
+    td {
+      padding: 4px 8px 4px 0;
+      text-align: left;
+      border-bottom: 1px solid var(--divider-color);
+      white-space: nowrap;
+    }
+    td.actions {
+      display: flex;
+      gap: 8px;
+    }
+  `;
+}

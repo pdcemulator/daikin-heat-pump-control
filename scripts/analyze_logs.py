@@ -1,9 +1,9 @@
 """Summarize debug logs of the integration per heat pump.
 
-Development only. Reads every exported log (`*.json`, format
-`daikin_heat_pump_control.debug_log`) below a folder, by default
-`data/devices/`, groups them by device (models on the type plates, selected
-outdoor unit, UART protocol) and writes a Markdown report:
+Development only. Reads every exported log (`*.json`, or `*.json.gz` from a
+long recording; format `daikin_heat_pump_control.debug_log`) below a folder,
+by default `data/devices/`, groups them by device (models on the type plates,
+selected outdoor unit, UART protocol) and writes a Markdown report:
 
 - the surveys of the UART registers side by side (answer with length, NAK or
   no answer), registers that differ between the logs marked;
@@ -16,6 +16,7 @@ Usage: python scripts/analyze_logs.py [folder] [--out report.md]
 import argparse
 from collections import defaultdict
 from dataclasses import dataclass, field
+import gzip
 import json
 from pathlib import Path
 import sys
@@ -88,10 +89,14 @@ def frame_of(data: str, protocol: str) -> tuple[int, bytes] | None:
 def load(folder: Path) -> dict[DeviceKey, Device]:
     """Read the logs below a folder; files of another format are skipped."""
     devices: dict[DeviceKey, Device] = defaultdict(Device)
-    for path in sorted(folder.rglob("*.json")):
+    paths = sorted([*folder.rglob("*.json"), *folder.rglob("*.json.gz")])
+    for path in paths:
         try:
-            log = json.loads(path.read_text(encoding="utf-8"))
-        except OSError, UnicodeDecodeError, json.JSONDecodeError:
+            data = path.read_bytes()
+            if path.suffix == ".gz":
+                data = gzip.decompress(data)
+            log = json.loads(data.decode("utf-8"))
+        except OSError, EOFError, UnicodeDecodeError, ValueError:
             continue
         if not isinstance(log, dict) or log.get("format") != LOG_FORMAT:
             continue

@@ -1,0 +1,353 @@
+"""Tests for the long recordings of the bus traffic."""
+
+from datetime import timedelta
+from functools import partial
+import gzip
+import json
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+from freezegun.api import FrozenDateTimeFactory
+import pytest
+from pytest_homeassistant.common import async_fire_time_changed
+from pytest_homeassistant.typing import ClientSessionGenerator, WebSocketGenerator
+
+from custom_components.daikin_heat_pump_control import recording
+from custom_components.daikin_heat_pump_control.recording import Recordings
+from custom_components.daikin_heat_pump_control.uart.survey import RegisterSurvey
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import HomeAssistant
+
+from helpers import ENTRY_ID, daikin_entry, run_bus
+from sim.esp import SimulatedEsp
+
+PREFIX = "daikin_heat_pump_control/debug"
+STORE = f"daikin_heat_pump_control.{ENTRY_ID}.recordings"
+SURVEYED = (0x00, 0x10, 0x60, 0x61)
+OPTIONS = {"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "i"}
+
+
+@pytest.fixture(autouse=True)
+def folder(tmp_path: Path) -> Any:
+    """Keep the recordings in a temporary folder; survey a few registers."""
+    with (
+        patch.object(recording, "recordings_dir", return_value=tmp_path),
+        patch(
+            "custom_components.daikin_heat_pump_control.uart_coordinator.RegisterSurvey",
+            partial(RegisterSurvey, registers=SURVEYED),
+        ),
+    ):
+        yield tmp_path
+
+
+async def _setup(hass: HomeAssistant, **kwargs: Any) -> Any:
+    entry = daikin_entry(hass, **kwargs)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _recordings(entry: Any) -> Recordings:
+    recordings = entry.runtime_data.recordings
+    assert recordings is not None
+    return recordings
+
+
+async def _ws(
+    client: Any, message: dict[str, Any], events: list[Any] | None = None
+) -> dict[str, Any]:
+    """Send a command and return its result; events in between go to `events`."""
+    await client.send_json_auto_id(message)
+    while (response := await client.receive_json())["type"] != "result":
+        if events is not None:
+            events.append(response["event"])
+    return dict(response)
+
+
+def _read(path: Path) -> dict[str, Any]:
+    with gzip.open(path, "rt", encoding="utf-8") as file:
+        data: dict[str, Any] = json.load(file)
+    return data
+
+
+def _item(recording_id: str, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": recording_id,
+        "started": "2026-11-30T10:00:00+00:00",
+        "ends": "2026-11-30T11:00:00+00:00",
+        "minutes": 60,
+        "buses": ["can"],
+        "lines": 3,
+        "ended": "2026-11-30T11:00:00+00:00",
+        "reason": "done",
+        "size": 10,
+        **fields,
+    }
+
+
+async def test_record_and_stop(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    both_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+    folder: Path,
+) -> None:
+    """A recording surveys the registers, takes both buses and is kept as file."""
+    entry = await _setup(
+        hass,
+        can=both_esp,
+        uart=both_esp,
+        options={**OPTIONS, "indoor_model": "141532"},
+    )
+    await run_bus(hass, freezer, 1, step=0.1)
+    client = await hass_ws_client(hass)
+    response = await _ws(client, {"type": f"{PREFIX}/recordings/subscribe"})
+    assert response["success"]
+    state = (await client.receive_json())["event"]
+    assert state == {"active": None, "recordings": [], "max": 20}
+    events: list[Any] = []
+
+    assert (await _ws(client, {"type": f"{PREFIX}/recording/start", "minutes": 120}))[
+        "success"
+    ]
+    recordings = _recordings(entry)
+    active = recordings.state()["active"]
+    assert active["minutes"] == 120
+    assert active["survey"] == {"progress": 0, "total": 256}
+    await run_bus(hass, freezer, 4, step=0.1)
+    await hass.async_block_till_done()
+    active = recordings.state()["active"]
+    assert active["survey"] is None
+    assert active["lines"] > 0
+    await run_bus(hass, freezer, 12, step=0.2)
+    assert (await _ws(client, {"type": f"{PREFIX}/recording/start", "minutes": 60}))[
+        "error"
+    ]["code"] == "active"
+    lines = recordings.state()["active"]["lines"]
+
+    assert (await _ws(client, {"type": f"{PREFIX}/recording/stop"}, events))["success"]
+    state = recordings.state()
+    assert state["active"] is None
+    [item] = state["recordings"]
+    assert item["reason"] == "stopped"
+    assert item["lines"] >= lines
+    assert item["buses"] == ["can", "uart"]
+    data = _read(folder / f"{item['id']}.json.gz")
+    assert data["format"] == "daikin_heat_pump_control.debug_log"
+    assert data["recording"] == {"started": item["started"], "minutes": 120}
+    assert data["device"]["indoor_model"] == "141532"
+    assert list(data["device"]["survey"]["registers"]) == ["00", "10", "60", "61"]
+    assert len(data["lines"]) == item["lines"]
+    assert {line["bus"] for line in data["lines"]} == {"can", "uart"}
+    assert any(
+        line.get("event", {}).get("kind") == "survey_answer" for line in data["lines"]
+    )
+    assert not list(folder.glob("*.part"))
+
+    # The state of the list reaches the panel without waiting.
+    await _ws(client, {"type": f"{PREFIX}/recording/stop"}, events)
+    assert events[-1]["recordings"][0]["id"] == item["id"]
+    # Stopping without a recording does nothing.
+    await recordings.async_stop()
+
+
+async def test_recording_ends_after_its_time(
+    hass: HomeAssistant, can_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
+) -> None:
+    """Without UART there is no survey; the recording ends after its time."""
+    entry = await _setup(hass, can=can_esp)
+    recordings = _recordings(entry)
+    await recordings.async_start(1)
+    assert recordings.state()["active"]["survey"] is None
+    await run_bus(hass, freezer, 11)
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    [item] = recordings.state()["recordings"]
+    assert item["reason"] == "done"
+    assert item["lines"] > 0
+
+
+async def test_recording_without_new_survey(
+    hass: HomeAssistant, uart_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
+) -> None:
+    """A survey that cannot start leaves the stored one in the head."""
+    entry = await _setup(hass, uart=uart_esp, options=OPTIONS)
+    await run_bus(hass, freezer, 1, step=0.1)
+    uart = entry.runtime_data.uart
+    uart.async_start_survey(lambda _message: None)
+    recordings = _recordings(entry)
+    await recordings.async_start(300)
+    assert recordings.state()["active"]["survey"] is None
+    uart.async_cancel_survey()
+    await recordings.async_stop()
+    [item] = recordings.state()["recordings"]
+    data = _read(recordings.file(item["id"]))
+    assert data["device"]["survey"] is None
+
+
+async def test_stop_during_survey(
+    hass: HomeAssistant, uart_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
+) -> None:
+    """Stopping during the survey ends it; the head is still written."""
+    entry = await _setup(hass, uart=uart_esp, options=OPTIONS)
+    await run_bus(hass, freezer, 1, step=0.1)
+    recordings = _recordings(entry)
+    await recordings.async_start(60)
+    await run_bus(hass, freezer, 0.3, step=0.1)
+    await recordings.async_stop()
+    assert entry.runtime_data.uart.survey is None
+    [item] = recordings.state()["recordings"]
+    data = _read(recordings.file(item["id"]))
+    assert data["device"]["outdoor_unit"] == "RRLQ008CAV3"
+
+
+async def test_limits_and_delete(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    hass_storage: dict[str, Any],
+    can_esp: SimulatedEsp,
+    folder: Path,
+) -> None:
+    """At most 20 recordings; deleting one removes its file."""
+    ids = [f"202611{day:02d}T100000Z" for day in range(1, 21)]
+    hass_storage[STORE] = {
+        "version": 1,
+        "key": STORE,
+        "data": {"items": [_item(recording_id) for recording_id in ids]},
+    }
+    for recording_id in ids:
+        (folder / f"{recording_id}.json.gz").write_bytes(b"x")
+    entry = await _setup(hass, can=can_esp)
+    client = await hass_ws_client(hass)
+    start = {"type": f"{PREFIX}/recording/start", "minutes": 60}
+    assert (await _ws(client, start))["error"]["code"] == "too_many"
+    assert (await _ws(client, {**start, "minutes": 3}))["error"][
+        "code"
+    ] == "invalid_format"
+    with pytest.raises(recording.RecordingError, match="minutes"):
+        await _recordings(entry).async_start(3)
+
+    delete = {"type": f"{PREFIX}/recording/delete"}
+    response = await _ws(client, {**delete, "recording_id": "nope"})
+    assert response["error"]["code"] == "not_found"
+    assert (await _ws(client, {**delete, "recording_id": ids[0]}))["success"]
+    assert not (folder / f"{ids[0]}.json.gz").exists()
+    assert len(_recordings(entry).state()["recordings"]) == 19
+
+    assert (await _ws(client, start))["success"]
+    active = _recordings(entry).state()["active"]["id"]
+    response = await _ws(client, {**delete, "recording_id": active})
+    assert response["error"]["code"] == "active"
+    await _recordings(entry).async_stop()
+
+
+async def test_restart_and_unload_end_the_recording(
+    hass: HomeAssistant, can_esp: SimulatedEsp
+) -> None:
+    """Unloading the entry or stopping Home Assistant ends a recording."""
+    entry = await _setup(hass, can=can_esp)
+    await _recordings(entry).async_start(60)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    recordings = _recordings(entry)
+    assert [item["reason"] for item in recordings.state()["recordings"]] == ["restart"]
+    with patch.object(
+        recording.dt_util,
+        "utcnow",
+        return_value=recording.dt_util.utcnow() + timedelta(seconds=5),
+    ):
+        await recordings.async_start(60)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+    assert [item["reason"] for item in recordings.state()["recordings"]] == [
+        "restart",
+        "restart",
+    ]
+
+
+async def test_recover_and_remove(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    can_esp: SimulatedEsp,
+    folder: Path,
+) -> None:
+    """Part files left behind are finished; removing the entry removes the files."""
+    hass_storage[STORE] = {
+        "version": 1,
+        "key": STORE,
+        "data": {
+            "items": [
+                _item("20261101T100000Z", ended=None, reason=None, size=None),
+                _item("20261102T100000Z", ended=None, reason=None, size=None),
+                _item("20261103T100000Z", ended=None, reason=None, size=None),
+                "garbage",
+            ]
+        },
+    }
+    head = recording._head({"outdoor_unit": "x"}, recording.dt_util.utcnow(), 1)
+    (folder / "20261101T100000Z.part").write_text(head + '\n{"bus":"can"}')
+    (folder / "20261103T100000Z.part").write_text("")
+    entry = await _setup(hass, can=can_esp)
+    [item] = _recordings(entry).state()["recordings"]
+    assert item["id"] == "20261101T100000Z"
+    assert item["reason"] == "interrupted"
+    assert _read(folder / "20261101T100000Z.json.gz")["lines"] == [{"bus": "can"}]
+    assert not list(folder.glob("*.part"))
+
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not list(folder.iterdir())
+    assert STORE not in hass_storage
+
+
+async def test_download(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    hass_read_only_access_token: str,
+    can_esp: SimulatedEsp,
+    folder: Path,
+) -> None:
+    """Admins download finished recordings."""
+    entry = await _setup(hass, can=can_esp)
+    recordings = _recordings(entry)
+    client = await hass_client()
+    url = "/api/daikin_heat_pump_control/recordings/{}"
+    assert (await client.get(url.format("20261101T100000Z"))).status == 404
+    assert (await client.get(url.format("secrets"))).status == 404
+
+    await recordings.async_start(60)
+    active = recordings.state()["active"]["id"]
+    assert (await client.get(url.format(active))).status == 409
+    await recordings.async_stop()
+    response = await client.get(url.format(active))
+    assert response.status == 200
+    assert response.headers["Content-Disposition"] == (
+        f'attachment; filename="daikin-recording-{active}.json.gz"'
+    )
+    assert json.loads(gzip.decompress(await response.read()))["lines"] == []
+
+    reader = await hass_client(hass_read_only_access_token)
+    assert (await reader.get(url.format(active))).status == 401
+
+    recordings.file(active).unlink()
+    assert (await client.get(url.format(active))).status == 404
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert (await client.get(url.format(active))).status == 404
+
+
+async def test_websocket_not_loaded(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, can_esp: SimulatedEsp
+) -> None:
+    """The commands need a loaded entry."""
+    entry = await _setup(hass, can=can_esp)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    client = await hass_ws_client(hass)
+    for message in (
+        {"type": f"{PREFIX}/recordings/subscribe"},
+        {"type": f"{PREFIX}/recording/start", "minutes": 60},
+        {"type": f"{PREFIX}/recording/stop"},
+        {"type": f"{PREFIX}/recording/delete", "recording_id": "x"},
+    ):
+        assert (await _ws(client, message))["error"]["code"] == "not_loaded"
