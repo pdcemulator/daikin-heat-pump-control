@@ -8,6 +8,7 @@ from typing import Any, Final
 
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
 
 from .bridge.node import UartChannel
 from .bridge.protocol import UartExchangeResult
@@ -35,6 +36,7 @@ from .logic.refrigerant import (
     RefrigerantCircuit,
 )
 from .logic.smoothing import Smoother
+from .storage import SurveyStorage
 from .uart.protocol import (
     I_PROBE_REGISTER,
     Detection,
@@ -46,6 +48,7 @@ from .uart.protocol import (
     recognise,
 )
 from .uart.scheduler import FAILED_INTERVAL_MS, UartScheduler
+from .uart.survey import RegisterSurvey, SurveyEntry
 from .uart.table import (
     ActiveValue,
     OutdoorUnit,
@@ -65,6 +68,17 @@ TEMPERATURE_SPREAD: Final = "temperature_spread"
 THERMAL_POWER: Final = "thermal_power"
 
 type UartState = StateValue
+# Progress of a survey: {"progress", "total"}, {"done", "survey"} or {"aborted"}.
+type SurveyListener = Callable[[dict[str, Any]], None]
+
+
+class SurveyError(Exception):
+    """A survey cannot start; the code tells why."""
+
+    def __init__(self, code: str) -> None:
+        """Initialize with the reason."""
+        super().__init__(code)
+        self.code = code
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -156,6 +170,7 @@ class UartCoordinator:
         active: Iterable[str],
         on_detected: Callable[[Protocol], None],
         log: BusLog | None = None,
+        survey_storage: SurveyStorage | None = None,
     ) -> None:
         """Initialize the coordinator.
 
@@ -164,6 +179,9 @@ class UartCoordinator:
         """
         self.hass = hass
         self._log = log
+        self.survey_storage = survey_storage
+        self.survey: RegisterSurvey | None = None
+        self.survey_listener: SurveyListener | None = None
         self._lines: LineBuilder | None = None
         self._overflows: int | None = None
         self.channel = channel
@@ -273,6 +291,9 @@ class UartCoordinator:
 
     @callback
     def _handle_node(self) -> None:
+        if self.survey is not None and not (self.master and self.channel.available):
+            reason = "unavailable" if not self.channel.available else "not_master"
+            self._end_survey({"aborted": reason})
         if self.master != self._master:
             self._master = self.master
             if not self._master:
@@ -328,6 +349,9 @@ class UartCoordinator:
         master = self.master
         changed: set[str] = set()
         self._log_overflows(result.overflows)
+        if self.survey is not None:
+            self._survey_exchange(self.survey, result, now)
+            return
         if result.sent_at is not None and master:
             sent_at = clock.extend(result.sent_at)
             if self._detecting:
@@ -522,6 +546,84 @@ class UartCoordinator:
             self._set(SUBCOOLING, result.subcooling, changed)
             self._set(SUPERHEAT, result.superheat, changed)
 
+    # -------------------------------------------------------------- survey
+
+    @callback
+    def async_start_survey(self, listener: SurveyListener) -> None:
+        """Ask every register once; the normal polling waits meanwhile."""
+        if self.survey is not None:
+            raise SurveyError("busy")
+        if not self.channel.available:
+            raise SurveyError("unavailable")
+        if not self.master:
+            raise SurveyError("not_master")
+        if self.protocol is None or self._detecting or self._halted:
+            raise SurveyError("no_protocol")
+        self.scheduler.open = None
+        self.parser.clear()
+        self.survey = RegisterSurvey(self.protocol)
+        self.survey_listener = listener
+        self.channel.async_request_exchange()
+
+    @callback
+    def async_cancel_survey(self) -> None:
+        """Stop a running survey; the normal polling goes on."""
+        if self.survey is not None:
+            self._end_survey({"aborted": "cancelled"})
+
+    def _end_survey(self, message: dict[str, Any]) -> None:
+        listener = self.survey_listener
+        self.survey = None
+        self.survey_listener = None
+        if listener is not None:
+            listener(message)
+
+    def _survey_exchange(
+        self, survey: RegisterSurvey, result: UartExchangeResult, now: int
+    ) -> None:
+        clock = self.channel.clock
+        if result.sent_at is not None:
+            survey.sent(clock.extend(result.sent_at))
+        for piece in result.pieces:
+            survey.feed(clock.extend(piece.timestamp), piece.data)
+        if (entry := survey.check(now)) is not None:
+            self._log_survey(entry)
+            if self.survey_listener is not None:
+                self.survey_listener(
+                    {"progress": len(survey.entries), "total": survey.total}
+                )
+        if survey.done:
+            self._finish_survey(survey)
+            return
+        if (request := survey.next_request(now)) is not None:
+            self._send(request)
+        self._schedule_answer_poll()
+
+    def _log_survey(self, entry: SurveyEntry) -> None:
+        if (lines := self._lines) is None:
+            return
+        register = f"{entry.register:02X}"
+        kind = f"survey_{entry.result}"
+        if entry.data:
+            lines.frame(
+                RX, lines.now, entry.data, event={"kind": kind, "register": register}
+            )
+        else:
+            lines.event(kind, register=register)
+
+    def _finish_survey(self, survey: RegisterSurvey) -> None:
+        assert self.protocol is not None
+        stored = {
+            "at": dt_util.utcnow().isoformat(),
+            "protocol": self.protocol.value,
+            "registers": survey.result(),
+        }
+        if self.survey_storage is not None:
+            self.hass.async_create_task(
+                self.survey_storage.async_save(stored), f"{DOMAIN} store survey"
+            )
+        self._end_survey({"done": True, "survey": stored})
+
     # ----------------------------------------------------------- detection
 
     def _listen(self, fresh: bool, data: bytes) -> None:
@@ -610,4 +712,6 @@ class UartCoordinator:
             "polled": sorted(self._polled),
             "pending_bytes": self.parser.pending.hex().upper(),
             "scheduler": self.scheduler.diagnostics(),
+            "survey_running": self.survey is not None,
+            "survey": self.survey_storage.survey if self.survey_storage else None,
         }

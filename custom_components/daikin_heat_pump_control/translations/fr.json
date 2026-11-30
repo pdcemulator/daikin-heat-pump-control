@@ -1066,6 +1066,18 @@
       "bus": {
         "title": "Bus et interrogation",
         "sections": {
+          "nameplate": {
+            "name": "Plaques signalétiques",
+            "description": "Modèles de la pompe à chaleur tels qu'indiqués sur leurs plaques signalétiques. Ils ne changent rien ; ils aident à évaluer les journaux de débogage.",
+            "data": {
+              "indoor_model": "Unité intérieure",
+              "outdoor_model": "Unité extérieure"
+            },
+            "data_description": {
+              "indoor_model": "Modèle sur la plaque signalétique de l'unité intérieure, p. ex. RHSX08P50D ou EHSH08P30EF. Les anciens appareils Rotex indiquent à la place le type et un numéro de modèle, p. ex. « HPSU compact 508 (H/C) DB, 141532 ». Ne saisissez pas le numéro de série.",
+              "outdoor_model": "Modèle sur la plaque signalétique de l'unité extérieure, p. ex. ERGA08EAV3 ou RRLQ006CAV3. Ne saisissez pas le numéro de série."
+            }
+          },
           "outdoor": {
             "name": "Unité extérieure (UART)",
             "description": "Modèle et protocole série de l'unité intérieure.",

@@ -48,7 +48,7 @@ from .migration import LegacyMigration
 from .panel import async_register_panel, async_setup_frontend
 from .runtime import DaikinConfigEntry, DaikinRuntimeData
 from .services import async_setup_services
-from .storage import CanStorage, MigrationStorage, PanelStorage
+from .storage import CanStorage, MigrationStorage, PanelStorage, SurveyStorage
 from .uart.protocol import Protocol
 from .uart.table import outdoor_unit
 from .uart_coordinator import UartCoordinator, resolve_protocol, uart_entities
@@ -156,7 +156,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
         entry.async_on_unload(can.async_start())
     uart = None
     if isinstance(channel := channels.get(Bus.UART), UartChannel):
-        uart = _create_uart(hass, entry, channel)
+        survey_storage = SurveyStorage(hass, entry.entry_id)
+        await survey_storage.async_load()
+        uart = _create_uart(hass, entry, channel, survey_storage)
         entry.async_on_unload(uart.async_start())
     panel = PanelStorage(hass, entry.entry_id)
     await panel.async_load()
@@ -229,7 +231,10 @@ def _active_keys(
 
 
 def _create_uart(
-    hass: HomeAssistant, entry: DaikinConfigEntry, channel: UartChannel
+    hass: HomeAssistant,
+    entry: DaikinConfigEntry,
+    channel: UartChannel,
+    survey_storage: SurveyStorage,
 ) -> UartCoordinator:
     """Create the UART coordinator for the configured unit and protocol."""
     unit = outdoor_unit(entry.options.get(CONF_OUTDOOR_UNIT))
@@ -257,6 +262,7 @@ def _create_uart(
         active=_active_keys(hass, entry, Bus.UART, entities),
         on_detected=_on_detected,
         log=bus_log(hass),
+        survey_storage=survey_storage,
     )
 
 
@@ -312,6 +318,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> N
     await CanStorage(hass, entry.entry_id).async_remove()
     await PanelStorage(hass, entry.entry_id).async_remove()
     await MigrationStorage(hass, entry.entry_id).async_remove()
+    await SurveyStorage(hass, entry.entry_id).async_remove()
 
 
 async def async_remove_config_entry_device(

@@ -112,6 +112,10 @@ CONF_MAX_SPREAD_TVBH_TR: Final = "max_spread_tvbh_tr"
 DEFAULT_MAX_SPREAD: Final = 0.3
 
 # Dashboard (panel and card).
+# Models on the type plates, for the diagnostics and the debug log.
+CONF_INDOOR_MODEL: Final = "indoor_model"
+CONF_OUTDOOR_MODEL: Final = "outdoor_model"
+
 CONF_SHOW_PANEL: Final = "show_panel"
 CONF_SHOW_DEBUG_PANEL: Final = "show_debug_panel"
 CONF_INFO_ROWS: Final = "info_rows"

@@ -1066,6 +1066,18 @@
       "bus": {
         "title": "Bus und Abfrage",
         "sections": {
+          "nameplate": {
+            "name": "Typenschilder",
+            "description": "Modelle der Wärmepumpe wie auf den Typenschildern. Sie ändern nichts; sie helfen beim Auswerten der Debug-Logs.",
+            "data": {
+              "indoor_model": "Innengerät",
+              "outdoor_model": "Außengerät"
+            },
+            "data_description": {
+              "indoor_model": "Modell auf dem Typenschild des Innengeräts, z. B. RHSX08P50D oder EHSH08P30EF. Ältere Rotex-Geräte nennen stattdessen den Typ und eine Modellnummer, z. B. „HPSU compact 508 (H/C) DB, 141532“. Die Seriennummer bitte nicht eintragen.",
+              "outdoor_model": "Modell auf dem Typenschild des Außengeräts, z. B. ERGA08EAV3 oder RRLQ006CAV3. Die Seriennummer bitte nicht eintragen."
+            }
+          },
           "outdoor": {
             "name": "Außengerät (UART)",
             "description": "Modell und serielles Protokoll des Innengeräts.",

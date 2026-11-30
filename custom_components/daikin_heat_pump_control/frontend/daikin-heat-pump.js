@@ -29,7 +29,7 @@ var e = globalThis, t = e.ShadowRoot && (e.ShadyCSS === void 0 || e.ShadyCSS.nat
 	let t = "";
 	for (let n of e.cssRules) t += n.cssText;
 	return a(t);
-})(e) : e, { is: l, defineProperty: u, getOwnPropertyDescriptor: ee, getOwnPropertyNames: d, getOwnPropertySymbols: te, getPrototypeOf: ne } = Object, f = globalThis, re = f.trustedTypes, ie = re ? re.emptyScript : "", ae = f.reactiveElementPolyfillSupport, p = (e, t) => e, oe = {
+})(e) : e, { is: l, defineProperty: u, getOwnPropertyDescriptor: d, getOwnPropertyNames: f, getOwnPropertySymbols: ee, getPrototypeOf: te } = Object, ne = globalThis, re = ne.trustedTypes, ie = re ? re.emptyScript : "", ae = ne.reactiveElementPolyfillSupport, p = (e, t) => e, oe = {
 	toAttribute(e, t) {
 		switch (t) {
 			case Boolean:
@@ -66,7 +66,7 @@ var e = globalThis, t = e.ShadowRoot && (e.ShadyCSS === void 0 || e.ShadyCSS.nat
 	useDefault: !1,
 	hasChanged: se
 };
-Symbol.metadata ??= Symbol("metadata"), f.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
+Symbol.metadata ??= Symbol("metadata"), ne.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
 var m = class extends HTMLElement {
 	static addInitializer(e) {
 		this._$Ei(), (this.l ??= []).push(e);
@@ -81,7 +81,7 @@ var m = class extends HTMLElement {
 		}
 	}
 	static getPropertyDescriptor(e, t, n) {
-		let { get: r, set: i } = ee(this.prototype, e) ?? {
+		let { get: r, set: i } = d(this.prototype, e) ?? {
 			get() {
 				return this[t];
 			},
@@ -104,13 +104,13 @@ var m = class extends HTMLElement {
 	}
 	static _$Ei() {
 		if (this.hasOwnProperty(p("elementProperties"))) return;
-		let e = ne(this);
+		let e = te(this);
 		e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
 	}
 	static finalize() {
 		if (this.hasOwnProperty(p("finalized"))) return;
 		if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(p("properties"))) {
-			let e = this.properties, t = [...d(e), ...te(e)];
+			let e = this.properties, t = [...f(e), ...ee(e)];
 			for (let n of t) this.createProperty(n, e[n]);
 		}
 		let e = this[Symbol.metadata];
@@ -251,7 +251,7 @@ var m = class extends HTMLElement {
 	updated(e) {}
 	firstUpdated(e) {}
 };
-m.elementStyles = [], m.shadowRootOptions = { mode: "open" }, m[p("elementProperties")] = /* @__PURE__ */ new Map(), m[p("finalized")] = /* @__PURE__ */ new Map(), ae?.({ ReactiveElement: m }), (f.reactiveElementVersions ??= []).push("2.1.2");
+m.elementStyles = [], m.shadowRootOptions = { mode: "open" }, m[p("elementProperties")] = /* @__PURE__ */ new Map(), m[p("finalized")] = /* @__PURE__ */ new Map(), ae?.({ ReactiveElement: m }), (ne.reactiveElementVersions ??= []).push("2.1.2");
 // node_modules/lit-html/lit-html.js
 var le = globalThis, ue = (e) => e, h = le.trustedTypes, de = h ? h.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, fe = "$lit$", g = `lit$${Math.random().toFixed(9).slice(2)}$`, pe = "?" + g, me = `<${pe}>`, _ = document, v = () => _.createComment(""), y = (e) => e === null || typeof e != "object" && typeof e != "function", he = Array.isArray, ge = (e) => he(e) || typeof e?.[Symbol.iterator] == "function", _e = "[ 	\n\f\r]", b = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ve = /-->/g, ye = />/g, x = RegExp(`>|${_e}(?:([^\\s"'>=/]+)(${_e}*=${_e}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), be = /'/g, xe = /"/g, Se = /^(?:script|style|textarea|title)$/i, S = ((e) => (t, ...n) => ({
 	_$litType$: e,
@@ -267,8 +267,8 @@ var Te = (e, t) => {
 	for (let t = 0; t < n; t++) {
 		let n = e[t], s, c, l = -1, u = 0;
 		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === b ? c[1] === "!--" ? o = ve : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = x) : (Se.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = x) : o = ye : o === x ? c[0] === ">" ? (o = i ?? b, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? x : c[3] === "\"" ? xe : be) : o === xe || o === be ? o = x : o === ve || o === ye ? o = b : (o = x, i = void 0);
-		let ee = o === x && e[t + 1].startsWith("/>") ? " " : "";
-		a += o === b ? n + me : l >= 0 ? (r.push(s), n.slice(0, l) + fe + n.slice(l) + g + ee) : n + g + (l === -2 ? t : ee);
+		let d = o === x && e[t + 1].startsWith("/>") ? " " : "";
+		a += o === b ? n + me : l >= 0 ? (r.push(s), n.slice(0, l) + fe + n.slice(l) + g + d) : n + g + (l === -2 ? t : d);
 	}
 	return [we(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
 }, Ee = class e {
@@ -844,7 +844,36 @@ var Xe = {
 		imported: "Datei {file}, {count} neue Live-Zeilen",
 		names: "Werte:",
 		names_name: "Name",
-		names_key: "Schlüssel"
+		names_key: "Schlüssel",
+		device_indoor: "Innengerät",
+		device_outdoor: "Außengerät",
+		device_outdoor_unit: "Auswahl",
+		device_protocol: "Protokoll",
+		device_detected: "erkannt",
+		device_master: "Master",
+		device_integration: "Integration",
+		device_bridge: "Bridge",
+		device_unknown: "–",
+		device_survey: "Bestandsaufnahme vom {at}: {answer} Antworten, {nak} NAK, {none} ohne Antwort",
+		device_no_survey: "Noch keine Bestandsaufnahme der UART-Register: mit dem Knopf oben starten.",
+		yes: "ja",
+		no: "nein",
+		survey_start: "Bestandsaufnahme starten",
+		survey_cancel: "Bestandsaufnahme {progress}/{total} – abbrechen",
+		survey_done: "Bestandsaufnahme fertig.",
+		survey_aborted_cancelled: "Bestandsaufnahme abgebrochen.",
+		survey_aborted_not_master: "Bestandsaufnahme abgebrochen: diese Instanz ist nicht mehr Master.",
+		survey_aborted_unavailable: "Bestandsaufnahme abgebrochen: der UART-Bus ist nicht verfügbar.",
+		survey_error_busy: "Es läuft schon eine Bestandsaufnahme.",
+		survey_error_not_master: "Nur die Master-Instanz kann die Bestandsaufnahme starten.",
+		survey_error_no_protocol: "Das UART-Protokoll ist noch nicht bekannt.",
+		survey_error_unavailable: "Der UART-Bus ist nicht verfügbar.",
+		survey_error_no_uart: "Es ist kein UART-Bus eingerichtet.",
+		survey_error_not_loaded: "Daikin Heat Pump Control ist nicht geladen.",
+		survey_error_failed: "Die Bestandsaufnahme konnte nicht starten.",
+		event_survey_answer: "Bestandsaufnahme {target}: Antwort",
+		event_survey_nak: "Bestandsaufnahme {target}: NAK",
+		event_survey_none: "Bestandsaufnahme {target}: keine Antwort"
 	}
 }, Ze = {
 	label: {
@@ -958,7 +987,36 @@ var Xe = {
 		imported: "file {file}, {count} new live lines",
 		names: "Values:",
 		names_name: "Name",
-		names_key: "Key"
+		names_key: "Key",
+		device_indoor: "Indoor unit",
+		device_outdoor: "Outdoor unit",
+		device_outdoor_unit: "Selection",
+		device_protocol: "Protocol",
+		device_detected: "detected",
+		device_master: "Master",
+		device_integration: "Integration",
+		device_bridge: "Bridge",
+		device_unknown: "–",
+		device_survey: "Survey of {at}: {answer} answers, {nak} NAK, {none} without answer",
+		device_no_survey: "No survey of the UART registers yet: start it with the button above.",
+		yes: "yes",
+		no: "no",
+		survey_start: "Start survey",
+		survey_cancel: "Survey {progress}/{total} – stop",
+		survey_done: "Survey finished.",
+		survey_aborted_cancelled: "Survey stopped.",
+		survey_aborted_not_master: "Survey stopped: this instance is no longer the master.",
+		survey_aborted_unavailable: "Survey stopped: the UART bus is not available.",
+		survey_error_busy: "A survey is already running.",
+		survey_error_not_master: "Only the master instance can run the survey.",
+		survey_error_no_protocol: "The UART protocol is not known yet.",
+		survey_error_unavailable: "The UART bus is not available.",
+		survey_error_no_uart: "No UART bus is set up.",
+		survey_error_not_loaded: "Daikin Heat Pump Control is not loaded.",
+		survey_error_failed: "The survey could not start.",
+		event_survey_answer: "survey {target}: answer",
+		event_survey_nak: "survey {target}: NAK",
+		event_survey_none: "survey {target}: no answer"
 	}
 }, Qe = {
 	de: Xe,
@@ -1075,7 +1133,36 @@ var Xe = {
 			imported: "fichier {file}, {count} nouvelles lignes en direct",
 			names: "Valeurs :",
 			names_name: "Nom",
-			names_key: "Clé"
+			names_key: "Clé",
+			device_indoor: "Unité intérieure",
+			device_outdoor: "Unité extérieure",
+			device_outdoor_unit: "Sélection",
+			device_protocol: "Protocole",
+			device_detected: "détecté",
+			device_master: "Maître",
+			device_integration: "Intégration",
+			device_bridge: "Bridge",
+			device_unknown: "–",
+			device_survey: "Inventaire du {at} : {answer} réponses, {nak} NAK, {none} sans réponse",
+			device_no_survey: "Pas encore d'inventaire des registres UART : lancez-le avec le bouton ci-dessus.",
+			yes: "oui",
+			no: "non",
+			survey_start: "Lancer l'inventaire",
+			survey_cancel: "Inventaire {progress}/{total} – arrêter",
+			survey_done: "Inventaire terminé.",
+			survey_aborted_cancelled: "Inventaire arrêté.",
+			survey_aborted_not_master: "Inventaire arrêté : cette instance n'est plus le maître.",
+			survey_aborted_unavailable: "Inventaire arrêté : le bus UART n'est pas disponible.",
+			survey_error_busy: "Un inventaire est déjà en cours.",
+			survey_error_not_master: "Seule l'instance maître peut lancer l'inventaire.",
+			survey_error_no_protocol: "Le protocole UART n'est pas encore connu.",
+			survey_error_unavailable: "Le bus UART n'est pas disponible.",
+			survey_error_no_uart: "Aucun bus UART n'est configuré.",
+			survey_error_not_loaded: "Daikin Heat Pump Control n'est pas chargé.",
+			survey_error_failed: "L'inventaire n'a pas pu démarrer.",
+			event_survey_answer: "inventaire {target} : réponse",
+			event_survey_nak: "inventaire {target} : NAK",
+			event_survey_none: "inventaire {target} : pas de réponse"
 		}
 	},
 	it: {
@@ -1190,7 +1277,36 @@ var Xe = {
 			imported: "file {file}, {count} nuove righe live",
 			names: "Valori:",
 			names_name: "Nome",
-			names_key: "Chiave"
+			names_key: "Chiave",
+			device_indoor: "Unità interna",
+			device_outdoor: "Unità esterna",
+			device_outdoor_unit: "Selezione",
+			device_protocol: "Protocollo",
+			device_detected: "rilevato",
+			device_master: "Master",
+			device_integration: "Integrazione",
+			device_bridge: "Bridge",
+			device_unknown: "–",
+			device_survey: "Rilevamento del {at}: {answer} risposte, {nak} NAK, {none} senza risposta",
+			device_no_survey: "Nessun rilevamento dei registri UART: avvialo con il pulsante sopra.",
+			yes: "sì",
+			no: "no",
+			survey_start: "Avvia rilevamento",
+			survey_cancel: "Rilevamento {progress}/{total} – interrompi",
+			survey_done: "Rilevamento completato.",
+			survey_aborted_cancelled: "Rilevamento interrotto.",
+			survey_aborted_not_master: "Rilevamento interrotto: questa istanza non è più il master.",
+			survey_aborted_unavailable: "Rilevamento interrotto: il bus UART non è disponibile.",
+			survey_error_busy: "Un rilevamento è già in corso.",
+			survey_error_not_master: "Solo l'istanza master può avviare il rilevamento.",
+			survey_error_no_protocol: "Il protocollo UART non è ancora noto.",
+			survey_error_unavailable: "Il bus UART non è disponibile.",
+			survey_error_no_uart: "Nessun bus UART configurato.",
+			survey_error_not_loaded: "Daikin Heat Pump Control non è caricato.",
+			survey_error_failed: "Il rilevamento non è potuto partire.",
+			event_survey_answer: "rilevamento {target}: risposta",
+			event_survey_nak: "rilevamento {target}: NAK",
+			event_survey_none: "rilevamento {target}: nessuna risposta"
 		}
 	}
 };
@@ -1608,16 +1724,16 @@ var B = { framed: !0 }, pt = [
 		alignLeft: !0,
 		info: !0
 	}
-], V = { digits: 1 }, H = { digits: 0 }, U = {
+], V = { digits: 1 }, H = { digits: 0 }, mt = {
 	digits: 1,
 	dashUnknown: !0
-}, mt = {
+}, ht = {
 	temperature_outside: V,
 	ta2: V,
 	expansion_valve: H,
 	liquid_temperature: V,
 	subcooling: {
-		...U,
+		...mt,
 		prefix: !0
 	},
 	circulation_pump: H,
@@ -1626,12 +1742,12 @@ var B = { framed: !0 }, pt = [
 	evaporator_temperature: V,
 	hot_gas_temperature: V,
 	discharge_superheat: {
-		...U,
+		...mt,
 		prefix: !0
 	},
-	saturation_temperature: U,
+	saturation_temperature: mt,
 	hot_gas_condenser: V,
-	refrigerant_pressure: U,
+	refrigerant_pressure: mt,
 	temperature_spread: V,
 	tv: V,
 	target_supply_temperature: V,
@@ -1655,20 +1771,20 @@ var B = { framed: !0 }, pt = [
 	cop: V,
 	room_temperature: V,
 	room_setpoint: V
-}, ht = "http://www.w3.org/2000/svg", gt = 8.75, W = (e, t) => parseFloat(e.getAttribute(t) ?? "0") || 0, G = (e, t = {}) => {
-	let n = document.createElementNS(ht, e);
+}, gt = "http://www.w3.org/2000/svg", _t = 8.75, U = (e, t) => parseFloat(e.getAttribute(t) ?? "0") || 0, W = (e, t = {}) => {
+	let n = document.createElementNS(gt, e);
 	for (let [e, r] of Object.entries(t)) n.setAttribute(e, r);
 	return n;
-}, K = (e, t, n) => {
+}, G = (e, t, n) => {
 	e.getAttribute(t) !== n && e.setAttribute(t, n);
-}, _t = (e, t) => {
+}, vt = (e, t) => {
 	e.hasAttribute(t) && e.removeAttribute(t);
-}, vt = (e, t, n) => {
+}, K = (e, t, n) => {
 	e.style.getPropertyValue(t) !== n && e.style.setProperty(t, n);
 }, yt = (e, t) => {
 	e.style.getPropertyValue(t) !== "" && e.style.removeProperty(t);
 }, q = (e, t) => {
-	e && vt(e, "display", t ? "" : "none");
+	e && K(e, "display", t ? "" : "none");
 }, bt = /* @__PURE__ */ new WeakMap(), xt = (e, t) => {
 	try {
 		return JSON.parse(e.getAttribute(t) ?? "{}");
@@ -1713,18 +1829,18 @@ var B = { framed: !0 }, pt = [
 		e.setAttribute("fill", t), e.setAttribute("stroke", this.style.stroke ?? "#000000"), e.setAttribute("stroke-width", this.style.strokeWidth ?? "2px"), this.style.radius !== void 0 && (e.setAttribute("rx", this.style.radius), e.setAttribute("ry", this.style.radius));
 	}
 	buildGroup(e, t) {
-		let n = [...t.querySelectorAll("rect")], r = t.querySelector("rect[data-label]"), i = n.filter((e) => e.hasAttribute("data-value") || /_val(ue)?$/.test(e.id)).sort((e, t) => W(e, "y") - W(t, "y")), a = Math.min(...n.map((e) => W(e, "y"))), o = parseFloat(this.style.radius ?? "0") > 0, s = this.style.fill ?? "none", c = {
+		let n = [...t.querySelectorAll("rect")], r = t.querySelector("rect[data-label]"), i = n.filter((e) => e.hasAttribute("data-value") || /_val(ue)?$/.test(e.id)).sort((e, t) => U(e, "y") - U(t, "y")), a = Math.min(...n.map((e) => U(e, "y"))), o = parseFloat(this.style.radius ?? "0") > 0, s = this.style.fill ?? "none", c = {
 			spec: e,
 			element: t,
 			top: a,
-			slots: i.map((e) => W(e, "y")),
+			slots: i.map((e) => U(e, "y")),
 			rows: [],
 			hasLabel: r !== null,
 			leaders: [...this.svg.querySelectorAll(`path[data-box="${e.id}"]`)],
 			bottomLeaders: []
 		}, l = parseFloat(t.getAttribute("data-sep") ?? "");
 		if (Number.isFinite(l) && (c.separator = l), e.framed && o) {
-			let r = Math.min(...n.map((e) => W(e, "x"))), i = Math.max(...n.map((e) => W(e, "x") + W(e, "width"))), o = Math.max(...n.map((e) => W(e, "y") + W(e, "height"))), l = G("rect", {
+			let r = Math.min(...n.map((e) => U(e, "x"))), i = Math.max(...n.map((e) => U(e, "x") + U(e, "width"))), o = Math.max(...n.map((e) => U(e, "y") + U(e, "height"))), l = W("rect", {
 				id: `${e.id}_rect`,
 				x: String(r),
 				y: String(a),
@@ -1735,17 +1851,17 @@ var B = { framed: !0 }, pt = [
 		}
 		if (r) {
 			let e = this.createText(r, 35);
-			e.setAttribute("fill", this.style.label ?? "#808080"), e.setAttribute("x", String(W(r, "x") + W(r, "width") / 2)), e.setAttribute("y", String(W(r, "y") + W(r, "height") / 2 + 3)), e.setAttribute("text-anchor", "middle"), e.textContent = I(this.language, `label.${r.getAttribute("data-label") ?? ""}`), t.appendChild(e), c.frame ? r.remove() : this.boxStyle(r, s);
+			e.setAttribute("fill", this.style.label ?? "#808080"), e.setAttribute("x", String(U(r, "x") + U(r, "width") / 2)), e.setAttribute("y", String(U(r, "y") + U(r, "height") / 2 + 3)), e.setAttribute("text-anchor", "middle"), e.textContent = I(this.language, `label.${r.getAttribute("data-label") ?? ""}`), t.appendChild(e), c.frame ? r.remove() : this.boxStyle(r, s);
 		}
 		return i.forEach((n, i) => {
 			let a = {
 				value: n.getAttribute("data-value"),
 				rect: n,
-				height: W(n, "height")
+				height: U(n, "height")
 			};
-			e.framed && (c.frame ? (n.setAttribute("fill", "none"), n.setAttribute("stroke", "none"), (r || e.info || i > 0) && (a.divider = G("line", {
-				x1: String(W(n, "x")),
-				x2: String(W(n, "x") + W(n, "width")),
+			e.framed && (c.frame ? (n.setAttribute("fill", "none"), n.setAttribute("stroke", "none"), (r || e.info || i > 0) && (a.divider = W("line", {
+				x1: String(U(n, "x")),
+				x2: String(U(n, "x") + U(n, "width")),
 				stroke: this.style.stroke ?? "#000000",
 				"stroke-width": "1.5",
 				"stroke-opacity": "0.6"
@@ -1772,7 +1888,7 @@ var B = { framed: !0 }, pt = [
 		});
 	}
 	createText(e, t) {
-		let n = G("text", {
+		let n = W("text", {
 			"dominant-baseline": "middle",
 			"stroke-width": "1",
 			"font-size": String(t)
@@ -1788,7 +1904,7 @@ var B = { framed: !0 }, pt = [
 		this.updateRunMap(r), this.updateTempVars(r), this.updateValves(r);
 		for (let t of this.svg.querySelectorAll("[data-more-info]")) {
 			let r = n(t.getAttribute("data-more-info") ?? "");
-			r && e.states[r] ? (K(t, "data-entity", r), K(t, "cursor", "pointer")) : (_t(t, "data-entity"), _t(t, "cursor"));
+			r && e.states[r] ? (G(t, "data-entity", r), G(t, "cursor", "pointer")) : (vt(t, "data-entity"), vt(t, "cursor"));
 		}
 	}
 	updateGroup(e, t, n, r) {
@@ -1814,23 +1930,23 @@ var B = { framed: !0 }, pt = [
 		if (i.length === 0) return;
 		let a = e.top;
 		if (i.forEach(({ row: n, value: r, entity: i }, o) => {
-			let s = e.slots[o] ?? W(n.rect, "y");
-			K(n.rect, "y", String(s)), n.divider && (K(n.divider, "y1", String(s)), K(n.divider, "y2", String(s)), q(n.divider, o > 0 || e.hasLabel)), n.text && this.updateText(e, n, n.text, r, s, t, i), a = s + n.height;
+			let s = e.slots[o] ?? U(n.rect, "y");
+			G(n.rect, "y", String(s)), n.divider && (G(n.divider, "y1", String(s)), G(n.divider, "y2", String(s)), q(n.divider, o > 0 || e.hasLabel)), n.text && this.updateText(e, n, n.text, r, s, t, i), a = s + n.height;
 		}), e.frame) {
-			K(e.frame, "height", String(a - e.top));
+			G(e.frame, "height", String(a - e.top));
 			for (let t of e.bottomLeaders) {
 				let [e, n] = ut(t.toPath, t.start[0], a);
-				K(t.path, "d", `M${e.toFixed(2)} ${n.toFixed(2)} L${t.end}`);
+				G(t.path, "d", `M${e.toFixed(2)} ${n.toFixed(2)} L${t.end}`);
 			}
 		}
 	}
 	updateText(e, t, n, r, i, a, o) {
-		let s = mt[r] ?? { digits: 1 }, c = ot(a, o, s), l = c.state;
+		let s = ht[r] ?? { digits: 1 }, c = ot(a, o, s), l = c.state;
 		r === wt && l === "normal" && o.state !== "no_error" && (l = "error");
-		let u = e.spec.info ? `${I(this.language, `info.${r}`)} ${c.text}` : c.text, ee = s.prefix ? I(this.language, `prefix.${r}`) : void 0;
-		this.setText(n, u, ee, l === "normal" ? e.separator : void 0);
-		let d = t.rect, te = e.spec.alignLeft || d.getAttribute("data-align") === "left";
-		K(n, "x", String(te ? W(d, "x") : W(d, "x") + W(d, "width") / 2)), K(n, "text-anchor", te ? "start" : "middle"), K(n, "y", String(i + t.height / 2 + (e.spec.offset ?? 6))), K(n, "data-entity", o.entity_id), K(n, "cursor", "pointer"), K(n, "data-state", l), l === "normal" || !this.style.ownStates ? K(n, "fill", l === "normal" ? this.style.text ?? "currentColor" : l === "error" ? "red" : "orange") : _t(n, "fill");
+		let u = e.spec.info ? `${I(this.language, `info.${r}`)} ${c.text}` : c.text, d = s.prefix ? I(this.language, `prefix.${r}`) : void 0;
+		this.setText(n, u, d, l === "normal" ? e.separator : void 0);
+		let f = t.rect, ee = e.spec.alignLeft || f.getAttribute("data-align") === "left";
+		G(n, "x", String(ee ? U(f, "x") : U(f, "x") + U(f, "width") / 2)), G(n, "text-anchor", ee ? "start" : "middle"), G(n, "y", String(i + t.height / 2 + (e.spec.offset ?? 6))), G(n, "data-entity", o.entity_id), G(n, "cursor", "pointer"), G(n, "data-state", l), l === "normal" || !this.style.ownStates ? G(n, "fill", l === "normal" ? this.style.text ?? "currentColor" : l === "error" ? "red" : "orange") : vt(n, "fill");
 	}
 	setText(e, t, n, r) {
 		let i = r === void 0 ? -1 : st(t), a = JSON.stringify([
@@ -1845,7 +1961,7 @@ var B = { framed: !0 }, pt = [
 			return;
 		}
 		let o = (e, t, n = {}) => {
-			let r = G("tspan", n);
+			let r = W("tspan", n);
 			return r.textContent = t, e.appendChild(r), r;
 		}, s = i >= 0 ? o(e, "", {
 			x: String(r),
@@ -1854,7 +1970,7 @@ var B = { framed: !0 }, pt = [
 		n && o(s, n, {
 			"font-size": "35",
 			fill: this.style.label ?? "#808080"
-		}), o(s, i >= 0 ? t.slice(0, i) : t, n ? { dx: String(3 * gt) } : {}), i >= 0 && o(e, t.slice(i), {
+		}), o(s, i >= 0 ? t.slice(0, i) : t, n ? { dx: String(3 * _t) } : {}), i >= 0 && o(e, t.slice(i), {
 			x: String(r),
 			"text-anchor": "start"
 		});
@@ -1868,7 +1984,7 @@ var B = { framed: !0 }, pt = [
 				let e = Array.isArray(n.value) ? n.value : [n.value];
 				a = (n.mode === "gt0" ? parseFloat(i) > 0 : n.mode === "eq" ? e.includes(i) : i === "on") ? "on" : "off";
 			}
-			K(r, "data-state", a);
+			G(r, "data-state", a);
 		}
 	}
 	updateTempVars(e) {
@@ -1876,7 +1992,7 @@ var B = { framed: !0 }, pt = [
 			let r = (Array.isArray(n.id) ? n.id : [n.id]).map((t) => at(e(t))).find((e) => e !== void 0);
 			if (r !== void 0 && n.max !== n.min) {
 				let e = Math.min(1, Math.max(0, (r - n.min) / (n.max - n.min)));
-				vt(this.svg, t, e.toFixed(3));
+				K(this.svg, t, e.toFixed(3));
 			} else yt(this.svg, t);
 		}
 	}
@@ -1895,11 +2011,11 @@ var B = { framed: !0 }, pt = [
 		]]) {
 			let a = t(i), o = this.find(e);
 			if (o) {
-				let [e = "0", t = "0"] = (o.getAttribute("data-pivot") ?? "0 0").split(" "), n = W(o, "data-a0");
-				K(o, "transform", `rotate(${n + (W(o, "data-a1") - n) * a} ${e} ${t})`);
+				let [e = "0", t = "0"] = (o.getAttribute("data-pivot") ?? "0 0").split(" "), n = U(o, "data-a0");
+				G(o, "transform", `rotate(${n + (U(o, "data-a1") - n) * a} ${e} ${t})`);
 			}
 			let s = this.find(n), c = this.find(r);
-			s && vt(s, "opacity", String(a)), c && vt(c, "opacity", String(1 - a));
+			s && K(s, "opacity", String(a)), c && K(c, "opacity", String(1 - a));
 		}
 	}
 }, wt = "error_code", J = "daikin_heat_pump_control", Tt = /* @__PURE__ */ new Map();
@@ -2086,60 +2202,75 @@ function jt(e, t, n = () => "") {
 }
 function Mt(e) {
 	let t = e.event?.kind;
-	return t !== void 0 && t !== "detection" && t !== "unknown";
+	return t !== void 0 && t !== "detection" && t !== "unknown" && !t.startsWith("survey_");
 }
-var Nt = "daikin_heat_pump_control.debug_log";
-function Pt(e, t = /* @__PURE__ */ new Date()) {
+function Nt(e, t) {
+	let n = (e) => I(t, `debugger.${e}`);
+	if (!e) return [];
+	let r = (e) => e || n("device_unknown"), i = `${r(e.uart_protocol)}` + (e.uart_detected_protocol ? ` (${n("device_detected")} ${e.uart_detected_protocol})` : ""), a = [`${n("device_indoor")}: ${r(e.indoor_model)} · ${n("device_outdoor")}: ${r(e.outdoor_model)} · ${n("device_outdoor_unit")}: ${r(e.outdoor_unit)} · ${n("device_protocol")}: ${i} · ${n("device_master")}: ${e.master ? n("yes") : n("no")}`, [`${n("device_integration")} ${r(e.integration)}`, ...(e.bridges ?? []).map((e) => `${e.name} (${e.buses.join("+").toUpperCase()}): ${n("device_bridge")} ${r(e.bridge)}, ESPHome ${r(e.esphome)}`)].join(" · ")], o = e.survey;
+	if (o) {
+		let e = Object.values(o.registers), t = (t) => e.filter((e) => e.result === t).length;
+		a.push(n("device_survey").replace("{at}", new Date(o.at).toLocaleString()).replace("{answer}", String(t("answer"))).replace("{nak}", String(t("nak"))).replace("{none}", String(t("none"))));
+	} else a.push(n("device_no_survey"));
+	return a;
+}
+var Pt = "daikin_heat_pump_control.debug_log";
+function Ft(e, t, n = /* @__PURE__ */ new Date()) {
 	return `${JSON.stringify({
-		format: Nt,
+		format: Pt,
 		version: 1,
-		exported: t.toISOString()
+		exported: n.toISOString(),
+		device: t ?? null
 	}).slice(0, -1)},"lines":[\n${e.map((e) => JSON.stringify(e)).join(",\n")}\n]}\n`;
 }
-var Ft = (e) => {
+var It = (e) => {
 	if (!e || typeof e != "object") return !1;
 	let t = e;
 	return (t.bus === "can" || t.bus === "uart") && (t.dir === "rx" || t.dir === "tx" || t.dir === "event") && typeof t.time == "number" && typeof t.esp == "number";
 };
-function It(e) {
+function Lt(e) {
 	let t = JSON.parse(e) ?? {};
 	if (t.format !== "daikin_heat_pump_control.debug_log" || t.version !== 1) throw Error("not a log file of the debugger");
-	if (!Array.isArray(t.lines) || !t.lines.every(Ft)) throw Error("invalid lines");
-	return t.lines;
+	if (!Array.isArray(t.lines) || !t.lines.every(It)) throw Error("invalid lines");
+	let n = t.device && typeof t.device == "object" ? t.device : void 0;
+	return n ? {
+		device: n,
+		lines: t.lines
+	} : { lines: t.lines };
 }
-var Lt = "daikin_heat_pump_control.debugger", Rt = {
+var Rt = "daikin_heat_pump_control.debugger", zt = {
 	can: !1,
 	uart: !1,
 	autoScroll: !0,
 	newestFirst: !0,
 	names: "name"
 };
-function zt(e = localStorage) {
+function Bt(e = localStorage) {
 	let t = {};
 	try {
 		let n = JSON.parse(e.getItem("daikin_heat_pump_control.debugger") ?? "{}");
 		n && typeof n == "object" && (t = n);
 	} catch {}
-	let n = (e) => typeof t[e] == "boolean" ? t[e] : Rt[e];
+	let n = (e) => typeof t[e] == "boolean" ? t[e] : zt[e];
 	return {
 		can: n("can"),
 		uart: n("uart"),
 		autoScroll: n("autoScroll"),
 		newestFirst: n("newestFirst"),
-		names: t.names === "name" || t.names === "key" ? t.names : Rt.names
+		names: t.names === "name" || t.names === "key" ? t.names : zt.names
 	};
 }
-function Bt(e, t = localStorage) {
+function Vt(e, t = localStorage) {
 	try {
-		t.setItem(Lt, JSON.stringify(e));
+		t.setItem(Rt, JSON.stringify(e));
 	} catch {}
 }
-function Vt(e) {
+function Ht(e) {
 	return `line ${e.dir}${Mt(e) ? " warning" : ""}`;
 }
 var Z = class extends O {
 	constructor(...e) {
-		super(...e), this.narrow = !1, this.settings = zt(), this.buses = [], this.enabled = {
+		super(...e), this.narrow = !1, this.settings = Bt(), this.buses = [], this.enabled = {
 			can: this.settings.can,
 			uart: this.settings.uart
 		}, this.lines = [], this.missed = 0, this.filter = "", this.autoScroll = this.settings.autoScroll, this.newestFirst = this.settings.newestFirst, this.names = this.settings.names, this.importError = !1, this.notLoaded = !1, this.copied = !1, this.loaded = !1, this.entityName = (e) => this.names === "name" ? this.hass?.localize?.(e) ?? "" : "";
@@ -2151,7 +2282,7 @@ var Z = class extends O {
 		return I(this.language, `debugger.${e}`);
 	}
 	disconnectedCallback() {
-		super.disconnectedCallback(), this.stop();
+		super.disconnectedCallback(), this.stop(), this.stopSurvey();
 	}
 	connectedCallback() {
 		super.connectedCallback(), this.loaded && this.restart();
@@ -2167,7 +2298,7 @@ var Z = class extends O {
 			this.hass.loadBackendTranslation?.("entity", J);
 			try {
 				let e = await this.hass.callWS({ type: `${J}/debug/info` });
-				this.buses = e.buses;
+				this.buses = e.buses, this.device = e.device;
 			} catch {
 				this.notLoaded = !0;
 			}
@@ -2181,7 +2312,7 @@ var Z = class extends O {
 			autoScroll: this.autoScroll,
 			newestFirst: this.newestFirst,
 			names: this.names
-		}, Bt(this.settings);
+		}, Vt(this.settings);
 	}
 	get paused() {
 		return this.snapshot !== void 0 || this.imported !== void 0;
@@ -2221,8 +2352,11 @@ var Z = class extends O {
 		})).filter(({ line: t, text: n }) => !e || n.toLowerCase().includes(e) || (t.values ?? []).some((t) => t.key.includes(e)));
 		return this.newestFirst ? t.reverse() : t;
 	}
+	get head() {
+		return Nt(this.imported ? this.imported.device : this.device, this.language);
+	}
 	get text() {
-		return this.shown.map(({ text: e }) => e).join("\n");
+		return [...this.head, ...this.shown.map(({ text: e }) => e)].join("\n");
 	}
 	togglePause() {
 		this.snapshot = this.paused ? void 0 : this.lines, this.imported = void 0, this.missed = 0;
@@ -2243,8 +2377,27 @@ var Z = class extends O {
 		}
 	}
 	export() {
-		let e = new Blob([Pt(this.source)], { type: "application/json" }), t = URL.createObjectURL(e), n = document.createElement("a"), r = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-").slice(0, 19);
-		n.href = t, n.download = `daikin-debug-${r}.json`, n.click(), URL.revokeObjectURL(t);
+		let e = this.imported ? this.imported.device : this.device, t = new Blob([Ft(this.source, e)], { type: "application/json" }), n = URL.createObjectURL(t), r = document.createElement("a"), i = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-").slice(0, 19);
+		r.href = n, r.download = `daikin-debug-${i}.json`, r.click(), URL.revokeObjectURL(n);
+	}
+	stopSurvey() {
+		this.unsubscribeSurvey?.then((e) => e?.()), this.unsubscribeSurvey = void 0, this.surveying = void 0;
+	}
+	toggleSurvey() {
+		this.hass && (this.surveying ? (this.stopSurvey(), this.surveyMessage = this.t("survey_aborted_cancelled")) : (this.surveying = {
+			progress: 0,
+			total: 256
+		}, this.surveyMessage = void 0, this.unsubscribeSurvey = this.hass.connection.subscribeMessage((e) => {
+			e.progress === void 0 ? e.done ? (this.device = {
+				...this.device,
+				survey: e.survey ?? null
+			}, this.surveyMessage = this.t("survey_done"), this.stopSurvey()) : e.aborted && (this.surveyMessage = this.t(`survey_aborted_${e.aborted}`), this.stopSurvey()) : this.surveying = {
+				progress: e.progress,
+				total: e.total ?? 256
+			};
+		}, { type: `${J}/debug/survey` }).catch((e) => {
+			this.surveying = void 0, this.surveyMessage = this.t(`survey_error_${e.code ?? "failed"}`);
+		})));
 	}
 	chooseImport() {
 		this.importFile?.click();
@@ -2252,10 +2405,11 @@ var Z = class extends O {
 	async import(e) {
 		let t = e.target, n = t.files?.[0];
 		if (t.value = "", n) try {
-			let e = It(await n.text());
+			let e = Lt(await n.text());
 			this.imported = {
 				file: n.name,
-				lines: e.slice(-5e3)
+				device: e.device,
+				lines: e.lines.slice(-5e3)
 			}, this.snapshot = void 0, this.missed = 0, this.importError = !1;
 		} catch {
 			this.importError = !0;
@@ -2309,6 +2463,13 @@ var Z = class extends O {
         <button type="button" class="import" @click=${this.chooseImport}>
           ${this.t("import")}
         </button>
+        ${this.buses.includes("uart") ? S`<button
+                type="button"
+                class="survey"
+                @click=${this.toggleSurvey}
+              >
+                ${this.surveying ? this.t("survey_cancel").replace("{progress}", String(this.surveying.progress)).replace("{total}", String(this.surveying.total)) : this.t("survey_start")}
+              </button>` : w}
         <input
           class="import-file"
           type="file"
@@ -2358,6 +2519,7 @@ var Z = class extends O {
       </div>
       ${this.notLoaded ? S`<p class="note">${this.t("not_loaded")}</p>` : ""}
       ${this.importError ? S`<p class="note">${this.t("import_error")}</p>` : ""}
+      ${this.surveyMessage ? S`<p class="note survey-message">${this.surveyMessage}</p>` : ""}
       <div class="status">
         ${this.t("lines").replace("{count}", String(e.length))}
         ${this.imported ? S` ·
@@ -2365,7 +2527,8 @@ var Z = class extends O {
                 ${this.t("paused").replace("{count}", String(this.missed))}` : w}
       </div>
       <div class="list">
-        ${e.length === 0 ? S`<div class="empty">${this.t("empty")}</div>` : e.map(({ line: e, text: t }) => S`<div class=${Vt(e)}>${t}</div>`)}
+        ${this.head.map((e) => S`<div class="line device">${e}</div>`)}
+        ${e.length === 0 ? S`<div class="empty">${this.t("empty")}</div>` : e.map(({ line: e, text: t }) => S`<div class=${Ht(e)}>${t}</div>`)}
       </div>
     `;
 	}
@@ -2453,6 +2616,10 @@ var Z = class extends O {
     .line {
       white-space: pre;
     }
+    .line.device {
+      color: var(--primary-color);
+      white-space: pre-wrap;
+    }
     .line.tx {
       color: var(--secondary-text-color);
     }
@@ -2465,9 +2632,9 @@ var Z = class extends O {
   `;
 	}
 };
-N([k({ attribute: !1 })], Z.prototype, "hass", void 0), N([k({ type: Boolean })], Z.prototype, "narrow", void 0), N([A()], Z.prototype, "buses", void 0), N([A()], Z.prototype, "enabled", void 0), N([A()], Z.prototype, "lines", void 0), N([A()], Z.prototype, "snapshot", void 0), N([A()], Z.prototype, "missed", void 0), N([A()], Z.prototype, "filter", void 0), N([A()], Z.prototype, "autoScroll", void 0), N([A()], Z.prototype, "newestFirst", void 0), N([A()], Z.prototype, "names", void 0), N([A()], Z.prototype, "imported", void 0), N([A()], Z.prototype, "importError", void 0), N([A()], Z.prototype, "notLoaded", void 0), N([A()], Z.prototype, "copied", void 0), N([Re(".list")], Z.prototype, "list", void 0), N([Re(".import-file")], Z.prototype, "importFile", void 0);
+N([k({ attribute: !1 })], Z.prototype, "hass", void 0), N([k({ type: Boolean })], Z.prototype, "narrow", void 0), N([A()], Z.prototype, "buses", void 0), N([A()], Z.prototype, "enabled", void 0), N([A()], Z.prototype, "lines", void 0), N([A()], Z.prototype, "snapshot", void 0), N([A()], Z.prototype, "missed", void 0), N([A()], Z.prototype, "filter", void 0), N([A()], Z.prototype, "autoScroll", void 0), N([A()], Z.prototype, "newestFirst", void 0), N([A()], Z.prototype, "names", void 0), N([A()], Z.prototype, "imported", void 0), N([A()], Z.prototype, "device", void 0), N([A()], Z.prototype, "surveying", void 0), N([A()], Z.prototype, "surveyMessage", void 0), N([A()], Z.prototype, "importError", void 0), N([A()], Z.prototype, "notLoaded", void 0), N([A()], Z.prototype, "copied", void 0), N([Re(".list")], Z.prototype, "list", void 0), N([Re(".import-file")], Z.prototype, "importFile", void 0);
 // src/panel.ts
-var Ht = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z", Q = class extends O {
+var Ut = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z", Q = class extends O {
 	constructor(...e) {
 		super(...e), this.narrow = !1, this.appearance = {}, this.saveError = !1, this.loaded = !1;
 	}
@@ -2493,7 +2660,7 @@ var Ht = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,
         ></ha-menu-button>
         <div class="title">${e("panel.title")}</div>
         ${this.hass?.user?.is_admin ? S`<ha-icon-button
-                .path=${Ht}
+                .path=${Ut}
                 .label=${e("panel.settings")}
                 @click=${this.openSettings}
               ></ha-icon-button>` : ""}
@@ -2638,10 +2805,10 @@ var $ = (e, t) => {
 	customElements.get(e) || customElements.define(e, t);
 };
 $("daikin-heat-pump-view", Y), $(qe, P), $(Je, R), $("daikin-heat-pump-panel", Q), $("daikin-debugger-panel", Z);
-var Ut = window;
-if (Ut.customCards ??= [], !Ut.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
+var Wt = window;
+if (Wt.customCards ??= [], !Wt.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
 	let e = F(document.documentElement.lang || navigator.language);
-	Ut.customCards.push({
+	Wt.customCards.push({
 		type: qe,
 		name: I(e, "card.name"),
 		description: I(e, "card.description"),

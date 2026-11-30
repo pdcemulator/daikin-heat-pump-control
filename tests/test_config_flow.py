@@ -521,6 +521,7 @@ async def test_options(hass: HomeAssistant, uart_esp: SimulatedEsp) -> None:
         {
             "outdoor": {"outdoor_unit": "ERGA04EAV3", "uart_protocol": "s"},
             "instances": {},
+            "nameplate": {},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -542,6 +543,7 @@ async def test_options_polling_intervals(
     )
     result = await options_step(hass, entry, "bus")
     assert _section_fields(result) == {
+        "nameplate": {"indoor_model", "outdoor_model"},
         "polling": {
             "scan_interval",
             "interval_measurement",
@@ -564,6 +566,7 @@ async def test_options_polling_intervals(
             "polling": {"scan_interval": 60, "interval_setting": 300},
             "error_checks": {"tv_offset": -0.5},
             "instances": {},
+            "nameplate": {"indoor_model": " EHSH08P30EF ", "outdoor_model": ""},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -576,7 +579,19 @@ async def test_options_polling_intervals(
         "max_spread_tvbh_tv": 0.3,
         "max_spread_tvbh_tr": 0.3,
         "preferred_master": False,
+        "indoor_model": "EHSH08P30EF",
     }
+    result = await options_step(hass, entry, "bus")
+    nameplate = result["data_schema"].schema["nameplate"].schema.schema
+    suggested = {
+        str(key): (key.description or {}).get("suggested_value") for key in nameplate
+    }
+    assert suggested == {"indoor_model": "EHSH08P30EF", "outdoor_model": None}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"polling": {}, "error_checks": {}, "instances": {}, "nameplate": {}},
+    )
+    assert "indoor_model" not in entry.options
 
 
 async def test_options_both_buses(hass: HomeAssistant, both_esp: SimulatedEsp) -> None:
@@ -584,7 +599,13 @@ async def test_options_both_buses(hass: HomeAssistant, both_esp: SimulatedEsp) -
     entry = daikin_entry(hass, can=both_esp, uart=both_esp)
     result = await options_step(hass, entry, "bus")
     sections = _section_fields(result)
-    assert list(sections) == ["outdoor", "polling", "error_checks", "instances"]
+    assert list(sections) == [
+        "nameplate",
+        "outdoor",
+        "polling",
+        "error_checks",
+        "instances",
+    ]
     assert sections["outdoor"] == {"outdoor_unit", "uart_protocol"}
     outdoor = result["data_schema"].schema["outdoor"].schema.schema
     options = next(

@@ -1,0 +1,140 @@
+"""Tests for the summary of the debug logs (scripts/analyze_logs.py)."""
+
+import importlib.util
+import json
+from pathlib import Path
+import sys
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+from sim.indoor import i_frame
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "analyze_logs.py"
+
+
+@pytest.fixture(scope="module")
+def analyze() -> ModuleType:
+    """Load the script as a module."""
+    spec = importlib.util.spec_from_file_location("analyze_logs", SCRIPT)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["analyze_logs"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _hex(data: bytes) -> str:
+    return data.hex(" ").upper()
+
+
+def _log(device: dict[str, Any], lines: list[dict[str, Any]]) -> str:
+    return json.dumps(
+        {
+            "format": "daikin_heat_pump_control.debug_log",
+            "version": 1,
+            "exported": "2026-11-29T18:00:00Z",
+            "device": device,
+            "lines": lines,
+        }
+    )
+
+
+def _rx(data: bytes, **fields: Any) -> dict[str, Any]:
+    return {
+        "bus": "uart",
+        "dir": "rx",
+        "time": 0,
+        "esp": 0,
+        "data": _hex(data),
+        **fields,
+    }
+
+
+def _survey(registers: dict[str, Any]) -> dict[str, Any]:
+    return {"at": "2026-11-29T18:00:00Z", "protocol": "i", "registers": registers}
+
+
+def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
+    """Logs are grouped by device; surveys side by side, bytes summed up."""
+    device = {
+        "indoor_model": "EHSH08P30EF",
+        "outdoor_model": "ERGA08EAV3",
+        "outdoor_unit": "ERGA08EAV3",
+        "uart_protocol": "auto",
+        "uart_detected_protocol": "i",
+    }
+    first = _survey(
+        {
+            "00": {"result": "answer", "length": 13},
+            "01": {"result": "nak"},
+            "02": {"result": "none"},
+            "63": {"result": "answer", "length": 14},
+        }
+    )
+    second = _survey(
+        {
+            "00": {"result": "answer", "length": 13},
+            "01": {"result": "nak"},
+            "02": {"result": "none"},
+            "63": {"result": "nak"},
+        }
+    )
+    lines = [
+        _rx(i_frame(0x61, bytes((0x80, 0x00, 0x25)))),
+        _rx(i_frame(0x61, bytes((0x80, 0x00, 0x2B)))),
+        _rx(i_frame(0x61, bytes((0x80, 0x01)))),
+        _rx(i_frame(0x63, bytes((0x01,)) * 3), event={"kind": "survey_answer"}),
+        _rx(b"\x15\xea", event={"kind": "nak"}),
+        _rx(b"\x40\x61\x09"),
+        {"bus": "can", "dir": "rx", "time": 0, "esp": 0, "data": "D2 00"},
+        {"bus": "uart", "dir": "tx", "time": 0, "esp": 0, "data": "03 40 61 5B"},
+    ]
+    folder = tmp_path / "devices"
+    (folder / "maik").mkdir(parents=True)
+    (folder / "jens.json").write_text(_log({**device, "survey": first}, lines))
+    (folder / "maik" / "a.json").write_text(_log({**device, "survey": second}, []))
+    (folder / "other.json").write_text(
+        _log({"indoor_model": None, "uart_protocol": "s"}, [_rx(bytes(18))])
+    )
+    (folder / "broken.json").write_text("{")
+    (folder / "foreign.json").write_text('{"format": "other"}')
+
+    out = tmp_path / "report.md"
+    assert analyze.main([str(folder), "--out", str(out)]) == 0
+    text = out.read_text()
+    assert "## EHSH08P30EF / ERGA08EAV3 (selection ERGA08EAV3, protocol i)" in text
+    assert "Logs: jens.json, maik/a.json" in text
+    assert "| 00 | answer 13 | answer 13 |" in text
+    assert "| 63 | answer 14 | nak | **differs**" in text
+    assert "Same NAK / no answer in every survey: 01-02" in text
+    assert "### Register 0x61: 3 frames, payload 2, 3 bytes" in text
+    assert "| 0 | constant 0x80 |" in text
+    assert "| 1 | 0x00..0x01, 2 values |" in text
+    assert "| 2 | 0x25..0x2B, 2 values |" in text
+    assert "### Register 0x63: 1 frames" in text
+    assert "## ? / ? (selection ?, protocol s)" in text
+    assert "No survey." in text
+    assert "### Register 0x00: 1 frames, payload 16 bytes" in text
+
+    assert analyze.main([str(tmp_path / "empty")]) == 0
+    assert "No logs found." in capsys.readouterr().out
+
+
+def test_ranges(analyze: ModuleType) -> None:
+    """Neighbouring registers are joined."""
+    assert analyze.ranges(["01", "02", "03", "05", "0A", "0B"]) == "01-03, 05, 0A-0B"
+    assert analyze.ranges(["FF"]) == "FF"
+    assert analyze.ranges([]) == ""
+
+
+def test_frame_of(analyze: ModuleType) -> None:
+    """Only complete answers count as frames."""
+    assert analyze.frame_of(_hex(i_frame(0x10, b"\x01")), "i") == (0x10, b"\x01")
+    assert analyze.frame_of("40 10", "i") is None
+    assert analyze.frame_of("41 10 03 00 00", "i") is None
+    assert analyze.frame_of("53 01 02", "s") == (0x53, b"\x01")
+    assert analyze.frame_of("53", "s") is None
+    assert analyze.frame_of("53 01 02", "?") is None

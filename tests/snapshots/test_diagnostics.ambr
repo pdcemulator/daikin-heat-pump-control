@@ -935,6 +935,8 @@
           }),
         }),
       }),
+      'survey': None,
+      'survey_running': False,
       'values': dict({
       }),
     }),

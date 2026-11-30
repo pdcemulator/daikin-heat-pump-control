@@ -52,12 +52,14 @@ from .const import (
     BUS_CONF,
     CONF_CAN_NODE,
     CONF_EXTERNAL_PREFIX,
+    CONF_INDOOR_MODEL,
     CONF_INFO_ROWS,
     CONF_MAX_SPREAD_TVBH_TR,
     CONF_MAX_SPREAD_TVBH_TV,
     CONF_NODE_NAME,
     CONF_NODES,
     CONF_NOISE_PSK,
+    CONF_OUTDOOR_MODEL,
     CONF_OUTDOOR_UNIT,
     CONF_PREFERRED_MASTER,
     CONF_SCAN_INTERVAL,
@@ -187,6 +189,18 @@ def _uart_schema(defaults: Mapping[str, Any]) -> probatio.Schema:
                     translation_key=CONF_UART_PROTOCOL,
                 )
             ),
+        }
+    )
+
+
+def _nameplate_schema(options: Mapping[str, Any]) -> probatio.Schema:
+    """Return the models on the type plates (free text, may stay empty)."""
+    return probatio.Schema(
+        {
+            probatio.Optional(
+                key, description={"suggested_value": options.get(key)}
+            ): TextSelector()
+            for key in NAMEPLATE
         }
     )
 
@@ -804,6 +818,8 @@ def _dashboard_schema(options: Mapping[str, Any]) -> dict[Any, Any]:
     return fields
 
 
+SECTION_NAMEPLATE = "nameplate"
+NAMEPLATE = (CONF_INDOOR_MODEL, CONF_OUTDOOR_MODEL)
 SECTION_OUTDOOR = "outdoor"
 SECTION_POLLING = "polling"
 SECTION_ERROR_CHECKS = "error_checks"
@@ -834,9 +850,15 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
         options = self.config_entry.options
         data = self.config_entry.data
         if user_input is not None:
-            group_keys = {group_option(group) for group in Group}
-            kept = {k: v for k, v in options.items() if k not in group_keys}
+            # Optional fields left empty are not in the input: drop the old value.
+            optional = {group_option(group) for group in Group} | set(NAMEPLATE)
+            kept = {k: v for k, v in options.items() if k not in optional}
             new_options = {**kept, **_flatten(user_input)}
+            for key in NAMEPLATE:
+                if key in new_options and not (text := new_options[key].strip()):
+                    del new_options[key]
+                elif key in new_options:
+                    new_options[key] = text
             if CONF_UART_DETECTED_PROTOCOL in data and _uart_changed(
                 options, new_options
             ):
@@ -850,7 +872,9 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
                     },
                 )
             return self.async_create_entry(data=new_options)
-        fields: dict[Any, Any] = {}
+        fields: dict[Any, Any] = {
+            probatio.Required(SECTION_NAMEPLATE): section(_nameplate_schema(options))
+        }
         if data.get(CONF_UART_NODE) is not None:
             fields[probatio.Required(SECTION_OUTDOOR)] = section(_uart_schema(options))
         if data.get(CONF_CAN_NODE) is not None:

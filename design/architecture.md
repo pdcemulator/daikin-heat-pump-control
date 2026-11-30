@@ -314,6 +314,57 @@ testbar.
 - Berechnet: thermische Leistung roh/geglättet, Spreizung roh/geglättet, Unterkühlung und
   Heißgas-Überhitzung (nur im Heizbetrieb mit laufendem Verdichter, je neuem Außengeräte-Frame).
 
+### 6.2.1 Bestandsaufnahme der UART-Register und Gerätedaten
+
+Ziel: aus Logs der Nutzer einen eigenen Datenbestand aller Innen- und Außengeräte aufbauen (welche
+Register es gibt, welche Bytes was bedeuten, woran ein Gerät zu erkennen ist). Es werden keine Werte,
+Offsets, Namen oder Gerätelisten aus anderen Projekten übernommen; eine Bedeutung wird erst
+verwendet, wenn eingeschickte Logs sie belegen.
+
+- Typenschild: im Options-Flow, Schritt „Bus und Abfrage“, eigener Abschnitt „Typenschild“ (als
+  erster, aufgeklappt, auch ohne UART) mit zwei Textfeldern `indoor_model` / `outdoor_model`
+  (Modell vom Typenschild, frei, leer erlaubt). Sie steuern nichts; sie stehen in der Diagnose und im
+  Kopf jedes Log-Exports. Speichern lädt den Eintrag wie jede Option des Schritts neu.
+- Bestandsaufnahme (nur UART, nur der Master, nur auf Knopfdruck im Debug-Panel „Bestandsaufnahme
+  starten“, WebSocket `debug/survey`, nur Admins):
+  - Die normale Abfrage ruht; die Integration fragt nacheinander alle 256 Register 0x00–0xFF im
+    erkannten bzw. gewählten Protokoll ab (I: `03 40 <reg> <crc>`, S: `02 <reg> <crc>`), immer nur
+    Leseanfragen.
+  - Je Register wird gespeichert: `answer` (rohe Bytes, hex), `nak` oder `none` (keine Antwort);
+    gesammelt wird bis 300 ms nach dem letzten Byte, höchstens 1 s ab dem Senden (im S-Protokoll
+    gibt es kein Längenbyte, daher roh statt geparst). Gültige I-Frames tragen zusätzlich Länge und
+    Prüfsumme in Ordnung ja/nein.
+  - Dauer: 256 × (Antwort ~0,1–0,3 s bzw. 1 s ohne Antwort), höchstens etwa 5 min; Fortschritt im
+    Panel, Abbrechen möglich. Danach läuft die normale Abfrage weiter.
+  - Das Ergebnis liegt im Store `daikin_heat_pump_control.<entry_id>.survey` (übersteht Neustarts,
+    wird mit dem Eintrag entfernt), steht in der Diagnose und im Log-Export. Eine Instanz ohne
+    Master-Status hat keins (die Anfragen sendet nur der Master).
+  - Jedes Register erscheint auch live im Debugger (Ereignisse `survey_answer`, `survey_nak`,
+    `survey_none` mit `register`). Der WebSocket-Befehl ist eine Subscription: Ereignisse
+    `{"progress", "total"}` je Register, am Ende `{"done": true, "survey": …}` oder
+    `{"aborted": "cancelled" | "not_master" | "unavailable"}`; Fehler beim Start `busy`,
+    `not_master`, `no_protocol` (noch kein Protokoll bekannt bzw. Erkennung läuft), `unavailable`,
+    `no_uart`. Das Ende der Subscription bricht die Bestandsaufnahme ab.
+- Kopf des Log-Exports (`device` neben `lines`): Version der Integration, je Bridge Firmware,
+  ESPHome-Version, Busse; Typenschild Innen-/Außengerät; gewähltes Außengerät; Protokoll-Option und
+  erkanntes Protokoll; Master ja/nein; die Bestandsaufnahme (Zeitpunkt, Protokoll und je Register
+  das Ergebnis). Ihn liefert `debug/info` als `device`. Im Debugger steht er als Kopf über den
+  Zeilen der Liste (drei Textzeilen, nicht gefiltert, unabhängig von der Reihenfolge) und am Anfang
+  der Kopie; ohne Bestandsaufnahme steht dort ein Hinweis, sie zu starten. Eine importierte Datei
+  zeigt ihren eigenen Kopf.
+- Auswertung (nicht Teil der Integration): eingeschickte Exporte liegen unter `data/devices/` im Repo
+  (per `.gitignore` ausgeschlossen, also nicht veröffentlicht). `scripts/analyze_logs.py` liest alle
+  `*.json` darunter (rekursiv) und schreibt einen Bericht in Markdown (stdout oder `--out`):
+  - je Gerätekombination (Typenschild innen/außen, gewähltes Außengerät, Protokoll) die Dateien;
+  - die Bestandsaufnahmen nebeneinander: je Register Antwort (Länge) / NAK / keine, Unterschiede
+    zwischen Geräten hervorgehoben;
+  - je Register aus dem aufgezeichneten Verkehr (UART-RX-Frames) je Byte der Nutzdaten: konstant
+    (Wert) oder veränderlich (Bereich, Anzahl verschiedener Werte).
+  Daraus werden die Geräteprofile von Hand gepflegt.
+- Später, wenn die Logs Unterschiede zwischen Innengeräten belegen: Innengerät im Geräteprofil (heute
+  nur das Außengerät) und die Erkennung des Geräts aus belegten Kennungs-Bytes. Bis dahin genügt das
+  Typenschild.
+
 ### 6.3 Gemeinsame Logik
 
 - Glättung (Leistung, Spreizung): gleiches Verhalten wie die Komponenten (Nachführung höchstens alle
@@ -573,7 +624,8 @@ und ohne Firmware-Änderung.
   `<entry_id>_<bus>_<key>`. Die Auswahl ändert nur die Anzeige; die Zeilen tragen immer den
   Schlüssel. Ereignistexte im Bundle (de/en/fr/it).
 - Export: JSON-Datei `daikin-debug-<Zeit>.json` mit `format` = `daikin_heat_pump_control.debug_log`,
-  `version` 1, `exported` und `lines` (alle Zeilen der Liste, ungefiltert, älteste zuerst, eine
+  `version` 1, `exported`, `device` (Kopf mit Gerätedaten und Bestandsaufnahme, 6.2.1) und `lines`
+  (alle Zeilen der Liste, ungefiltert, älteste zuerst, eine
   Zeile je Textzeile). Import liest nur solche Dateien; die Datei ersetzt die Anzeige, die Liste
   steht still (wie Pause), die Live-Zeilen laufen im Hintergrund weiter und erscheinen mit
   „Fortsetzen“.
@@ -702,6 +754,7 @@ Tests und Frontend-Build.
 | UART-Protokoll automatisch | Ergebnis gespeichert, einmal neu laden, nur passende Entities; neu erkennen bei Optionsänderung oder dauerhaftem Ausfall |
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
 | Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange ein Panel zuhört (10.1) |
+| Gerätedaten | Typenschild Innen/Außen im Options-Flow (nur Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register auf Knopfdruck im Debugger, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
 
 ## 14. Umsetzung in Teilen (je Teil eine Session)
 

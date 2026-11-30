@@ -37,6 +37,39 @@ export interface DebugLine {
   };
 }
 
+/** What a register answered in the survey. */
+export interface SurveyEntry {
+  result: "answer" | "nak" | "none";
+  data?: string;
+  length?: number;
+  checksum_ok?: boolean;
+}
+
+/** A finished survey of the UART registers. */
+export interface Survey {
+  at: string;
+  protocol: string;
+  registers: Record<string, SurveyEntry>;
+}
+
+/** The heat pump and the bridges (WebSocket `debug/info`, head of a log). */
+export interface DebugDevice {
+  integration?: string | null;
+  indoor_model?: string | null;
+  outdoor_model?: string | null;
+  outdoor_unit?: string | null;
+  uart_protocol?: string | null;
+  uart_detected_protocol?: string | null;
+  master?: boolean;
+  bridges?: {
+    name: string;
+    buses: string[];
+    bridge?: string | null;
+    esphome?: string | null;
+  }[];
+  survey?: Survey | null;
+}
+
 type Localize = (key: string) => string;
 
 const pad = (value: number, length = 2): string =>
@@ -94,19 +127,83 @@ export function formatLine(
 /** Whether a line is a fault rather than plain traffic. */
 export function isWarning(line: DebugLine): boolean {
   const kind = line.event?.kind;
-  return kind !== undefined && kind !== "detection" && kind !== "unknown";
+  return (
+    kind !== undefined &&
+    kind !== "detection" &&
+    kind !== "unknown" &&
+    !kind.startsWith("survey_")
+  );
+}
+
+/** Lines of text of the head: models, selection, bridges and survey. */
+export function formatDevice(
+  device: DebugDevice | undefined,
+  language: string,
+): string[] {
+  const t = (key: string): string => localize(language, `debugger.${key}`);
+  if (!device) return [];
+  const value = (text: string | null | undefined): string =>
+    text || t("device_unknown");
+  const protocol =
+    `${value(device.uart_protocol)}` +
+    (device.uart_detected_protocol
+      ? ` (${t("device_detected")} ${device.uart_detected_protocol})`
+      : "");
+  const lines = [
+    `${t("device_indoor")}: ${value(device.indoor_model)} · ` +
+      `${t("device_outdoor")}: ${value(device.outdoor_model)} · ` +
+      `${t("device_outdoor_unit")}: ${value(device.outdoor_unit)} · ` +
+      `${t("device_protocol")}: ${protocol} · ` +
+      `${t("device_master")}: ${device.master ? t("yes") : t("no")}`,
+    [
+      `${t("device_integration")} ${value(device.integration)}`,
+      ...(device.bridges ?? []).map(
+        (bridge) =>
+          `${bridge.name} (${bridge.buses.join("+").toUpperCase()}): ` +
+          `${t("device_bridge")} ${value(bridge.bridge)}, ` +
+          `ESPHome ${value(bridge.esphome)}`,
+      ),
+    ].join(" · "),
+  ];
+  const survey = device.survey;
+  if (survey) {
+    const entries = Object.values(survey.registers);
+    const count = (result: string): number =>
+      entries.filter((entry) => entry.result === result).length;
+    lines.push(
+      t("device_survey")
+        .replace("{at}", new Date(survey.at).toLocaleString())
+        .replace("{answer}", String(count("answer")))
+        .replace("{nak}", String(count("nak")))
+        .replace("{none}", String(count("none"))),
+    );
+  } else {
+    lines.push(t("device_no_survey"));
+  }
+  return lines;
 }
 
 /** Format of an exported log file. */
 export const LOG_FORMAT = "daikin_heat_pump_control.debug_log";
 export const LOG_VERSION = 1;
 
+/** A log file: the head with the devices and the lines. */
+export interface DebugLog {
+  device?: DebugDevice;
+  lines: DebugLine[];
+}
+
 /** Return a log file: JSON with one line of the log per line of text. */
-export function exportLog(lines: DebugLine[], exported = new Date()): string {
+export function exportLog(
+  lines: DebugLine[],
+  device?: DebugDevice,
+  exported = new Date(),
+): string {
   const head = JSON.stringify({
     format: LOG_FORMAT,
     version: LOG_VERSION,
     exported: exported.toISOString(),
+    device: device ?? null,
   }).slice(0, -1);
   const body = lines.map((line) => JSON.stringify(line)).join(",\n");
   return `${head},"lines":[\n${body}\n]}\n`;
@@ -123,8 +220,8 @@ const isLine = (value: unknown): value is DebugLine => {
   );
 };
 
-/** Return the lines of a log file; throws if it is none. */
-export function parseLog(text: string): DebugLine[] {
+/** Return the head and the lines of a log file; throws if it is none. */
+export function parseLog(text: string): DebugLog {
   const file: unknown = JSON.parse(text);
   const log = (file ?? {}) as Record<string, unknown>;
   if (log.format !== LOG_FORMAT || log.version !== LOG_VERSION) {
@@ -133,7 +230,11 @@ export function parseLog(text: string): DebugLine[] {
   if (!Array.isArray(log.lines) || !log.lines.every(isLine)) {
     throw new Error("invalid lines");
   }
-  return log.lines;
+  const device =
+    log.device && typeof log.device === "object"
+      ? (log.device as DebugDevice)
+      : undefined;
+  return device ? { device, lines: log.lines } : { lines: log.lines };
 }
 
 /** Key of the panel settings in the local storage of the browser. */
@@ -225,7 +326,15 @@ export class DaikinDebuggerPanel extends LitElement {
   @state() private newestFirst = this.settings.newestFirst;
   @state() private names: NameMode = this.settings.names;
   /** A loaded log file, shown instead of the live lines until resumed. */
-  @state() private imported?: { file: string; lines: DebugLine[] };
+  @state() private imported?: {
+    file: string;
+    device?: DebugDevice;
+    lines: DebugLine[];
+  };
+  @state() private device?: DebugDevice;
+  /** A running survey: registers done and in total. */
+  @state() private surveying?: { progress: number; total: number };
+  @state() private surveyMessage?: string;
   @state() private importError = false;
   @state() private notLoaded = false;
   @state() private copied = false;
@@ -235,6 +344,7 @@ export class DaikinDebuggerPanel extends LitElement {
 
   private loaded = false;
   private unsubscribe?: Promise<UnsubscribeFunc | undefined>;
+  private unsubscribeSurvey?: Promise<UnsubscribeFunc | undefined>;
 
   private get language(): string {
     return bundleLanguage(this.hass?.locale?.language ?? this.hass?.language);
@@ -247,6 +357,7 @@ export class DaikinDebuggerPanel extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.stop();
+    this.stopSurvey();
   }
 
   override connectedCallback(): void {
@@ -272,10 +383,14 @@ export class DaikinDebuggerPanel extends LitElement {
     if (!this.hass) return;
     void this.hass.loadBackendTranslation?.("entity", DOMAIN);
     try {
-      const result = await this.hass.callWS<{ buses: DebugBus[] }>({
+      const result = await this.hass.callWS<{
+        buses: DebugBus[];
+        device?: DebugDevice;
+      }>({
         type: `${DOMAIN}/debug/info`,
       });
       this.buses = result.buses;
+      this.device = result.device;
     } catch {
       this.notLoaded = true;
     }
@@ -363,9 +478,17 @@ export class DaikinDebuggerPanel extends LitElement {
     return this.newestFirst ? shown.reverse() : shown;
   }
 
-  /** Copy in the order of the list. */
+  /** The head of the list: the devices of the file or of this instance. */
+  private get head(): string[] {
+    return formatDevice(
+      this.imported ? this.imported.device : this.device,
+      this.language,
+    );
+  }
+
+  /** Copy the head and the lines in the order of the list. */
   private get text(): string {
-    return this.shown.map(({ text }) => text).join("\n");
+    return [...this.head, ...this.shown.map(({ text }) => text)].join("\n");
   }
 
   private togglePause(): void {
@@ -396,7 +519,8 @@ export class DaikinDebuggerPanel extends LitElement {
 
   /** Save all lines of the list (unfiltered, oldest first) as a log file. */
   private export(): void {
-    const blob = new Blob([exportLog(this.source)], {
+    const device = this.imported ? this.imported.device : this.device;
+    const blob = new Blob([exportLog(this.source, device)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
@@ -406,6 +530,54 @@ export class DaikinDebuggerPanel extends LitElement {
     link.download = `daikin-debug-${stamp}.json`;
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  private stopSurvey(): void {
+    void this.unsubscribeSurvey?.then((unsubscribe) => unsubscribe?.());
+    this.unsubscribeSurvey = undefined;
+    this.surveying = undefined;
+  }
+
+  /** Start the survey, or stop the running one. */
+  private toggleSurvey(): void {
+    if (!this.hass) return;
+    if (this.surveying) {
+      this.stopSurvey();
+      this.surveyMessage = this.t("survey_aborted_cancelled");
+      return;
+    }
+    this.surveying = { progress: 0, total: 256 };
+    this.surveyMessage = undefined;
+    this.unsubscribeSurvey = this.hass.connection
+      .subscribeMessage<{
+        progress?: number;
+        total?: number;
+        done?: boolean;
+        survey?: Survey;
+        aborted?: string;
+      }>(
+        (message) => {
+          if (message.progress !== undefined) {
+            this.surveying = {
+              progress: message.progress,
+              total: message.total ?? 256,
+            };
+          } else if (message.done) {
+            this.device = { ...this.device, survey: message.survey ?? null };
+            this.surveyMessage = this.t("survey_done");
+            this.stopSurvey();
+          } else if (message.aborted) {
+            this.surveyMessage = this.t(`survey_aborted_${message.aborted}`);
+            this.stopSurvey();
+          }
+        },
+        { type: `${DOMAIN}/debug/survey` },
+      )
+      .catch((error: { code?: string }) => {
+        this.surveying = undefined;
+        this.surveyMessage = this.t(`survey_error_${error.code ?? "failed"}`);
+        return undefined;
+      });
   }
 
   private chooseImport(): void {
@@ -419,8 +591,12 @@ export class DaikinDebuggerPanel extends LitElement {
     input.value = "";
     if (!file) return;
     try {
-      const lines = parseLog(await file.text());
-      this.imported = { file: file.name, lines: lines.slice(-MAX_LINES) };
+      const log = parseLog(await file.text());
+      this.imported = {
+        file: file.name,
+        device: log.device,
+        lines: log.lines.slice(-MAX_LINES),
+      };
       this.snapshot = undefined;
       this.missed = 0;
       this.importError = false;
@@ -479,6 +655,23 @@ export class DaikinDebuggerPanel extends LitElement {
         <button type="button" class="import" @click=${this.chooseImport}>
           ${this.t("import")}
         </button>
+        ${
+          this.buses.includes("uart")
+            ? html`<button
+                type="button"
+                class="survey"
+                @click=${this.toggleSurvey}
+              >
+                ${
+                  this.surveying
+                    ? this.t("survey_cancel")
+                        .replace("{progress}", String(this.surveying.progress))
+                        .replace("{total}", String(this.surveying.total))
+                    : this.t("survey_start")
+                }
+              </button>`
+            : nothing
+        }
         <input
           class="import-file"
           type="file"
@@ -536,6 +729,11 @@ export class DaikinDebuggerPanel extends LitElement {
           ? html`<p class="note">${this.t("import_error")}</p>`
           : ""
       }
+      ${
+        this.surveyMessage
+          ? html`<p class="note survey-message">${this.surveyMessage}</p>`
+          : ""
+      }
       <div class="status">
         ${this.t("lines").replace("{count}", String(shown.length))}
         ${
@@ -551,6 +749,7 @@ export class DaikinDebuggerPanel extends LitElement {
         }
       </div>
       <div class="list">
+        ${this.head.map((text) => html`<div class="line device">${text}</div>`)}
         ${
           shown.length === 0
             ? html`<div class="empty">${this.t("empty")}</div>`
@@ -646,6 +845,10 @@ export class DaikinDebuggerPanel extends LitElement {
     }
     .line {
       white-space: pre;
+    }
+    .line.device {
+      color: var(--primary-color);
+      white-space: pre-wrap;
     }
     .line.tx {
       color: var(--secondary-text-color);

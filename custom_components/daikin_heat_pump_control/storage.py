@@ -1,4 +1,4 @@
-"""Stored state of the CAN bus: the writes of the day and the defrost switch."""
+"""Stored state: CAN writes and defrost switch, panel, migration and UART survey."""
 
 from collections import Counter
 from datetime import date, datetime
@@ -180,4 +180,30 @@ class MigrationStorage:
 
     async def async_remove(self) -> None:
         """Remove the stored state."""
+        await self._store.async_remove()
+
+
+class SurveyStorage:
+    """Result of the last survey of the UART registers."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        """Initialize the storage of a config entry."""
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.survey"
+        )
+        self.survey: dict[str, Any] | None = None
+
+    async def async_load(self) -> None:
+        """Load the stored survey."""
+        data = await self._store.async_load()
+        if isinstance(data, dict) and isinstance(data.get("registers"), dict):
+            self.survey = data
+
+    async def async_save(self, survey: dict[str, Any]) -> None:
+        """Store a finished survey."""
+        self.survey = survey
+        await self._store.async_save(survey)
+
+    async def async_remove(self) -> None:
+        """Remove the stored survey."""
         await self._store.async_remove()

@@ -1066,6 +1066,18 @@
       "bus": {
         "title": "Bus e interrogazione",
         "sections": {
+          "nameplate": {
+            "name": "Targhette",
+            "description": "Modelli della pompa di calore come riportati sulle targhette. Non cambiano nulla; aiutano a valutare i log di debug.",
+            "data": {
+              "indoor_model": "Unità interna",
+              "outdoor_model": "Unità esterna"
+            },
+            "data_description": {
+              "indoor_model": "Modello sulla targhetta dell'unità interna, ad es. RHSX08P50D o EHSH08P30EF. Le unità Rotex più vecchie riportano invece il tipo e un numero di modello, ad es. \"HPSU compact 508 (H/C) DB, 141532\". Non inserire il numero di serie.",
+              "outdoor_model": "Modello sulla targhetta dell'unità esterna, ad es. ERGA08EAV3 o RRLQ006CAV3. Non inserire il numero di serie."
+            }
+          },
           "outdoor": {
             "name": "Unità esterna (UART)",
             "description": "Modello e protocollo seriale dell'unità interna.",

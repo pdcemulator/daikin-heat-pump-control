@@ -249,14 +249,27 @@ async def test_websocket(
         hass,
         can=both_esp,
         uart=both_esp,
-        options={"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "i"},
+        options={
+            "outdoor_unit": "RRLQ008CAV3",
+            "uart_protocol": "i",
+            "indoor_model": "EHSH08P30EF",
+        },
     )
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    await run_bus(hass, freezer, 0.4, step=0.1)
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "daikin_heat_pump_control/debug/info"})
     response = await client.receive_json()
-    assert response["result"] == {"buses": ["can", "uart"]}
+    assert response["result"]["buses"] == ["can", "uart"]
+    device = response["result"]["device"]
+    assert device["indoor_model"] == "EHSH08P30EF"
+    assert device["outdoor_unit"] == "RRLQ008CAV3"
+    assert device["uart_protocol"] == "i"
+    assert device["master"] is True
+    assert device["bridges"][0]["buses"] == ["can", "uart"]
+    assert device["survey"] is None
+    assert device["integration"]
 
     await client.send_json_auto_id(
         {"type": "daikin_heat_pump_control/debug/subscribe", "buses": ["uart"]}

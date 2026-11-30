@@ -1066,6 +1066,18 @@
       "bus": {
         "title": "Buses and polling",
         "sections": {
+          "nameplate": {
+            "name": "Type plates",
+            "description": "Models of the heat pump as on its type plates. They change nothing; they help to evaluate the debug logs.",
+            "data": {
+              "indoor_model": "Indoor unit",
+              "outdoor_model": "Outdoor unit"
+            },
+            "data_description": {
+              "indoor_model": "Model on the type plate of the indoor unit, e.g. RHSX08P50D or EHSH08P30EF. Older Rotex units show the type and a model number instead, e.g. \"HPSU compact 508 (H/C) DB, 141532\". Do not enter the serial number.",
+              "outdoor_model": "Model on the type plate of the outdoor unit, e.g. ERGA08EAV3 or RRLQ006CAV3. Do not enter the serial number."
+            }
+          },
           "outdoor": {
             "name": "Outdoor unit (UART)",
             "description": "Model and serial protocol of the indoor unit.",

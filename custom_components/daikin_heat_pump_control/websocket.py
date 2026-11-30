@@ -7,13 +7,23 @@ import probatio
 from homeassistant.components import websocket_api
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.loader import async_get_integration
 
 from .bridge.client import BridgeError
-from .const import DOMAIN, Bus
+from .const import (
+    CONF_INDOOR_MODEL,
+    CONF_OUTDOOR_MODEL,
+    CONF_OUTDOOR_UNIT,
+    CONF_UART_DETECTED_PROTOCOL,
+    CONF_UART_PROTOCOL,
+    DOMAIN,
+    Bus,
+)
 from .dashboard import dashboard_entities, info_rows
 from .debug import Line, bus_log
 from .panel import APPEARANCE_SCHEMA
 from .runtime import DaikinConfigEntry
+from .uart_coordinator import SurveyError
 
 ERR_NOT_LOADED: Final = "not_loaded"
 
@@ -28,6 +38,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_claim_master)
     websocket_api.async_register_command(hass, ws_debug_info)
     websocket_api.async_register_command(hass, ws_debug_subscribe)
+    websocket_api.async_register_command(hass, ws_debug_survey)
 
 
 def _loaded_entry(
@@ -161,20 +172,52 @@ async def ws_claim_master(
     connection.send_result(msg["id"], master_status(entry))
 
 
+def device_info(entry: DaikinConfigEntry, version: str | None) -> dict[str, Any]:
+    """Return what a debug log needs to know about the heat pump and the bridges."""
+    runtime = entry.runtime_data
+    uart = runtime.uart
+    survey = None
+    if uart is not None and uart.survey_storage is not None:
+        survey = uart.survey_storage.survey
+    return {
+        "integration": version,
+        "indoor_model": entry.options.get(CONF_INDOOR_MODEL),
+        "outdoor_model": entry.options.get(CONF_OUTDOOR_MODEL),
+        "outdoor_unit": entry.options.get(CONF_OUTDOOR_UNIT),
+        "uart_protocol": entry.options.get(CONF_UART_PROTOCOL),
+        "uart_detected_protocol": entry.data.get(CONF_UART_DETECTED_PROTOCOL),
+        "master": master_status(entry)["master"],
+        "bridges": [
+            {
+                "name": node.title,
+                "buses": sorted(node.assigned_buses),
+                "bridge": node.identity.project_version if node.identity else None,
+                "esphome": node.identity.esphome_version if node.identity else None,
+            }
+            for node in runtime.nodes.values()
+        ],
+        "survey": survey,
+    }
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/debug/info"})
-@callback
-def ws_debug_info(
+@websocket_api.async_response
+async def ws_debug_info(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Return the buses the debug panel can show."""
+    """Return the buses the debug panel can show and the data of the devices."""
     if (entry := _loaded_entry(hass, connection, msg["id"])) is None:
         return
+    integration = await async_get_integration(hass, DOMAIN)
     connection.send_result(
         msg["id"],
-        {"buses": [bus.value for bus in Bus if bus in entry.runtime_data.channels]},
+        {
+            "buses": [bus.value for bus in Bus if bus in entry.runtime_data.channels],
+            "device": device_info(entry, str(integration.version)),
+        },
     )
 
 
@@ -200,4 +243,40 @@ def ws_debug_subscribe(
     connection.subscriptions[msg["id"]] = bus_log(hass).async_subscribe(
         {Bus(bus) for bus in msg["buses"]}, _lines
     )
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/debug/survey"})
+@callback
+def ws_debug_survey(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Run a survey of the UART registers; ending the subscription stops it."""
+    if (entry := _loaded_entry(hass, connection, msg["id"])) is None:
+        return
+    if (uart := entry.runtime_data.uart) is None:
+        connection.send_error(msg["id"], "no_uart", "No UART bus is set up")
+        return
+
+    @callback
+    def _progress(message: dict[str, Any]) -> None:
+        connection.send_event(msg["id"], message)
+
+    try:
+        uart.async_start_survey(_progress)
+    except SurveyError as err:
+        connection.send_error(
+            msg["id"], err.code, f"The survey cannot start: {err.code}"
+        )
+        return
+
+    @callback
+    def _unsubscribe() -> None:
+        if uart.survey is not None and uart.survey_listener is _progress:
+            uart.async_cancel_survey()
+
+    connection.subscriptions[msg["id"]] = _unsubscribe
     connection.send_result(msg["id"])

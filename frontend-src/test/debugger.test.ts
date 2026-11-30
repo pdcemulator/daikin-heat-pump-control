@@ -6,6 +6,7 @@ import {
   SETTINGS_KEY,
   eventText,
   exportLog,
+  formatDevice,
   formatLine,
   formatTime,
   isWarning,
@@ -13,6 +14,7 @@ import {
   parseLog,
   saveSettings,
   type DaikinDebuggerPanel,
+  type DebugDevice,
   type DebugLine,
 } from "../src/debugger";
 import { mockHass, settle, type MockHass } from "./helpers";
@@ -50,12 +52,32 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const DEVICE: DebugDevice = {
+  integration: "2026.11.6",
+  indoor_model: "EHSH08P30EF",
+  outdoor_model: null,
+  outdoor_unit: "ERGA08EAV3",
+  uart_protocol: "auto",
+  uart_detected_protocol: "i",
+  master: true,
+  bridges: [
+    {
+      name: "hpsu-uart",
+      buses: ["uart"],
+      bridge: "2.0.0",
+      esphome: "2026.11.1",
+    },
+  ],
+  survey: null,
+};
+
 async function panel(
   buses: string[] | Error = ["can"],
+  device?: DebugDevice,
 ): Promise<{ element: DaikinDebuggerPanel; hass: MockHass }> {
   const hass = mockHass([], {
     "daikin_heat_pump_control/debug/info":
-      buses instanceof Error ? buses : { buses },
+      buses instanceof Error ? buses : { buses, device },
   });
   hass.localize = (key: string) =>
     key.endsWith("max_dhw_loading.name") ? "Max. Ladezeit" : "";
@@ -108,7 +130,7 @@ async function send(
 }
 
 const shownLines = (element: DaikinDebuggerPanel): string[] =>
-  [...root(element).querySelectorAll(".line")].map(
+  [...root(element).querySelectorAll(".line:not(.device)")].map(
     // Lit markers are comments; the text itself must not be padded.
     (line) => line.textContent ?? "",
   );
@@ -175,11 +197,14 @@ describe("log file", () => {
       event: { kind: "no_answer", register: "21" },
     };
     const lines = [CAN_LINE, UART_LINE, event];
-    const text = exportLog(lines, new Date(TIME));
+    const text = exportLog(lines, DEVICE, new Date(TIME));
     expect(text.split("\n")).toHaveLength(lines.length + 3);
     expect(JSON.parse(text).exported).toBe(new Date(TIME).toISOString());
-    expect(parseLog(text)).toEqual(JSON.parse(JSON.stringify(lines)));
-    expect(parseLog(exportLog([]))).toEqual([]);
+    expect(parseLog(text)).toEqual({
+      device: DEVICE,
+      lines: JSON.parse(JSON.stringify(lines)),
+    });
+    expect(parseLog(exportLog([]))).toEqual({ lines: [] });
   });
 
   it("refuses other files", () => {
@@ -197,6 +222,40 @@ describe("log file", () => {
     expect(() => parseLog(file([{ ...UART_LINE, dir: "up" }]))).toThrow();
     expect(() => parseLog(file([{ ...UART_LINE, time: "now" }]))).toThrow();
     expect(() => parseLog(file([7]))).toThrow();
+  });
+});
+
+describe("device head", () => {
+  it("names the models, the selection, the bridges and the survey", () => {
+    const [models, versions, survey] = formatDevice(DEVICE, "en");
+    expect(models).toBe(
+      "Indoor unit: EHSH08P30EF · Outdoor unit: – · Selection: ERGA08EAV3 · " +
+        "Protocol: auto (detected i) · Master: yes",
+    );
+    expect(versions).toBe(
+      "Integration 2026.11.6 · hpsu-uart (UART): Bridge 2.0.0, ESPHome 2026.11.1",
+    );
+    expect(survey).toContain("No survey");
+    const surveyed = formatDevice(
+      {
+        master: false,
+        survey: {
+          at: "2026-11-29T18:00:00+00:00",
+          protocol: "i",
+          registers: {
+            "00": { result: "answer", data: "40 00" },
+            "01": { result: "nak" },
+            "02": { result: "nak" },
+            "03": { result: "none" },
+          },
+        },
+      },
+      "de",
+    );
+    expect(surveyed[0]).toContain("Protokoll: – · Master: nein");
+    expect(surveyed[1]).toBe("Integration –");
+    expect(surveyed[2]).toContain("1 Antworten, 2 NAK, 1 ohne Antwort");
+    expect(formatDevice(undefined, "en")).toEqual([]);
   });
 });
 
@@ -406,7 +465,7 @@ describe("debugger panel", () => {
     await send(element, hass, [CAN_LINE]);
     await click(element, ".export");
     expect(clicked).toHaveBeenCalled();
-    expect(parseLog(await saved!.text())).toEqual([CAN_LINE]);
+    expect(parseLog(await saved!.text())).toEqual({ lines: [CAN_LINE] });
 
     const input =
       root(element).querySelector<HTMLInputElement>(".import-file")!;
@@ -424,7 +483,7 @@ describe("debugger panel", () => {
       await settle();
       await element.updateComplete;
     };
-    await choose(new File([exportLog([UART_LINE])], "old.json"));
+    await choose(new File([exportLog([UART_LINE], DEVICE)], "old.json"));
     expect(shownLines(element)).toEqual([formatLine(UART_LINE, "en")]);
     expect(root(element).querySelector(".status")!.textContent).toContain(
       "old.json",
@@ -436,7 +495,10 @@ describe("debugger panel", () => {
       "Resume",
     );
     await click(element, ".export");
-    expect(parseLog(await saved!.text())).toEqual([UART_LINE]);
+    expect(parseLog(await saved!.text())).toEqual({
+      device: DEVICE,
+      lines: [UART_LINE],
+    });
     await click(element, ".clear");
     expect(shownLines(element)).toHaveLength(0);
 
@@ -449,6 +511,84 @@ describe("debugger panel", () => {
     expect(shownLines(element)).toEqual([]);
     await send(element, hass, [CAN_LINE]);
     expect(shownLines(element)).toHaveLength(1);
+  });
+
+  it("shows the head, also in the copy, and the head of an imported file", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const { element } = await panel(["uart"], DEVICE);
+    const head = [...root(element).querySelectorAll(".line.device")].map(
+      (line) => line.textContent,
+    );
+    expect(head).toEqual(formatDevice(DEVICE, "en"));
+    await click(element, ".copy");
+    expect(writeText).toHaveBeenCalledWith(
+      formatDevice(DEVICE, "en").join("\n"),
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("runs the survey and shows its progress and result", async () => {
+    const { element, hass } = await panel(["uart"], DEVICE);
+    expect(root(element).querySelector(".survey")!.textContent).toContain(
+      "Start survey",
+    );
+    await click(element, ".survey");
+    const updates =
+      hass.subscriptions["daikin_heat_pump_control/debug/survey"]!;
+    expect(updates).toHaveLength(1);
+    updates[0]!({ progress: 3, total: 256 });
+    await element.updateComplete;
+    expect(root(element).querySelector(".survey")!.textContent).toContain(
+      "Survey 3/256 – stop",
+    );
+    updates[0]!({
+      done: true,
+      survey: {
+        at: "2026-11-29T18:00:00+00:00",
+        protocol: "i",
+        registers: { "00": { result: "answer" } },
+      },
+    });
+    await element.updateComplete;
+    expect(
+      root(element).querySelector(".survey-message")!.textContent,
+    ).toContain("finished");
+    expect(
+      root(element).querySelectorAll(".line.device")[2]!.textContent,
+    ).toContain("1 answers");
+
+    await click(element, ".survey");
+    updates[1]!({ aborted: "not_master" });
+    await element.updateComplete;
+    expect(
+      root(element).querySelector(".survey-message")!.textContent,
+    ).toContain("no longer the master");
+    await click(element, ".survey");
+    await click(element, ".survey");
+    expect(
+      root(element).querySelector(".survey-message")!.textContent,
+    ).toContain("stopped");
+  });
+
+  it("tells why a survey cannot start", async () => {
+    const { element, hass } = await panel(["uart"], DEVICE);
+    hass.connection.subscribeMessage = () =>
+      Promise.reject({ code: "not_master" });
+    await click(element, ".survey");
+    expect(
+      root(element).querySelector(".survey-message")!.textContent,
+    ).toContain("Only the master");
+    hass.connection.subscribeMessage = () => Promise.reject({});
+    await click(element, ".survey");
+    expect(
+      root(element).querySelector(".survey-message")!.textContent,
+    ).toContain("could not start");
+  });
+
+  it("offers no survey without UART", async () => {
+    const { element } = await panel(["can"], DEVICE);
+    expect(root(element).querySelector(".survey")).toBeNull();
   });
 
   it("copies the shown lines", async () => {

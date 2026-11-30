@@ -13,3 +13,4 @@ esphome/**/.esphome/
 esphome/secrets.yaml
 .venv/
 AGENTS.md
+data/devices/
