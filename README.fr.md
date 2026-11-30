@@ -39,6 +39,10 @@ logique tourne dans Home Assistant.
 
 ### 2. Firmware du bridge
 
+> [!TIP]
+> Le [guide d'installation](docs/setup/README.fr.md) explique pas à pas le matériel, le câblage du
+> CAN et de l'UART et le flashage, avec des schémas.
+
 1. Copie l'exemple adapté de [`examples/`](examples) à côté de ta configuration ESPHome :
    - `daikin-can-bridge.yaml` – CAN
    - `daikin-uart-bridge.yaml` – UART

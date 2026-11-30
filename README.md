@@ -39,6 +39,10 @@ logic runs in Home Assistant.
 
 ### 2. Bridge firmware
 
+> [!TIP]
+> The [setup guide](docs/setup/README.md) explains the hardware, the wiring of CAN and UART and
+> the flashing step by step, with drawings.
+
 1. Copy the matching example from [`examples/`](examples) next to your ESPHome configuration:
    - `daikin-can-bridge.yaml` – CAN
    - `daikin-uart-bridge.yaml` – UART

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 470" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <rect width="980" height="470" fill="#ffffff"/>
+
+  <!-- ESP32 -->
+  <rect x="30" y="80" width="210" height="260" rx="14" fill="#2f3a48"/>
+  <rect x="50" y="98" width="60" height="44" rx="5" fill="#9fb3c8"/>
+  <text x="170" y="126" text-anchor="middle" font-size="20" font-weight="600" fill="#fff">ESP32</text>
+  <g font-size="14" fill="#e6edf5">
+    <text x="58" y="190">5 V / 3.3 V</text>
+    <text x="58" y="230">GND</text>
+    <text x="58" y="270">GPIO5 · TX</text>
+    <text x="58" y="310">GPIO6 · RX</text>
+  </g>
+  <g fill="#d9a441"><circle cx="232" cy="185" r="7"/><circle cx="232" cy="225" r="7"/><circle cx="232" cy="265" r="7"/><circle cx="232" cy="305" r="7"/></g>
+
+  <!-- transceiver -->
+  <rect x="370" y="140" width="200" height="200" rx="12" fill="#1f6f8b"/>
+  <text x="470" y="128" text-anchor="middle" font-size="15" font-weight="600" fill="#1f6f8b">CAN transceiver</text>
+  <g font-size="14" fill="#ffffff">
+    <text x="386" y="190">VCC</text>
+    <text x="386" y="230">GND</text>
+    <text x="386" y="270">TXD</text>
+    <text x="386" y="310">RXD</text>
+    <text x="554" y="210" text-anchor="end">CAN H</text>
+    <text x="554" y="250" text-anchor="end">CAN L</text>
+    <text x="554" y="290" text-anchor="end">GND</text>
+  </g>
+  <g fill="#d9a441"><circle cx="370" cy="185" r="7"/><circle cx="370" cy="225" r="7"/><circle cx="370" cy="265" r="7"/><circle cx="370" cy="305" r="7"/>
+    <circle cx="570" cy="205" r="7"/><circle cx="570" cy="245" r="7"/><circle cx="570" cy="285" r="7"/></g>
+
+  <!-- ESP to transceiver -->
+  <g stroke-width="4" fill="none" stroke-linecap="round">
+    <path d="M239 185 H363" stroke="#d6453d"/>
+    <path d="M239 225 H363" stroke="#222"/>
+    <path d="M239 265 H363" stroke="#7b5cc4"/>
+    <path d="M239 305 H363" stroke="#3fb59c"/>
+  </g>
+  <text x="301" y="356" text-anchor="middle" font-size="13" fill="#6b7a8c">TX → TXD · RX ← RXD</text>
+
+  <!-- RoCon BM1 J13 -->
+  <rect x="700" y="60" width="250" height="350" rx="14" fill="#eef7ee" stroke="#7aa77a" stroke-width="2"/>
+  <text x="825" y="94" text-anchor="middle" font-size="17" font-weight="600" fill="#2f5a2f">RoCon BM1</text>
+  <rect x="740" y="150" width="70" height="190" rx="6" fill="#3a4350"/>
+  <text x="775" y="138" text-anchor="middle" font-size="16" font-weight="700" fill="#2f3a48">J13</text>
+  <g fill="#c8ced6"><rect x="752" y="166" width="46" height="26" rx="3"/><rect x="752" y="206" width="46" height="26" rx="3"/><rect x="752" y="246" width="46" height="26" rx="3"/><rect x="752" y="286" width="46" height="26" rx="3"/></g>
+  <g font-size="14" font-weight="600">
+    <text x="822" y="184" fill="#c26a1b">CAN-H</text>
+    <text x="822" y="224" fill="#237a47">CAN-L</text>
+    <text x="822" y="264" fill="#2f3a48">CAN-GND</text>
+    <text x="822" y="304" fill="#9aa3ad">CAN-VCC</text>
+  </g>
+  <text x="822" y="322" font-size="12" fill="#9aa3ad">not connected</text>
+  <text x="825" y="380" text-anchor="middle" font-size="12" fill="#6b7a8c">labels as in the wiring plan</text>
+  <text x="825" y="396" text-anchor="middle" font-size="12" fill="#6b7a8c">of the indoor unit</text>
+
+  <!-- transceiver to J13 -->
+  <g stroke-width="5" fill="none" stroke-linecap="round">
+    <path d="M577 205 C640 205 650 179 752 179" stroke="#e8833a"/>
+    <path d="M577 245 C640 245 650 219 752 219" stroke="#2e9e5b"/>
+    <path d="M577 285 C640 285 650 259 752 259" stroke="#222"/>
+  </g>
+  
+  <!-- optional room station -->
+  <g stroke="#9aa3ad" stroke-width="2" stroke-dasharray="6 5" fill="none">
+    <path d="M752 192 C700 192 690 40 660 40"/>
+  </g>
+  <rect x="450" y="22" width="210" height="36" rx="8" fill="#ffffff" stroke="#9aa3ad" stroke-dasharray="6 5"/>
+  <text x="555" y="45" text-anchor="middle" font-size="13" fill="#6b7a8c">RoCon U1 / M1 / G1 (optional)</text>
+
+  <text x="490" y="440" text-anchor="middle" font-size="14" fill="#2f3a48">20 kbit/s · short cable (twisted pair) · no extra 120 Ω</text>
+</svg>

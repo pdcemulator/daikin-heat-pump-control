@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 230" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9aa3ad"/>
+    </marker>
+  </defs>
+  <rect width="980" height="230" fill="#ffffff"/>
+  <g stroke="#9aa3ad" stroke-width="3" marker-end="url(#a)">
+    <line x1="218" y1="100" x2="262" y2="100"/>
+    <line x1="463" y1="100" x2="507" y2="100"/>
+    <line x1="708" y1="100" x2="752" y2="100"/>
+  </g>
+
+  <!-- 1 YAML -->
+  <rect x="20" y="30" width="196" height="140" rx="16" fill="#f4f6fa" stroke="#c9d1dc" stroke-width="2"/>
+  <circle cx="48" cy="56" r="16" fill="#41bdf5"/><text x="48" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">1</text>
+  <rect x="84" y="60" width="66" height="80" rx="6" fill="#fff" stroke="#6b7a8c" stroke-width="2"/>
+  <g stroke="#9aa3ad" stroke-width="3" stroke-linecap="round"><line x1="94" y1="78" x2="140" y2="78"/><line x1="94" y1="92" x2="128" y2="92"/><line x1="94" y1="106" x2="136" y2="106"/><line x1="94" y1="120" x2="120" y2="120"/></g>
+  <text x="118" y="192" text-anchor="middle" font-size="14" font-weight="600" fill="#2f3a48">example YAML</text>
+
+  <!-- 2 USB -->
+  <rect x="265" y="30" width="196" height="140" rx="16" fill="#f4f6fa" stroke="#c9d1dc" stroke-width="2"/>
+  <circle cx="293" cy="56" r="16" fill="#41bdf5"/><text x="293" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">2</text>
+  <rect x="322" y="66" width="70" height="50" rx="8" fill="#2f3a48"/>
+  <rect x="392" y="84" width="20" height="14" rx="3" fill="#9aa3ad"/>
+  <path d="M412 91 C440 91 430 140 400 140" stroke="#6b7a8c" stroke-width="4" fill="none"/>
+  <text x="363" y="192" text-anchor="middle" font-size="14" font-weight="600" fill="#2f3a48">USB · first flash</text>
+
+  <!-- 3 OTA -->
+  <rect x="510" y="30" width="196" height="140" rx="16" fill="#f4f6fa" stroke="#c9d1dc" stroke-width="2"/>
+  <circle cx="538" cy="56" r="16" fill="#41bdf5"/><text x="538" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">3</text>
+  <g transform="translate(608 112)" fill="none" stroke="#2f3a48" stroke-width="5" stroke-linecap="round">
+    <path d="M-40 -18 a56 56 0 0 1 80 0"/><path d="M-26 -4 a36 36 0 0 1 52 0"/><path d="M-12 10 a16 16 0 0 1 24 0"/>
+    <circle cx="0" cy="22" r="3" fill="#2f3a48"/>
+  </g>
+  <text x="608" y="192" text-anchor="middle" font-size="14" font-weight="600" fill="#2f3a48">Wi-Fi · OTA</text>
+
+  <!-- 4 HA -->
+  <rect x="755" y="30" width="205" height="140" rx="16" fill="#e8f3fd" stroke="#41bdf5" stroke-width="2"/>
+  <circle cx="783" cy="56" r="16" fill="#41bdf5"/><text x="783" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">4</text>
+  <path d="M857 70 l40 34 h-12 v34 h-56 v-34 h-12 z" fill="#41bdf5"/>
+  <circle cx="857" cy="116" r="7" fill="#fff"/>
+  <text x="857" y="192" text-anchor="middle" font-size="14" font-weight="600" fill="#2f3a48">Home Assistant</text>
+</svg>

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 500" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <rect width="980" height="500" fill="#ffffff"/>
+
+  <!-- ATOM S3 Lite on ATOM CAN -->
+  <text x="250" y="40" text-anchor="middle" font-size="17" font-weight="700" fill="#2f3a48">ATOM S3 Lite + ATOM CAN</text>
+  <rect x="160" y="70" width="180" height="140" rx="20" fill="#3b3f46"/>
+  <rect x="176" y="86" width="148" height="108" rx="14" fill="#4b5059"/>
+  <circle cx="250" cy="140" r="22" fill="#8c939e"/>
+  <text x="250" y="145" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">S3</text>
+  <rect x="140" y="210" width="220" height="140" rx="14" fill="#dfe3e8" stroke="#9aa3ad" stroke-width="2"/>
+  <text x="250" y="244" text-anchor="middle" font-size="15" font-weight="600" fill="#2f3a48">ATOM CAN</text>
+  <text x="250" y="264" text-anchor="middle" font-size="12" fill="#6b7a8c">GPIO5 TX · GPIO6 RX</text>
+  <!-- CAN terminals -->
+  <rect x="190" y="300" width="120" height="34" rx="4" fill="#2e8b57"/>
+  <g fill="#c8ced6"><circle cx="215" cy="317" r="9"/><circle cx="250" cy="317" r="9"/><circle cx="285" cy="317" r="9"/></g>
+  <g font-size="12" font-weight="700" text-anchor="middle" fill="#2f3a48">
+    <text x="215" y="294">H</text><text x="250" y="294">L</text><text x="285" y="294">GND</text>
+  </g>
+
+  <!-- Grove port -->
+  <rect x="330" y="120" width="44" height="58" rx="5" fill="#f2f2f2" stroke="#9aa3ad" stroke-width="2"/>
+  <text x="352" y="112" text-anchor="middle" font-size="12" fill="#6b7a8c">Grove</text>
+  <g font-size="11" fill="#2f3a48">
+    <text x="384" y="130">G1 (TX)</text><text x="384" y="146">G2 (RX)</text><text x="384" y="162">5 V</text><text x="384" y="178">GND</text>
+  </g>
+
+  <!-- J13 -->
+  <rect x="80" y="400" width="340" height="70" rx="12" fill="#eef7ee" stroke="#7aa77a" stroke-width="2"/>
+  <text x="250" y="425" text-anchor="middle" font-size="15" font-weight="700" fill="#2f5a2f">RoCon BM1 · J13</text>
+  <text x="250" y="450" text-anchor="middle" font-size="13" fill="#2f3a48">CAN-H · CAN-L · CAN-GND</text>
+  <g stroke-width="4" fill="none" stroke-linecap="round">
+    <path d="M215 326 V400" stroke="#e8833a"/>
+    <path d="M250 326 V400" stroke="#2e9e5b"/>
+    <path d="M285 326 V400" stroke="#222"/>
+  </g>
+
+  <!-- X10A -->
+  <rect x="640" y="90" width="300" height="130" rx="12" fill="#eef4fb" stroke="#6d8fc7" stroke-width="2"/>
+  <text x="790" y="120" text-anchor="middle" font-size="15" font-weight="700" fill="#2b4fa8">A1P · X10A</text>
+  <g font-size="14" font-weight="600">
+    <text x="680" y="150" fill="#7b5cc4">RX</text>
+    <text x="680" y="172" fill="#3fb59c">TX</text>
+    <text x="680" y="194" fill="#d6453d">5 V</text>
+    <text x="680" y="216" fill="#222">GND</text>
+  </g>
+  <g stroke-width="4" fill="none" stroke-linecap="round">
+    <path d="M440 126 C540 126 560 145 672 145" stroke="#7b5cc4"/>
+    <path d="M440 142 C540 142 560 167 672 167" stroke="#3fb59c"/>
+    <path d="M440 158 C540 158 560 189 672 189" stroke="#d6453d"/>
+    <path d="M440 174 C540 174 560 211 672 211" stroke="#222"/>
+  </g>
+
+  <g font-size="13" fill="#6b7a8c">
+    <text x="640" y="270">• One ESP32 for both buses:</text>
+    <text x="640" y="290">  example daikin-can-uart-bridge.yaml</text>
+    <text x="640" y="320">• Supply from X10A 5 V or USB-C</text>
+    <text x="640" y="350">• Pin numbers of X10A: see the</text>
+    <text x="640" y="370">  UART drawing (5 or 8 pins)</text>
+  </g>
+</svg>

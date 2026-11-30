@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="unit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7f9fc"/>
+      <stop offset="1" stop-color="#e4e9f1"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5b6b82"/>
+    </marker>
+  </defs>
+  <rect width="960" height="420" fill="#ffffff"/>
+
+  <!-- Home Assistant -->
+  <rect x="24" y="130" width="200" height="160" rx="18" fill="#e8f3fd" stroke="#41bdf5" stroke-width="2.5"/>
+  <path d="M124 160 l40 34 h-12 v34 h-56 v-34 h-12 z" fill="#41bdf5"/>
+  <circle cx="124" cy="206" r="7" fill="#fff"/>
+  <text x="124" y="258" text-anchor="middle" font-size="18" font-weight="600" fill="#1b3a57">Home Assistant</text>
+  <text x="124" y="278" text-anchor="middle" font-size="13" fill="#4a6178">Daikin Heat Pump Control</text>
+
+  <!-- Wi-Fi -->
+  <g transform="translate(300 210)" fill="none" stroke="#5b6b82" stroke-width="3" stroke-linecap="round">
+    <path d="M-26 -8 a37 37 0 0 1 52 0"/>
+    <path d="M-17 1 a24 24 0 0 1 34 0"/>
+    <path d="M-8 10 a11 11 0 0 1 16 0"/>
+    <circle cx="0" cy="18" r="2.5" fill="#5b6b82"/>
+  </g>
+  <text x="300" y="282" text-anchor="middle" font-size="13" fill="#5b6b82">Wi-Fi</text>
+  <text x="300" y="299" text-anchor="middle" font-size="12" fill="#7a889b">ESPHome API</text>
+  <line x1="228" y1="210" x2="270" y2="210" stroke="#5b6b82" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <line x1="330" y1="200" x2="366" y2="120" stroke="#5b6b82" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <line x1="330" y1="220" x2="366" y2="300" stroke="#5b6b82" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+
+  <!-- ESP CAN -->
+  <rect x="370" y="70" width="170" height="100" rx="12" fill="#2f3a48"/>
+  <rect x="384" y="86" width="26" height="26" rx="4" fill="#9fb3c8"/>
+  <text x="465" y="112" text-anchor="middle" font-size="16" font-weight="600" fill="#fff">ESP32</text>
+  <text x="465" y="136" text-anchor="middle" font-size="13" fill="#cfd8e3">daikin_bridge</text>
+  <text x="465" y="156" text-anchor="middle" font-size="12" fill="#f0a35c">+ CAN transceiver</text>
+
+  <!-- ESP UART -->
+  <rect x="370" y="250" width="170" height="100" rx="12" fill="#2f3a48"/>
+  <rect x="384" y="266" width="26" height="26" rx="4" fill="#9fb3c8"/>
+  <text x="465" y="292" text-anchor="middle" font-size="16" font-weight="600" fill="#fff">ESP32</text>
+  <text x="465" y="316" text-anchor="middle" font-size="13" fill="#cfd8e3">daikin_bridge</text>
+  <text x="465" y="336" text-anchor="middle" font-size="12" fill="#7fd4c1">UART 5 V</text>
+
+  <!-- Indoor unit -->
+  <rect x="720" y="40" width="220" height="350" rx="20" fill="url(#unit)" stroke="#9aa8ba" stroke-width="2"/>
+  <rect x="720" y="40" width="220" height="58" rx="20" fill="#3a4350"/>
+  <rect x="720" y="78" width="220" height="20" fill="#3a4350"/>
+  <text x="833" y="76" text-anchor="middle" font-size="16" font-weight="600" fill="#fff">HPSU / ECH₂O</text>
+  <rect x="746" y="112" width="174" height="80" rx="8" fill="#ffffff" stroke="#f0a35c" stroke-width="2"/>
+  <text x="833" y="140" text-anchor="middle" font-size="15" font-weight="600" fill="#2f3a48">RoCon BM1</text>
+  <text x="833" y="164" text-anchor="middle" font-size="14" fill="#c26a1b">J13 · CAN</text>
+  <text x="833" y="182" text-anchor="middle" font-size="12" fill="#6b7a8c">20 kbit/s</text>
+  <rect x="746" y="272" width="174" height="80" rx="8" fill="#ffffff" stroke="#3fb59c" stroke-width="2"/>
+  <text x="833" y="300" text-anchor="middle" font-size="15" font-weight="600" fill="#2f3a48">A1P</text>
+  <text x="833" y="324" text-anchor="middle" font-size="14" fill="#23866f">X10A · UART</text>
+  <text x="833" y="342" text-anchor="middle" font-size="12" fill="#6b7a8c">9600 8E1</text>
+
+  <!-- buses -->
+  <path d="M540 120 H746" stroke="#e8833a" stroke-width="5" fill="none"/>
+  <path d="M540 128 H746" stroke="#2e9e5b" stroke-width="5" fill="none" transform="translate(0 6)"/>
+  <text x="643" y="106" text-anchor="middle" font-size="12" font-weight="600" fill="#c26a1b">CAN-H · CAN-L · GND</text>
+  <path d="M540 300 H746" stroke="#7b5cc4" stroke-width="5" fill="none"/>
+  <path d="M540 312 H746" stroke="#3fb59c" stroke-width="5" fill="none"/>
+  <text x="643" y="286" text-anchor="middle" font-size="12" font-weight="600" fill="#23866f">TX · RX · GND (· 5 V)</text>
+  <text x="643" y="336" text-anchor="middle" font-size="12" fill="#6b7a8c">read only</text>
+  <text x="643" y="156" text-anchor="middle" font-size="12" fill="#6b7a8c">read · write</text>
+</svg>
