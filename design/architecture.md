@@ -332,6 +332,13 @@ verwendet, wenn eingeschickte Logs sie belegen.
     ohne UART leer erlaubt und nur angezeigt.
   Der Abschnitt „Serielles Protokoll (UART)“ enthält nur noch das Protokoll. Die Freitexte
   `indoor_model` / `outdoor_model` einer Vorversion fallen beim nächsten Speichern weg.
+- Gespeichert wird nur der Schlüssel (`indoor_unit`, `outdoor_unit`); die Beschriftung entsteht zur
+  Laufzeit aus der Liste. Regel für beide Listen: ein Schlüssel wird nie umgedeutet, umbenannt oder
+  gelöscht; genauere Varianten kommen als neue Schlüssel dazu, der bisherige bleibt als allgemeiner
+  Eintrag. Ein gespeicherter Schlüssel, den die Liste trotzdem nicht mehr hat, bleibt im Formular
+  wählbar („<Schlüssel> (nicht mehr in der Liste)“, Text in der Systemsprache) und wird beim
+  Speichern nicht verworfen. Steuert das Innengerät später etwas, braucht ein Umbenennen eine
+  Migration des Eintrags.
 - Bestandsaufnahme (nur UART, nur der Master; sie läuft zu Beginn jeder Langzeitaufzeichnung, 10.2,
   einen eigenen Knopf gibt es nicht):
   - Die normale Abfrage ruht; die Integration fragt nacheinander alle 256 Register 0x00–0xFF im

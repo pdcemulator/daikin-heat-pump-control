@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from fnmatch import fnmatch
 import logging
-from typing import Any, override
+from typing import Any, Final, override
 
 import probatio
 
@@ -78,14 +78,13 @@ from .const import (
     ESPHOME_DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
-    OUTDOOR_UNITS,
     PROJECT_NAME_PATTERN,
     Bus,
     UartProtocol,
 )
 from .coordinator import group_option
 from .dashboard import EXTERNAL_VALUES, INFO_VALUES, external_option, info_rows
-from .indoor import INDOOR_UNITS_BY_MODEL, indoor_unit_choices
+from .indoor import indoor_unit_choices
 from .uart.table import outdoor_unit_choices
 
 _LOGGER = logging.getLogger(__name__)
@@ -174,10 +173,31 @@ def _unit_selector(choices: list[tuple[str, str]]) -> SelectSelector:
     )
 
 
+# Label of a stored unit that the selection no longer has, by system language.
+_NOT_LISTED: Final[dict[str, str]] = {
+    "de": "{model} (nicht mehr in der Liste)",
+    "en": "{model} (no longer in the list)",
+    "fr": "{model} (plus dans la liste)",
+    "it": "{model} (non più nell'elenco)",
+}
+
+
+def _with_stored(
+    choices: list[tuple[str, str]], stored: object, language: str
+) -> list[tuple[str, str]]:
+    """Return the choices with a stored unit that is not among them, so it is kept."""
+    if not isinstance(stored, str) or any(model == stored for model, _ in choices):
+        return choices
+    text = _NOT_LISTED.get(
+        language.split("-", maxsplit=1)[0].lower(), _NOT_LISTED["en"]
+    )
+    return [*choices, (stored, text.format(model=stored))]
+
+
 def _outdoor_field(defaults: Mapping[str, Any], *, required: bool) -> Any:
     """Return the outdoor unit field; with UART it is required."""
     outdoor = defaults.get(CONF_OUTDOOR_UNIT)
-    known = outdoor if outdoor in OUTDOOR_UNITS else None
+    known = outdoor if isinstance(outdoor, str) else None
     if required:
         return probatio.Required(
             CONF_OUTDOOR_UNIT,
@@ -213,21 +233,27 @@ def _uart_schema(defaults: Mapping[str, Any]) -> probatio.Schema:
     )
 
 
-def _devices_schema(options: Mapping[str, Any], *, uart: bool) -> probatio.Schema:
-    """Return the indoor and the outdoor unit; the outdoor unit is required with UART."""
+def _devices_schema(
+    options: Mapping[str, Any], *, uart: bool, language: str
+) -> probatio.Schema:
+    """Return the indoor and the outdoor unit; the outdoor unit is required with UART.
+
+    A stored unit that the lists no longer have stays selectable, so saving
+    the form keeps it.
+    """
     indoor = options.get(CONF_INDOOR_UNIT)
     return probatio.Schema(
         {
             probatio.Optional(
                 CONF_INDOOR_UNIT,
                 description={
-                    "suggested_value": indoor
-                    if indoor in INDOOR_UNITS_BY_MODEL
-                    else None
+                    "suggested_value": indoor if isinstance(indoor, str) else None
                 },
-            ): _unit_selector(indoor_unit_choices()),
+            ): _unit_selector(_with_stored(indoor_unit_choices(), indoor, language)),
             _outdoor_field(options, required=uart): _unit_selector(
-                outdoor_unit_choices()
+                _with_stored(
+                    outdoor_unit_choices(), options.get(CONF_OUTDOOR_UNIT), language
+                )
             ),
         }
     )
@@ -905,7 +931,7 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
         uart = data.get(CONF_UART_NODE) is not None
         fields: dict[Any, Any] = {
             probatio.Required(SECTION_DEVICES): section(
-                _devices_schema(options, uart=uart)
+                _devices_schema(options, uart=uart, language=self.hass.config.language)
             )
         }
         if uart:

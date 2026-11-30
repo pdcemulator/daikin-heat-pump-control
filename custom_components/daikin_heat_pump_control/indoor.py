@@ -4,6 +4,9 @@ The selection only names the unit; it changes nothing in the polling. The
 key is the model number on the type plate of a Rotex HPSU compact (V4, V5)
 or the type code of newer units. Generations and order numbers follow the
 Rotex manuals; every entry was seen on a type plate.
+
+The options store the key only. A key is never changed in meaning, renamed
+or removed; finer variants are added as new keys.
 """
 
 from dataclasses import dataclass

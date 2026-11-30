@@ -637,6 +637,47 @@ async def test_options_drop_type_plate_texts(
     assert "outdoor_model" not in entry.options
 
 
+async def test_options_keep_units_no_longer_listed(
+    hass: HomeAssistant, uart_esp: SimulatedEsp
+) -> None:
+    """Units the lists no longer have stay selectable and are kept on saving."""
+    hass.config.language = "de"
+    entry = daikin_entry(
+        hass,
+        uart=uart_esp,
+        options={
+            "outdoor_unit": "XXLQ099ZZV3",
+            "uart_protocol": "i",
+            "indoor_unit": "999999",
+        },
+    )
+    result = await options_step(hass, entry, "bus")
+    devices = result["data_schema"].schema["devices"].schema.schema
+    options = {str(key): value.config["options"][-1] for key, value in devices.items()}
+    assert options == {
+        "indoor_unit": {
+            "value": "999999",
+            "label": "999999 (nicht mehr in der Liste)",
+        },
+        "outdoor_unit": {
+            "value": "XXLQ099ZZV3",
+            "label": "XXLQ099ZZV3 (nicht mehr in der Liste)",
+        },
+    }
+    suggested = {
+        str(key): (key.description or {}).get("suggested_value") for key in devices
+    }
+    assert suggested["indoor_unit"] == "999999"
+    # The form sends the suggested value back; the outdoor unit is its default.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"uart": {}, "instances": {}, "devices": {"indoor_unit": "999999"}},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["indoor_unit"] == "999999"
+    assert entry.options["outdoor_unit"] == "XXLQ099ZZV3"
+
+
 async def test_options_both_buses(hass: HomeAssistant, both_esp: SimulatedEsp) -> None:
     """With both buses the form holds the intervals and the UART settings."""
     entry = daikin_entry(hass, can=both_esp, uart=both_esp)
