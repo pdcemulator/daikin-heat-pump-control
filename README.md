@@ -68,6 +68,8 @@ API key.
 
 ## Dashboard
 
+![Dashboard of the heat pump](docs/images/dashboard-en.png)
+
 The panel *Heat pump* shows the schematic with all values. The card is available in every dashboard
 without a resource:
 

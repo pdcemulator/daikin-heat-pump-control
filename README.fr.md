@@ -68,6 +68,8 @@ nœud par hôte, port et clé API.
 
 ## Tableau de bord
 
+![Tableau de bord de la pompe à chaleur](docs/images/dashboard-fr.png)
+
 Le panneau *Pompe à chaleur* affiche le schéma avec toutes les valeurs. La carte est disponible dans
 chaque tableau de bord sans ressource :
 

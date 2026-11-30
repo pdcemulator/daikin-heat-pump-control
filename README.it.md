@@ -70,6 +70,8 @@ con host, porta e chiave API.
 
 ## Dashboard
 
+![Dashboard della pompa di calore](docs/images/dashboard-it.png)
+
 Il pannello *Pompa di calore* mostra lo schema con tutti i valori. La card è disponibile in ogni
 dashboard senza risorsa:
 

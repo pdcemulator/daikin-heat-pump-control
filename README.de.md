@@ -70,6 +70,8 @@ du auch über Host, Port und API-Schlüssel eingeben.
 
 ## Dashboard
 
+![Dashboard der Wärmepumpe](docs/images/dashboard-de.png)
+
 Das Panel *Wärmepumpe* zeigt das Schema mit allen Werten. Die Card steht in jedem Dashboard ohne
 Ressource zur Verfügung:
 
