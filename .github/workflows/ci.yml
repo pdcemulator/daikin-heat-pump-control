@@ -50,8 +50,12 @@ jobs:
       - name: Fetch hassfest of the minimum Home Assistant version
         run: |
           mkdir core
-          curl -sL https://codeload.github.com/home-assistant/core/tar.gz/refs/tags/2026.11.3 \
-            | tar xz -C core --strip-components=1 core-2026.11.3/script core-2026.11.3/packages
+          # Fail on an HTTP error and retry, instead of passing an error page to tar.
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o core.tar.gz \
+            https://codeload.github.com/home-assistant/core/tar.gz/refs/tags/2026.11.3
+          tar xzf core.tar.gz -C core --strip-components=1 \
+            core-2026.11.3/script core-2026.11.3/packages
+          rm core.tar.gz
           # Extra packages as in the hassfest image of Home Assistant.
           uv pip install homeassistant==2026.11.3 tqdm ruff
       - name: Hassfest
