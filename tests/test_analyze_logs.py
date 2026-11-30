@@ -61,8 +61,7 @@ def _survey(registers: dict[str, Any]) -> dict[str, Any]:
 def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
     """Logs are grouped by device; surveys side by side, bytes summed up."""
     device = {
-        "indoor_model": "EHSH08P30EF",
-        "outdoor_model": "ERGA08EAV3",
+        "indoor_unit": "141575",
         "outdoor_unit": "ERGA08EAV3",
         "uart_protocol": "auto",
         "uart_detected_protocol": "i",
@@ -98,7 +97,7 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
     (folder / "jens.json").write_text(_log({**device, "survey": first}, lines))
     (folder / "maik" / "a.json").write_text(_log({**device, "survey": second}, []))
     (folder / "other.json").write_text(
-        _log({"indoor_model": None, "uart_protocol": "s"}, [_rx(bytes(18))])
+        _log({"indoor_model": "141532", "uart_protocol": "s"}, [_rx(bytes(18))])
     )
     (folder / "broken.json").write_text("{")
     (folder / "broken.json.gz").write_bytes(b"no gzip")
@@ -110,7 +109,7 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
     out = tmp_path / "report.md"
     assert analyze.main([str(folder), "--out", str(out)]) == 0
     text = out.read_text()
-    assert "## EHSH08P30EF / ERGA08EAV3 (selection ERGA08EAV3, protocol i)" in text
+    assert "## 141575 / ERGA08EAV3 (protocol i)" in text
     assert "Logs: jens.json, maik/a.json, maik/b.json.gz" in text
     assert "| 00 | answer 13 | answer 13 |" in text
     assert "| 63 | answer 14 | nak | nak | **differs**" in text
@@ -120,7 +119,8 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
     assert "| 1 | 0x00..0x01, 2 values |" in text
     assert "| 2 | 0x25..0x2B, 2 values |" in text
     assert "### Register 0x63: 1 frames" in text
-    assert "## ? / ? (selection ?, protocol s)" in text
+    # Logs of the free text field of earlier versions keep their indoor unit.
+    assert "## 141532 / ? (protocol s)" in text
     assert "No survey." in text
     assert "### Register 0x00: 1 frames, payload 16 bytes" in text
 

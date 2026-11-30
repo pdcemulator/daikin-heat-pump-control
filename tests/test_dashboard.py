@@ -459,7 +459,7 @@ async def test_options_bus_keeps_dashboard(
             "polling": {"scan_interval": 20},
             "error_checks": {},
             "instances": {},
-            "nameplate": {},
+            "devices": {},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY

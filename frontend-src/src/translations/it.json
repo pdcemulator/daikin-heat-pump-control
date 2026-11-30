@@ -113,7 +113,6 @@
     "names_key": "Chiave",
     "device_indoor": "Unità interna",
     "device_outdoor": "Unità esterna",
-    "device_outdoor_unit": "Selezione",
     "device_protocol": "Protocollo",
     "device_detected": "rilevato",
     "device_master": "Master",

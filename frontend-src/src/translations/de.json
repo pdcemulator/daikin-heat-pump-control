@@ -113,7 +113,6 @@
     "names_key": "Schlüssel",
     "device_indoor": "Innengerät",
     "device_outdoor": "Außengerät",
-    "device_outdoor_unit": "Auswahl",
     "device_protocol": "Protokoll",
     "device_detected": "erkannt",
     "device_master": "Master",

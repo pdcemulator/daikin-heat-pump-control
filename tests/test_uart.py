@@ -530,9 +530,9 @@ async def test_options_change_detects_again(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            "outdoor": {"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "auto"},
+            "devices": {"outdoor_unit": "RRLQ008CAV3"},
+            "uart": {"uart_protocol": "auto"},
             "instances": {},
-            "nameplate": {},
         },
     )
     await hass.async_block_till_done()
@@ -541,9 +541,9 @@ async def test_options_change_detects_again(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            "outdoor": {"outdoor_unit": "RRLQ006CAV3", "uart_protocol": "auto"},
+            "devices": {"outdoor_unit": "RRLQ006CAV3"},
+            "uart": {"uart_protocol": "auto"},
             "instances": {},
-            "nameplate": {},
         },
     )
     await hass.async_block_till_done()

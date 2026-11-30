@@ -1066,27 +1066,25 @@
       "bus": {
         "title": "Buses and polling",
         "sections": {
-          "nameplate": {
-            "name": "Type plates",
-            "description": "Models of the heat pump as on its type plates. They change nothing; they help to evaluate the debug logs.",
+          "devices": {
+            "name": "Devices",
+            "description": "Indoor and outdoor unit of the heat pump as on their type plates.",
             "data": {
-              "indoor_model": "Indoor unit",
-              "outdoor_model": "Outdoor unit"
+              "indoor_unit": "Indoor unit",
+              "outdoor_unit": "Outdoor unit"
             },
             "data_description": {
-              "indoor_model": "Model on the type plate of the indoor unit, e.g. RHSX08P50D or EHSH08P30EF. Older Rotex units show the type and a model number instead, e.g. \"HPSU compact 508 (H/C) DB, 141532\". Do not enter the serial number.",
-              "outdoor_model": "Model on the type plate of the outdoor unit, e.g. ERGA08EAV3 or RRLQ006CAV3. Do not enter the serial number."
+              "indoor_unit": "Rotex HPSU compact up to V5: model number on the type plate (e.g. 141532, 141575-01); newer units: type code (e.g. RHSX08P50D). Leave empty if your unit is not in the list.",
+              "outdoor_unit": "Model as on the type plate of the outdoor unit; selects the refrigerant and the register layout. Without UART it is only shown. Structure, e.g. **RRLQ006CAV3**:\n- letter 1: brand – **R** Rotex, **E** Daikin\n- letters 2–3: product line, e.g. **RL**, **RG**\n- letter 4: refrigerant – **Q** R410A, **A** R32\n- digits: capacity class in kW – **006** = 6 kW\n- then: series – **BA**, **CA**, **DA**, **EA** …\n- power supply – **V3** single phase 230 V, **W1** three phase 3×400 V"
             }
           },
-          "outdoor": {
-            "name": "Outdoor unit (UART)",
-            "description": "Model and serial protocol of the indoor unit.",
+          "uart": {
+            "name": "Serial protocol (UART)",
+            "description": "Protocol of the indoor unit at the X10A connector.",
             "data": {
-              "outdoor_unit": "Outdoor unit",
               "uart_protocol": "Protocol"
             },
             "data_description": {
-              "outdoor_unit": "Model as on the type plate of the outdoor unit; selects the refrigerant and the register layout. Structure, e.g. **RRLQ006CAV3**:\n- letter 1: brand – **R** Rotex, **E** Daikin\n- letters 2–3: product line, e.g. **RL**, **RG**\n- letter 4: refrigerant – **Q** R410A, **A** R32\n- digits: capacity class in kW – **006** = 6 kW\n- then: series – **BA**, **CA**, **DA**, **EA** …\n- power supply – **V3** single phase 230 V, **W1** three phase 3×400 V",
               "uart_protocol": "Protocol of the indoor unit; automatic detection works for most devices."
             }
           },

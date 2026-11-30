@@ -847,7 +847,6 @@ var Xe = {
 		names_key: "Schlüssel",
 		device_indoor: "Innengerät",
 		device_outdoor: "Außengerät",
-		device_outdoor_unit: "Auswahl",
 		device_protocol: "Protokoll",
 		device_detected: "erkannt",
 		device_master: "Master",
@@ -1005,7 +1004,6 @@ var Xe = {
 		names_key: "Key",
 		device_indoor: "Indoor unit",
 		device_outdoor: "Outdoor unit",
-		device_outdoor_unit: "Selection",
 		device_protocol: "Protocol",
 		device_detected: "detected",
 		device_master: "Master",
@@ -1166,7 +1164,6 @@ var Xe = {
 			names_key: "Clé",
 			device_indoor: "Unité intérieure",
 			device_outdoor: "Unité extérieure",
-			device_outdoor_unit: "Sélection",
 			device_protocol: "Protocole",
 			device_detected: "détecté",
 			device_master: "Maître",
@@ -1325,7 +1322,6 @@ var Xe = {
 			names_key: "Chiave",
 			device_indoor: "Unità interna",
 			device_outdoor: "Unità esterna",
-			device_outdoor_unit: "Selezione",
 			device_protocol: "Protocollo",
 			device_detected: "rilevato",
 			device_master: "Master",
@@ -2267,7 +2263,7 @@ function Nt(e) {
 function Pt(e, t) {
 	let n = (e) => I(t, `debugger.${e}`);
 	if (!e) return [];
-	let r = (e) => e || n("device_unknown"), i = `${r(e.uart_protocol)}` + (e.uart_detected_protocol ? ` (${n("device_detected")} ${e.uart_detected_protocol})` : ""), a = [`${n("device_indoor")}: ${r(e.indoor_model)} · ${n("device_outdoor")}: ${r(e.outdoor_model)} · ${n("device_outdoor_unit")}: ${r(e.outdoor_unit)} · ${n("device_protocol")}: ${i} · ${n("device_master")}: ${e.master ? n("yes") : n("no")}`, [`${n("device_integration")} ${r(e.integration)}`, ...(e.bridges ?? []).map((e) => `${e.name} (${e.buses.join("+").toUpperCase()}): ${n("device_bridge")} ${r(e.bridge)}, ESPHome ${r(e.esphome)}`)].join(" · ")], o = e.survey;
+	let r = (e) => e || n("device_unknown"), i = `${r(e.uart_protocol)}` + (e.uart_detected_protocol ? ` (${n("device_detected")} ${e.uart_detected_protocol})` : ""), a = [`${n("device_indoor")}: ${r(e.indoor_unit_name ?? e.indoor_unit)} · ${n("device_outdoor")}: ${r(e.outdoor_unit)} · ${n("device_protocol")}: ${i} · ${n("device_master")}: ${e.master ? n("yes") : n("no")}`, [`${n("device_integration")} ${r(e.integration)}`, ...(e.bridges ?? []).map((e) => `${e.name} (${e.buses.join("+").toUpperCase()}): ${n("device_bridge")} ${r(e.bridge)}, ESPHome ${r(e.esphome)}`)].join(" · ")], o = e.survey;
 	if (o) {
 		let e = Object.values(o.registers), t = (t) => e.filter((e) => e.result === t).length;
 		a.push(n("device_survey").replace("{at}", new Date(o.at).toLocaleString()).replace("{answer}", String(t("answer"))).replace("{nak}", String(t("nak"))).replace("{none}", String(t("none"))));

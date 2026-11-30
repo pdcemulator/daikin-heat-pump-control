@@ -1,0 +1,91 @@
+"""Indoor units for the selection in the options.
+
+The selection only names the unit; it changes nothing in the polling. The
+key is the model number on the type plate of a Rotex HPSU compact (V4, V5)
+or the type code of newer units. Generations and order numbers follow the
+Rotex manuals; every entry was seen on a type plate.
+"""
+
+from dataclasses import dataclass
+from typing import Final
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class IndoorUnit:
+    """An indoor unit as on its type plate."""
+
+    model: str
+    brand: str
+    type: str
+    generation: str
+    tank_litres: int
+
+    @property
+    def label(self) -> str:
+        """Return the label, e.g. 'Rotex HPSU compact V4 · 508 (H/C) DB · 500 l · 141532'."""
+        return (
+            f"{self.brand} {self.generation} · {self.type} · "
+            f"{self.tank_litres} l · {self.model}"
+        )
+
+
+INDOOR_UNITS: Final[tuple[IndoorUnit, ...]] = (
+    IndoorUnit(
+        model="141535",
+        brand="Rotex",
+        type="308 (H/C) BIV",
+        generation="HPSU compact V4",
+        tank_litres=300,
+    ),
+    IndoorUnit(
+        model="141532",
+        brand="Rotex",
+        type="508 (H/C) DB",
+        generation="HPSU compact V4",
+        tank_litres=500,
+    ),
+    IndoorUnit(
+        model="141574-01",
+        brand="Rotex",
+        type="308 H/C DB",
+        generation="HPSU compact V5",
+        tank_litres=294,
+    ),
+    IndoorUnit(
+        model="141575",
+        brand="Rotex",
+        type="508 H/C DB-5",
+        generation="HPSU compact V5",
+        tank_litres=477,
+    ),
+    IndoorUnit(
+        model="141575-01",
+        brand="Rotex",
+        type="508 H/C DB",
+        generation="HPSU compact V5",
+        tank_litres=477,
+    ),
+    IndoorUnit(
+        model="RHSX08P50D",
+        brand="Rotex",
+        type="8 kW",
+        generation="HPSU compact Ultra",
+        tank_litres=477,
+    ),
+    IndoorUnit(
+        model="EHSX16P50BB",
+        brand="Daikin",
+        type="16 kW",
+        generation="Altherma",
+        tank_litres=477,
+    ),
+)
+
+INDOOR_UNITS_BY_MODEL: Final[dict[str, IndoorUnit]] = {
+    unit.model: unit for unit in INDOOR_UNITS
+}
+
+
+def indoor_unit_choices() -> list[tuple[str, str]]:
+    """Return (model, label) of every indoor unit in the order of the selection."""
+    return [(unit.model, unit.label) for unit in INDOOR_UNITS]

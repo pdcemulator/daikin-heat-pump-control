@@ -321,10 +321,17 @@ Register es gibt, welche Bytes was bedeuten, woran ein Gerät zu erkennen ist). 
 Offsets, Namen oder Gerätelisten aus anderen Projekten übernommen; eine Bedeutung wird erst
 verwendet, wenn eingeschickte Logs sie belegen.
 
-- Typenschild: im Options-Flow, Schritt „Bus und Abfrage“, eigener Abschnitt „Typenschild“ (als
-  erster, aufgeklappt, auch ohne UART) mit zwei Textfeldern `indoor_model` / `outdoor_model`
-  (Modell vom Typenschild, frei, leer erlaubt). Sie steuern nichts; sie stehen in der Diagnose und im
-  Kopf jedes Log-Exports. Speichern lädt den Eintrag wie jede Option des Schritts neu.
+- Geräte: im Options-Flow, Schritt „Bus und Abfrage“, erster Abschnitt „Geräte“ (aufgeklappt, auch
+  ohne UART) mit zwei Auswahlen, keine Freitexte:
+  - Innengerät `indoor_unit` (leer erlaubt): Liste `indoor.py`, Schlüssel = Modellnummer vom
+    Typenschild (Rotex HPSU compact V4/V5, z. B. `141532`, `141575-01`) bzw. Typcode neuerer Geräte
+    (`RHSX08P50D`, `EHSX16P50BB`); beschriftet mit Marke, Generation, Ausführung, Speicher und
+    Schlüssel. Aufgenommen werden nur Geräte, deren Typenschild vorliegt; Generationen laut den
+    Rotex-Handbüchern. Steuert nichts; steht in Diagnose und Log-Kopf (mit Beschriftung).
+  - Außengerät `outdoor_unit` (die Auswahl, nach der sich das UART-Profil richtet): mit UART Pflicht,
+    ohne UART leer erlaubt und nur angezeigt.
+  Der Abschnitt „Serielles Protokoll (UART)“ enthält nur noch das Protokoll. Die Freitexte
+  `indoor_model` / `outdoor_model` einer Vorversion fallen beim nächsten Speichern weg.
 - Bestandsaufnahme (nur UART, nur der Master; sie läuft zu Beginn jeder Langzeitaufzeichnung, 10.2,
   einen eigenen Knopf gibt es nicht):
   - Die normale Abfrage ruht; die Integration fragt nacheinander alle 256 Register 0x00–0xFF im
@@ -345,7 +352,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
     "not_master" | "unavailable"}`; sie startet nicht bei `busy`, `not_master`, `no_protocol` (noch
     kein Protokoll bekannt bzw. Erkennung läuft) oder `unavailable`.
 - Kopf des Log-Exports (`device` neben `lines`): Version der Integration, je Bridge Firmware,
-  ESPHome-Version, Busse; Typenschild Innen-/Außengerät; gewähltes Außengerät; Protokoll-Option und
+  ESPHome-Version, Busse; Innengerät (`indoor_unit`, `indoor_unit_name`); Außengerät; Protokoll-Option und
   erkanntes Protokoll; Master ja/nein; die Bestandsaufnahme (Zeitpunkt, Protokoll und je Register
   das Ergebnis). Ihn liefert `debug/info` als `device`. Im Debugger steht er als Kopf über den
   Zeilen der Liste (drei Textzeilen, nicht gefiltert, unabhängig von der Reihenfolge) und am Anfang
@@ -355,15 +362,16 @@ verwendet, wenn eingeschickte Logs sie belegen.
 - Auswertung (nicht Teil der Integration): eingeschickte Exporte liegen unter `data/devices/` im Repo
   (per `.gitignore` ausgeschlossen, also nicht veröffentlicht). `scripts/analyze_logs.py` liest alle
   `*.json` darunter (rekursiv) und schreibt einen Bericht in Markdown (stdout oder `--out`):
-  - je Gerätekombination (Typenschild innen/außen, gewähltes Außengerät, Protokoll) die Dateien;
+  - je Gerätekombination (Innengerät, Außengerät, Protokoll; bei Logs einer Vorversion der Freitext
+    des Innengeräts) die Dateien;
   - die Bestandsaufnahmen nebeneinander: je Register Antwort (Länge) / NAK / keine, Unterschiede
     zwischen Geräten hervorgehoben;
   - je Register aus dem aufgezeichneten Verkehr (UART-RX-Frames) je Byte der Nutzdaten: konstant
     (Wert) oder veränderlich (Bereich, Anzahl verschiedener Werte).
   Daraus werden die Geräteprofile von Hand gepflegt.
 - Später, wenn die Logs Unterschiede zwischen Innengeräten belegen: Innengerät im Geräteprofil (heute
-  nur das Außengerät) und die Erkennung des Geräts aus belegten Kennungs-Bytes. Bis dahin genügt das
-  Typenschild.
+  nur das Außengerät) und die Erkennung des Geräts aus belegten Kennungs-Bytes. Bis dahin genügt die
+  Auswahl des Innengeräts.
 
 ### 6.3 Gemeinsame Logik
 
@@ -780,7 +788,7 @@ Tests und Frontend-Build.
 | Durchfluss UART | 0x62 liefert l/min ×10; umgerechnet in L/h wie CAN |
 | UART-Werte je Gerät | Geräteprofile als Daten: belegt → aktiv, unbelegt → angelegt und deaktiviert, fehlt → nicht angelegt |
 | UART ohne Antwort | nach 3 Fehlschlägen nur noch alle 10 min, Werte `unavailable`, einmal Warnung |
-| Options-Flow „Bus und Abfrage“ | Abschnitte Außengerät / Abfrageintervalle / Fehlererkennung / Mehrere Instanzen (die letzten drei zugeklappt); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
+| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Serielles Protokoll / Abfrageintervalle / Fehlererkennung / Mehrere Instanzen (die letzten drei zugeklappt); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
 | Dashboard-Konfiguration | zentral im Options-Flow (externe Werte, Info-Box); Card-Editor nur Darstellung |
 | Wert-IDs Dashboard | nach Bedeutung ohne Bus (`tv`, `cop`); CAN vor UART, fest; deaktivierte Entity zählt als fehlend |
 | TV/TVBH/TR im Dashboard | wie bisher beide Werte: CAN oben, UART in der zweiten Zeile (nur wenn oben CAN steht) |
@@ -791,7 +799,7 @@ Tests und Frontend-Build.
 | UART-Protokoll automatisch | Ergebnis gespeichert, einmal neu laden, nur passende Entities; neu erkennen bei Optionsänderung oder dauerhaftem Ausfall |
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
 | Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange ein Panel zuhört (10.1) |
-| Gerätedaten | Typenschild Innen/Außen im Options-Flow (nur Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register auf Knopfdruck im Debugger, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
+| Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät nur Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Langzeitaufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
 | Langzeitaufzeichnung | in der Integration, 1/10/30 min oder 1/2/5 h, CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 20, Ende bei Neustart (10.2) |
 
 ## 14. Umsetzung in Teilen (je Teil eine Session)

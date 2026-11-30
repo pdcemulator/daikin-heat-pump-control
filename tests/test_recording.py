@@ -98,7 +98,7 @@ async def test_record_and_stop(
         hass,
         can=both_esp,
         uart=both_esp,
-        options={**OPTIONS, "indoor_model": "141532"},
+        options={**OPTIONS, "indoor_unit": "141532"},
     )
     await run_bus(hass, freezer, 1, step=0.1)
     client = await hass_ws_client(hass)
@@ -136,7 +136,7 @@ async def test_record_and_stop(
     data = _read(folder / f"{item['id']}.json.gz")
     assert data["format"] == "daikin_heat_pump_control.debug_log"
     assert data["recording"] == {"started": item["started"], "minutes": 120}
-    assert data["device"]["indoor_model"] == "141532"
+    assert data["device"]["indoor_unit"] == "141532"
     assert list(data["device"]["survey"]["registers"]) == ["00", "10", "60", "61"]
     assert len(data["lines"]) == item["lines"]
     assert {line["bus"] for line in data["lines"]} == {"can", "uart"}

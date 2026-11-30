@@ -2,8 +2,8 @@
 
 Development only. Reads every exported log (`*.json`, or `*.json.gz` from a
 long recording; format `daikin_heat_pump_control.debug_log`) below a folder,
-by default `data/devices/`, groups them by device (models on the type plates,
-selected outdoor unit, UART protocol) and writes a Markdown report:
+by default `data/devices/`, groups them by device (indoor and outdoor unit,
+UART protocol) and writes a Markdown report:
 
 - the surveys of the UART registers side by side (answer with length, NAK or
   no answer), registers that differ between the logs marked;
@@ -31,17 +31,13 @@ I_ANSWER = 0x40
 class DeviceKey:
     """What tells the heat pumps apart in the report."""
 
-    indoor_model: str
-    outdoor_model: str
+    indoor_unit: str
     outdoor_unit: str
     protocol: str
 
     def title(self) -> str:
         """Return the heading of the device."""
-        return (
-            f"{self.indoor_model} / {self.outdoor_model} "
-            f"(selection {self.outdoor_unit}, protocol {self.protocol})"
-        )
+        return f"{self.indoor_unit} / {self.outdoor_unit} (protocol {self.protocol})"
 
 
 @dataclass(slots=True)
@@ -67,8 +63,7 @@ def device_key(device: dict[str, Any]) -> DeviceKey:
         or device.get("uart_protocol")
     )
     return DeviceKey(
-        indoor_model=_text(device.get("indoor_model")),
-        outdoor_model=_text(device.get("outdoor_model")),
+        indoor_unit=_text(device.get("indoor_unit") or device.get("indoor_model")),
         outdoor_unit=_text(device.get("outdoor_unit")),
         protocol=_text(protocol),
     )

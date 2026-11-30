@@ -3,12 +3,12 @@
 from typing import TYPE_CHECKING, Any
 
 from .const import (
-    CONF_INDOOR_MODEL,
-    CONF_OUTDOOR_MODEL,
+    CONF_INDOOR_UNIT,
     CONF_OUTDOOR_UNIT,
     CONF_UART_DETECTED_PROTOCOL,
     CONF_UART_PROTOCOL,
 )
+from .indoor import INDOOR_UNITS_BY_MODEL
 
 if TYPE_CHECKING:
     from .runtime import DaikinConfigEntry
@@ -27,13 +27,15 @@ def device_info(entry: DaikinConfigEntry, version: str | None) -> dict[str, Any]
     """Return what a debug log needs to know about the heat pump and the bridges."""
     runtime = entry.runtime_data
     uart = runtime.uart
+    indoor = entry.options.get(CONF_INDOOR_UNIT)
+    unit = INDOOR_UNITS_BY_MODEL.get(indoor) if isinstance(indoor, str) else None
     survey = None
     if uart is not None and uart.survey_storage is not None:
         survey = uart.survey_storage.survey
     return {
         "integration": version,
-        "indoor_model": entry.options.get(CONF_INDOOR_MODEL),
-        "outdoor_model": entry.options.get(CONF_OUTDOOR_MODEL),
+        "indoor_unit": indoor,
+        "indoor_unit_name": unit.label if unit is not None else None,
         "outdoor_unit": entry.options.get(CONF_OUTDOOR_UNIT),
         "uart_protocol": entry.options.get(CONF_UART_PROTOCOL),
         "uart_detected_protocol": entry.data.get(CONF_UART_DETECTED_PROTOCOL),

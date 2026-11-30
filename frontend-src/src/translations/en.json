@@ -113,7 +113,6 @@
     "names_key": "Key",
     "device_indoor": "Indoor unit",
     "device_outdoor": "Outdoor unit",
-    "device_outdoor_unit": "Selection",
     "device_protocol": "Protocol",
     "device_detected": "detected",
     "device_master": "Master",

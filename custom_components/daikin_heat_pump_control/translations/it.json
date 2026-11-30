@@ -1066,27 +1066,25 @@
       "bus": {
         "title": "Bus e interrogazione",
         "sections": {
-          "nameplate": {
-            "name": "Targhette",
-            "description": "Modelli della pompa di calore come riportati sulle targhette. Non cambiano nulla; aiutano a valutare i log di debug.",
+          "devices": {
+            "name": "Apparecchi",
+            "description": "Unità interna ed esterna della pompa di calore secondo le targhette.",
             "data": {
-              "indoor_model": "Unità interna",
-              "outdoor_model": "Unità esterna"
+              "indoor_unit": "Unità interna",
+              "outdoor_unit": "Unità esterna"
             },
             "data_description": {
-              "indoor_model": "Modello sulla targhetta dell'unità interna, ad es. RHSX08P50D o EHSH08P30EF. Le unità Rotex più vecchie riportano invece il tipo e un numero di modello, ad es. \"HPSU compact 508 (H/C) DB, 141532\". Non inserire il numero di serie.",
-              "outdoor_model": "Modello sulla targhetta dell'unità esterna, ad es. ERGA08EAV3 o RRLQ006CAV3. Non inserire il numero di serie."
+              "indoor_unit": "Rotex HPSU compact fino a V5: numero di modello sulla targhetta (ad es. 141532, 141575-01); unità più recenti: codice di tipo (ad es. RHSX08P50D). Lasciare vuoto se l'unità non è nell'elenco.",
+              "outdoor_unit": "Modello secondo la targhetta dell'unità esterna; determina il refrigerante e la disposizione dei registri. Senza UART viene solo mostrata. Struttura, ad es. **RRLQ006CAV3**:\n- lettera 1: marca – **R** Rotex, **E** Daikin\n- lettere 2–3: gamma, ad es. **RL**, **RG**\n- lettera 4: refrigerante – **Q** R410A, **A** R32\n- cifre: classe di potenza in kW – **006** = 6 kW\n- poi: serie – **BA**, **CA**, **DA**, **EA** …\n- alimentazione – **V3** monofase 230 V, **W1** trifase 3×400 V"
             }
           },
-          "outdoor": {
-            "name": "Unità esterna (UART)",
-            "description": "Modello e protocollo seriale dell'unità interna.",
+          "uart": {
+            "name": "Protocollo seriale (UART)",
+            "description": "Protocollo dell'unità interna sul connettore X10A.",
             "data": {
-              "outdoor_unit": "Unità esterna",
               "uart_protocol": "Protocollo"
             },
             "data_description": {
-              "outdoor_unit": "Modello secondo la targhetta dell'unità esterna; determina il refrigerante e la disposizione dei registri. Struttura, ad es. **RRLQ006CAV3**:\n- lettera 1: marca – **R** Rotex, **E** Daikin\n- lettere 2–3: gamma, ad es. **RL**, **RG**\n- lettera 4: refrigerante – **Q** R410A, **A** R32\n- cifre: classe di potenza in kW – **006** = 6 kW\n- poi: serie – **BA**, **CA**, **DA**, **EA** …\n- alimentazione – **V3** monofase 230 V, **W1** trifase 3×400 V",
               "uart_protocol": "Protocollo dell'unità interna; il rilevamento automatico funziona per la maggior parte dei dispositivi."
             }
           },

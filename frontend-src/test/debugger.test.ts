@@ -54,9 +54,9 @@ afterEach(() => {
 
 const DEVICE: DebugDevice = {
   integration: "2026.11.6",
-  indoor_model: "EHSH08P30EF",
-  outdoor_model: null,
-  outdoor_unit: "ERGA08EAV3",
+  indoor_unit: "141532",
+  indoor_unit_name: "Rotex HPSU compact V4 · 508 (H/C) DB · 500 l · 141532",
+  outdoor_unit: null,
   uart_protocol: "auto",
   uart_detected_protocol: "i",
   master: true,
@@ -229,8 +229,8 @@ describe("device head", () => {
   it("names the models, the selection, the bridges and the survey", () => {
     const [models, versions, survey] = formatDevice(DEVICE, "en");
     expect(models).toBe(
-      "Indoor unit: EHSH08P30EF · Outdoor unit: – · Selection: ERGA08EAV3 · " +
-        "Protocol: auto (detected i) · Master: yes",
+      "Indoor unit: Rotex HPSU compact V4 · 508 (H/C) DB · 500 l · 141532 · " +
+        "Outdoor unit: – · Protocol: auto (detected i) · Master: yes",
     );
     expect(versions).toBe(
       "Integration 2026.11.6 · hpsu-uart (UART): Bridge 2.0.0, ESPHome 2026.11.1",
@@ -253,6 +253,9 @@ describe("device head", () => {
       "de",
     );
     expect(surveyed[0]).toContain("Protokoll: – · Master: nein");
+    expect(formatDevice({ indoor_unit: "999999" }, "de")[0]).toContain(
+      "Innengerät: 999999 · Außengerät: –",
+    );
     expect(surveyed[1]).toBe("Integration –");
     expect(surveyed[2]).toContain("1 Antworten, 2 NAK, 1 ohne Antwort");
     expect(formatDevice(undefined, "en")).toEqual([]);

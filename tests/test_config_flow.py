@@ -519,15 +519,16 @@ async def test_options(hass: HomeAssistant, uart_esp: SimulatedEsp) -> None:
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            "outdoor": {"outdoor_unit": "ERGA04EAV3", "uart_protocol": "s"},
+            "uart": {"uart_protocol": "s"},
             "instances": {},
-            "nameplate": {},
+            "devices": {"outdoor_unit": "ERGA04EAV3", "indoor_unit": "141575-01"},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert entry.options == {
         "outdoor_unit": "ERGA04EAV3",
+        "indoor_unit": "141575-01",
         "uart_protocol": "s",
         "preferred_master": False,
     }
@@ -543,7 +544,7 @@ async def test_options_polling_intervals(
     )
     result = await options_step(hass, entry, "bus")
     assert _section_fields(result) == {
-        "nameplate": {"indoor_model", "outdoor_model"},
+        "devices": {"indoor_unit", "outdoor_unit"},
         "polling": {
             "scan_interval",
             "interval_measurement",
@@ -566,7 +567,7 @@ async def test_options_polling_intervals(
             "polling": {"scan_interval": 60, "interval_setting": 300},
             "error_checks": {"tv_offset": -0.5},
             "instances": {},
-            "nameplate": {"indoor_model": " EHSH08P30EF ", "outdoor_model": ""},
+            "devices": {"indoor_unit": "141532"},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -579,19 +580,61 @@ async def test_options_polling_intervals(
         "max_spread_tvbh_tv": 0.3,
         "max_spread_tvbh_tr": 0.3,
         "preferred_master": False,
-        "indoor_model": "EHSH08P30EF",
+        "indoor_unit": "141532",
     }
     result = await options_step(hass, entry, "bus")
-    nameplate = result["data_schema"].schema["nameplate"].schema.schema
+    devices = result["data_schema"].schema["devices"].schema.schema
     suggested = {
-        str(key): (key.description or {}).get("suggested_value") for key in nameplate
+        str(key): (key.description or {}).get("suggested_value") for key in devices
     }
-    assert suggested == {"indoor_model": "EHSH08P30EF", "outdoor_model": None}
+    # Without UART the outdoor unit is optional.
+    assert suggested == {"indoor_unit": "141532", "outdoor_unit": None}
+    indoor = next(
+        value.config["options"]
+        for key, value in devices.items()
+        if key == "indoor_unit"
+    )
+    assert indoor[1] == {
+        "value": "141532",
+        "label": "Rotex HPSU compact V4 · 508 (H/C) DB · 500 l · 141532",
+    }
+    assert [option["value"] for option in indoor] == [
+        "141535",
+        "141532",
+        "141574-01",
+        "141575",
+        "141575-01",
+        "RHSX08P50D",
+        "EHSX16P50BB",
+    ]
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {"polling": {}, "error_checks": {}, "instances": {}, "nameplate": {}},
+        {
+            "polling": {},
+            "error_checks": {},
+            "instances": {},
+            "devices": {"outdoor_unit": "RRLQ006CAV3"},
+        },
     )
+    assert "indoor_unit" not in entry.options
+    assert entry.options["outdoor_unit"] == "RRLQ006CAV3"
+
+
+async def test_options_drop_type_plate_texts(
+    hass: HomeAssistant, can_esp: SimulatedEsp
+) -> None:
+    """The free texts of the type plates give way to the selections."""
+    entry = daikin_entry(
+        hass, can=can_esp, options={"indoor_model": "x", "outdoor_model": "y"}
+    )
+    result = await options_step(hass, entry, "bus")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"polling": {}, "error_checks": {}, "instances": {}, "devices": {}},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "indoor_model" not in entry.options
+    assert "outdoor_model" not in entry.options
 
 
 async def test_options_both_buses(hass: HomeAssistant, both_esp: SimulatedEsp) -> None:
@@ -599,15 +642,10 @@ async def test_options_both_buses(hass: HomeAssistant, both_esp: SimulatedEsp) -
     entry = daikin_entry(hass, can=both_esp, uart=both_esp)
     result = await options_step(hass, entry, "bus")
     sections = _section_fields(result)
-    assert list(sections) == [
-        "nameplate",
-        "outdoor",
-        "polling",
-        "error_checks",
-        "instances",
-    ]
-    assert sections["outdoor"] == {"outdoor_unit", "uart_protocol"}
-    outdoor = result["data_schema"].schema["outdoor"].schema.schema
+    assert list(sections) == ["devices", "uart", "polling", "error_checks", "instances"]
+    assert sections["devices"] == {"indoor_unit", "outdoor_unit"}
+    assert sections["uart"] == {"uart_protocol"}
+    outdoor = result["data_schema"].schema["devices"].schema.schema
     options = next(
         value.config["options"]
         for key, value in outdoor.items()

@@ -1066,27 +1066,25 @@
       "bus": {
         "title": "Bus et interrogation",
         "sections": {
-          "nameplate": {
-            "name": "Plaques signalétiques",
-            "description": "Modèles de la pompe à chaleur tels qu'indiqués sur leurs plaques signalétiques. Ils ne changent rien ; ils aident à évaluer les journaux de débogage.",
+          "devices": {
+            "name": "Appareils",
+            "description": "Unité intérieure et unité extérieure de la pompe à chaleur selon leurs plaques signalétiques.",
             "data": {
-              "indoor_model": "Unité intérieure",
-              "outdoor_model": "Unité extérieure"
+              "indoor_unit": "Unité intérieure",
+              "outdoor_unit": "Unité extérieure"
             },
             "data_description": {
-              "indoor_model": "Modèle sur la plaque signalétique de l'unité intérieure, p. ex. RHSX08P50D ou EHSH08P30EF. Les anciens appareils Rotex indiquent à la place le type et un numéro de modèle, p. ex. « HPSU compact 508 (H/C) DB, 141532 ». Ne saisissez pas le numéro de série.",
-              "outdoor_model": "Modèle sur la plaque signalétique de l'unité extérieure, p. ex. ERGA08EAV3 ou RRLQ006CAV3. Ne saisissez pas le numéro de série."
+              "indoor_unit": "Rotex HPSU compact jusqu'à V5 : numéro de modèle sur la plaque signalétique (p. ex. 141532, 141575-01) ; appareils plus récents : code de type (p. ex. RHSX08P50D). Laissez vide si votre appareil ne figure pas dans la liste.",
+              "outdoor_unit": "Modèle selon la plaque signalétique de l'unité extérieure ; détermine le fluide frigorigène et l'affectation des registres. Sans UART, elle est seulement affichée. Structure, p. ex. **RRLQ006CAV3** :\n- lettre 1 : marque – **R** Rotex, **E** Daikin\n- lettres 2–3 : gamme, p. ex. **RL**, **RG**\n- lettre 4 : fluide frigorigène – **Q** R410A, **A** R32\n- chiffres : classe de puissance en kW – **006** = 6 kW\n- ensuite : série – **BA**, **CA**, **DA**, **EA** …\n- alimentation – **V3** monophasé 230 V, **W1** triphasé 3×400 V"
             }
           },
-          "outdoor": {
-            "name": "Unité extérieure (UART)",
-            "description": "Modèle et protocole série de l'unité intérieure.",
+          "uart": {
+            "name": "Protocole série (UART)",
+            "description": "Protocole de l'unité intérieure sur le connecteur X10A.",
             "data": {
-              "outdoor_unit": "Unité extérieure",
               "uart_protocol": "Protocole"
             },
             "data_description": {
-              "outdoor_unit": "Modèle selon la plaque signalétique de l'unité extérieure ; détermine le fluide frigorigène et l'affectation des registres. Structure, p. ex. **RRLQ006CAV3** :\n- lettre 1 : marque – **R** Rotex, **E** Daikin\n- lettres 2–3 : gamme, p. ex. **RL**, **RG**\n- lettre 4 : fluide frigorigène – **Q** R410A, **A** R32\n- chiffres : classe de puissance en kW – **006** = 6 kW\n- ensuite : série – **BA**, **CA**, **DA**, **EA** …\n- alimentation – **V3** monophasé 230 V, **W1** triphasé 3×400 V",
               "uart_protocol": "Protocole de l'unité intérieure ; la détection automatique convient à la plupart des appareils."
             }
           },

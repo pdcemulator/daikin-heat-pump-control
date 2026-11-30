@@ -55,8 +55,9 @@ export interface Survey {
 /** The heat pump and the bridges (WebSocket `debug/info`, head of a log). */
 export interface DebugDevice {
   integration?: string | null;
-  indoor_model?: string | null;
-  outdoor_model?: string | null;
+  indoor_unit?: string | null;
+  /** Label of the indoor unit of the selection. */
+  indoor_unit_name?: string | null;
   outdoor_unit?: string | null;
   uart_protocol?: string | null;
   uart_detected_protocol?: string | null;
@@ -150,9 +151,9 @@ export function formatDevice(
       ? ` (${t("device_detected")} ${device.uart_detected_protocol})`
       : "");
   const lines = [
-    `${t("device_indoor")}: ${value(device.indoor_model)} · ` +
-      `${t("device_outdoor")}: ${value(device.outdoor_model)} · ` +
-      `${t("device_outdoor_unit")}: ${value(device.outdoor_unit)} · ` +
+    `${t("device_indoor")}: ` +
+      `${value(device.indoor_unit_name ?? device.indoor_unit)} · ` +
+      `${t("device_outdoor")}: ${value(device.outdoor_unit)} · ` +
       `${t("device_protocol")}: ${protocol} · ` +
       `${t("device_master")}: ${device.master ? t("yes") : t("no")}`,
     [

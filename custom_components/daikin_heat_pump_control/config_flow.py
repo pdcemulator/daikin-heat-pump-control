@@ -52,14 +52,13 @@ from .const import (
     BUS_CONF,
     CONF_CAN_NODE,
     CONF_EXTERNAL_PREFIX,
-    CONF_INDOOR_MODEL,
+    CONF_INDOOR_UNIT,
     CONF_INFO_ROWS,
     CONF_MAX_SPREAD_TVBH_TR,
     CONF_MAX_SPREAD_TVBH_TV,
     CONF_NODE_NAME,
     CONF_NODES,
     CONF_NOISE_PSK,
-    CONF_OUTDOOR_MODEL,
     CONF_OUTDOOR_UNIT,
     CONF_PREFERRED_MASTER,
     CONF_SCAN_INTERVAL,
@@ -86,6 +85,7 @@ from .const import (
 )
 from .coordinator import group_option
 from .dashboard import EXTERNAL_VALUES, INFO_VALUES, external_option, info_rows
+from .indoor import INDOOR_UNITS_BY_MODEL, indoor_unit_choices
 from .uart.table import outdoor_unit_choices
 
 _LOGGER = logging.getLogger(__name__)
@@ -163,44 +163,72 @@ def _manual_schema(defaults: Mapping[str, Any]) -> probatio.Schema:
     )
 
 
-def _uart_schema(defaults: Mapping[str, Any]) -> probatio.Schema:
+def _unit_selector(choices: list[tuple[str, str]]) -> SelectSelector:
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(value=model, label=label) for model, label in choices
+            ],
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _outdoor_field(defaults: Mapping[str, Any], *, required: bool) -> Any:
+    """Return the outdoor unit field; with UART it is required."""
     outdoor = defaults.get(CONF_OUTDOOR_UNIT)
+    known = outdoor if outdoor in OUTDOOR_UNITS else None
+    if required:
+        return probatio.Required(
+            CONF_OUTDOOR_UNIT,
+            default=known if known is not None else probatio.UNDEFINED,
+        )
+    return probatio.Optional(CONF_OUTDOOR_UNIT, description={"suggested_value": known})
+
+
+def _protocol_field(defaults: Mapping[str, Any]) -> dict[Any, Any]:
+    return {
+        probatio.Required(
+            CONF_UART_PROTOCOL,
+            default=defaults.get(CONF_UART_PROTOCOL, UartProtocol.AUTO),
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=[protocol.value for protocol in UartProtocol],
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key=CONF_UART_PROTOCOL,
+            )
+        )
+    }
+
+
+def _uart_schema(defaults: Mapping[str, Any]) -> probatio.Schema:
+    """Return the outdoor unit and the protocol asked when UART is set up."""
     return probatio.Schema(
         {
-            probatio.Required(
-                CONF_OUTDOOR_UNIT,
-                default=outdoor if outdoor in OUTDOOR_UNITS else probatio.UNDEFINED,
-            ): SelectSelector(
-                SelectSelectorConfig(
-                    options=[
-                        SelectOptionDict(value=model, label=label)
-                        for model, label in outdoor_unit_choices()
-                    ],
-                    mode=SelectSelectorMode.DROPDOWN,
-                )
+            _outdoor_field(defaults, required=True): _unit_selector(
+                outdoor_unit_choices()
             ),
-            probatio.Required(
-                CONF_UART_PROTOCOL,
-                default=defaults.get(CONF_UART_PROTOCOL, UartProtocol.AUTO),
-            ): SelectSelector(
-                SelectSelectorConfig(
-                    options=[protocol.value for protocol in UartProtocol],
-                    mode=SelectSelectorMode.DROPDOWN,
-                    translation_key=CONF_UART_PROTOCOL,
-                )
-            ),
+            **_protocol_field(defaults),
         }
     )
 
 
-def _nameplate_schema(options: Mapping[str, Any]) -> probatio.Schema:
-    """Return the models on the type plates (free text, may stay empty)."""
+def _devices_schema(options: Mapping[str, Any], *, uart: bool) -> probatio.Schema:
+    """Return the indoor and the outdoor unit; the outdoor unit is required with UART."""
+    indoor = options.get(CONF_INDOOR_UNIT)
     return probatio.Schema(
         {
             probatio.Optional(
-                key, description={"suggested_value": options.get(key)}
-            ): TextSelector()
-            for key in NAMEPLATE
+                CONF_INDOOR_UNIT,
+                description={
+                    "suggested_value": indoor
+                    if indoor in INDOOR_UNITS_BY_MODEL
+                    else None
+                },
+            ): _unit_selector(indoor_unit_choices()),
+            _outdoor_field(options, required=uart): _unit_selector(
+                outdoor_unit_choices()
+            ),
         }
     )
 
@@ -818,9 +846,12 @@ def _dashboard_schema(options: Mapping[str, Any]) -> dict[Any, Any]:
     return fields
 
 
-SECTION_NAMEPLATE = "nameplate"
-NAMEPLATE = (CONF_INDOOR_MODEL, CONF_OUTDOOR_MODEL)
-SECTION_OUTDOOR = "outdoor"
+SECTION_DEVICES = "devices"
+SECTION_UART = "uart"
+# Options that are not in the input when left empty, and free texts of the
+# type plates that the selections replace.
+_DROPPED_WHEN_EMPTY = (CONF_INDOOR_UNIT, CONF_OUTDOOR_UNIT)
+_REPLACED = ("indoor_model", "outdoor_model")
 SECTION_POLLING = "polling"
 SECTION_ERROR_CHECKS = "error_checks"
 SECTION_INSTANCES = "instances"
@@ -851,14 +882,13 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
         data = self.config_entry.data
         if user_input is not None:
             # Optional fields left empty are not in the input: drop the old value.
-            optional = {group_option(group) for group in Group} | set(NAMEPLATE)
-            kept = {k: v for k, v in options.items() if k not in optional}
+            dropped = {
+                *(group_option(group) for group in Group),
+                *_DROPPED_WHEN_EMPTY,
+                *_REPLACED,
+            }
+            kept = {k: v for k, v in options.items() if k not in dropped}
             new_options = {**kept, **_flatten(user_input)}
-            for key in NAMEPLATE:
-                if key in new_options and not (text := new_options[key].strip()):
-                    del new_options[key]
-                elif key in new_options:
-                    new_options[key] = text
             if CONF_UART_DETECTED_PROTOCOL in data and _uart_changed(
                 options, new_options
             ):
@@ -872,11 +902,16 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
                     },
                 )
             return self.async_create_entry(data=new_options)
+        uart = data.get(CONF_UART_NODE) is not None
         fields: dict[Any, Any] = {
-            probatio.Required(SECTION_NAMEPLATE): section(_nameplate_schema(options))
+            probatio.Required(SECTION_DEVICES): section(
+                _devices_schema(options, uart=uart)
+            )
         }
-        if data.get(CONF_UART_NODE) is not None:
-            fields[probatio.Required(SECTION_OUTDOOR)] = section(_uart_schema(options))
+        if uart:
+            fields[probatio.Required(SECTION_UART)] = section(
+                probatio.Schema(_protocol_field(options))
+            )
         if data.get(CONF_CAN_NODE) is not None:
             fields[probatio.Required(SECTION_POLLING)] = section(
                 probatio.Schema(_interval_schema(options)), {"collapsed": True}

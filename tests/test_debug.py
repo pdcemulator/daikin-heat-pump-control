@@ -252,7 +252,7 @@ async def test_websocket(
         options={
             "outdoor_unit": "RRLQ008CAV3",
             "uart_protocol": "i",
-            "indoor_model": "EHSH08P30EF",
+            "indoor_unit": "141532",
         },
     )
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -263,7 +263,10 @@ async def test_websocket(
     response = await client.receive_json()
     assert response["result"]["buses"] == ["can", "uart"]
     device = response["result"]["device"]
-    assert device["indoor_model"] == "EHSH08P30EF"
+    assert device["indoor_unit"] == "141532"
+    assert device["indoor_unit_name"] == (
+        "Rotex HPSU compact V4 · 508 (H/C) DB · 500 l · 141532"
+    )
     assert device["outdoor_unit"] == "RRLQ008CAV3"
     assert device["uart_protocol"] == "i"
     assert device["master"] is True
