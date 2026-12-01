@@ -21,6 +21,7 @@ from custom_components.daikin_heat_pump_control.uart.survey import (
 from custom_components.daikin_heat_pump_control.uart_coordinator import (
     SurveyError,
     UartCoordinator,
+    extra_registers,
 )
 from homeassistant.core import HomeAssistant
 
@@ -53,11 +54,36 @@ def test_evaluate() -> None:
     assert evaluate(Protocol.I, 0x61, bad).checksum_ok is False
     assert evaluate(Protocol.I, 0x61, NAK).as_dict() == {"result": "nak"}
     assert evaluate(Protocol.I, 0x61, b"").as_dict() == {"result": "none"}
-    # Not an I frame of the register, or an S answer: kept raw.
+    # Not an I frame of the register: kept raw.
     assert evaluate(Protocol.I, 0x62, frame).length is None
     assert evaluate(Protocol.I, 0x61, b"\x40\x61\x01\x00").length is None
+    # S: an answer of the register, taken as it came; the checksum is noted.
+    s_frame = bytes((0x56, 1, 2, 3, 4))
+    s_frame += bytes(((~sum(s_frame)) & 0xFF,))
+    assert evaluate(Protocol.S, 0x56, s_frame).as_dict() == {
+        "result": "answer",
+        "data": "56 01 02 03 04 9F",
+        "length": 4,
+        "checksum_ok": True,
+    }
+    assert evaluate(Protocol.S, 0x56, s_frame[:-1] + b"\x00").checksum_ok is False
     s_answer = evaluate(Protocol.S, 0x53, bytes(18))
     assert s_answer == SurveyEntry(register=0x53, result="answer", data=bytes(18))
+
+
+def test_extra_registers() -> None:
+    """Valid answers not polled; in protocol S a wrong checksum is accepted."""
+    survey = {
+        "registers": {
+            "00": {"result": "answer", "length": 13, "checksum_ok": True},
+            "10": {"result": "answer", "length": 17, "checksum_ok": False},
+            "20": {"result": "answer", "data": "40"},
+            "30": {"result": "nak"},
+            "60": {"result": "answer", "length": 16, "checksum_ok": True},
+        }
+    }
+    assert extra_registers(survey, Protocol.I, {0x60}) == {0x00: 13}
+    assert extra_registers(survey, Protocol.S, {0x60}) == {0x00: 13, 0x10: 17}
 
 
 def test_survey_order_and_timing() -> None:

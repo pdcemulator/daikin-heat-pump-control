@@ -22,6 +22,39 @@ def _frame(register: int) -> Frame:
     return Frame(register=register, payload=b"", raw=b"")
 
 
+def test_extra_registers() -> None:
+    """Extra registers queue up at their own interval and fail quietly."""
+    scheduler = UartScheduler(Protocol.I, [0x10])
+    scheduler.set_extra([0x10, 0x62], interval_ms=60_000)
+    assert scheduler.extra == [0x62]
+    assert scheduler.next_request(0) == request(Protocol.I, 0x10)
+    scheduler.handle_frame(10, _frame(0x10))
+    assert scheduler.next_request(20) == request(Protocol.I, 0x62)
+    scheduler.handle_frame(30, _frame(0x62))
+    assert scheduler.next_request(5020) == request(Protocol.I, 0x10)
+    scheduler.handle_frame(5030, _frame(0x10))
+    assert scheduler.next_request(10040) == request(Protocol.I, 0x10)
+    scheduler.handle_frame(10050, _frame(0x10))
+    assert scheduler.next_request(60040) == request(Protocol.I, 0x62)
+    assert scheduler.handle_failure() is None
+    now = 60040
+    while not scheduler.is_failed(0x62) and now < 400_000:
+        now += 6000
+        scheduler.next_request(now)
+        assert scheduler.open is not None
+        if scheduler.open.register == 0x62:
+            assert scheduler.handle_failure() is None
+        else:
+            scheduler.handle_frame(now, _frame(0x10))
+    assert scheduler.is_failed(0x62)
+    assert not scheduler.all_failed
+    assert scheduler.diagnostics()["registers"]["62"]["extra"] is True
+    scheduler.clear_extra()
+    assert scheduler.extra == []
+    assert scheduler.open is None or scheduler.open.register == 0x10
+    assert list(scheduler.registers) == [0x10]
+
+
 def test_order_and_interval() -> None:
     """One request at a time; due 5 s after the answer; oldest sent first."""
     scheduler = UartScheduler(Protocol.I, [0x10, 0x20, 0x10])

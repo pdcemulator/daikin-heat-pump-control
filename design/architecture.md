@@ -390,8 +390,11 @@ verwendet, wenn eingeschickte Logs sie belegen.
     Leseanfragen.
   - Je Register wird gespeichert: `answer` (rohe Bytes, hex), `nak` oder `none` (keine Antwort);
     gesammelt wird bis 300 ms nach dem letzten Byte, höchstens 1 s ab dem Senden (im S-Protokoll
-    gibt es kein Längenbyte, daher roh statt geparst). Gültige I-Frames tragen zusätzlich Länge und
-    Prüfsumme in Ordnung ja/nein.
+    gibt es kein Längenbyte, daher roh statt geparst). Zusätzlich je Antwort `length` und
+    `checksum_ok`: bei I aus dem Längenbyte, wenn der Frame mit `40 <reg>` beginnt und vollständig
+    ist; bei S, wenn das erste Byte das angefragte Register ist: `length` = gesammelte Bytes ohne
+    Register und Prüfsumme, das letzte Byte als Prüfsumme (SumAndInvert wie bei I). Sonst fehlen
+    beide. `length` ist bei beiden Protokollen die Länge der Nutzdaten.
   - Dauer: 256 × (Antwort ~0,1–0,3 s bzw. 1 s ohne Antwort), höchstens etwa 5 min; Fortschritt im
     Panel, Abbrechen möglich. Danach läuft die normale Abfrage weiter, in einer Langzeitaufzeichnung
     zusätzlich mit den Registern, die geantwortet haben (Zusatzregister, 6.2 und 10.2).
@@ -670,7 +673,9 @@ und ohne Firmware-Änderung.
 - Eine Zeile: `bus`, `dir` (`rx`, `tx` oder `event`), `time` (HA-Uhr in ms, aus dem ESP-Zeitstempel
   zurückgerechnet), `esp` (ESP-Zeit in ms), bei Frames `data` (hex; CAN zusätzlich `can_id`), dazu
   `values` (dekodierte Werte: `key`, `name` = Übersetzungsschlüssel des Entity-Namens oder leer,
-  `value` als Text mit Einheit) und bei Ereignissen `event` mit `key`/`register`/`count`.
+  `value` als Text mit Einheit, `unconfirmed: true` bei einem Wert eines Zusatzregisters, den das
+  Profil nur als unbestätigt kennt; die Liste zeigt dahinter „(?)“) und bei Ereignissen `event` mit
+  `key`/`register`/`count`.
   Ereignisse: `unknown` (CAN-Frame ohne abgefragten Wert), `implausible`, `no_answer`,
   `no_read_back`, `checksum` (S-Frame mit falscher Prüfsumme, trotzdem genutzt), `dropped`
   (verworfene UART-Bytes, auch I-Frames mit falscher Prüfsumme), `nak`, `short_payload`, `overflow`
@@ -728,10 +733,12 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   geschrieben, sobald sie fertig ist; die Zeilen warten so lange.
 - Zusatzregister (Ziel: Heizen, Warmwasser und Abtauen mit möglichst allen Registern des Geräts):
   - Nach der Bestandsaufnahme dieser Aufzeichnung sind Zusatzregister alle Register mit gültiger
-    Antwort (I: Länge und Prüfsumme in Ordnung; S: Prüfsumme in Ordnung), die nicht regulär
+    Antwort, die nicht regulär
     abgefragt werden. Regulär = was die aktiven Entities brauchen (6.2); eine vom Nutzer
-    deaktivierte Entity macht ihr Register also zum Zusatzregister. NAK und „keine Antwort“ zählen
-    nicht.
+    deaktivierte Entity macht ihr Register also zum Zusatzregister. Gültig: I mit `length` und
+    `checksum_ok`; S mit `length` (das erste Byte ist das Register), `checksum_ok` wird nicht
+    verlangt, weil S-Frames mit falscher Prüfsumme wie im Normalbetrieb genutzt werden (Ereignis
+    `checksum`). NAK, „keine Antwort“ und Antworten ohne `length` zählen nicht.
   - Sie laufen mit festem Intervall 60 s im UART-Planer (6.2) bis zum Ende der Aufzeichnung (jeder
     Grund, auch Entladen und Stopp von HA); danach nur noch die regulären Register.
   - Ohne Bestandsaufnahme dieser Aufzeichnung (kein UART, nicht Master, Protokoll unbekannt, eine
@@ -744,7 +751,7 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   - Nur UART. Beim CAN gibt es keine Bestandsaufnahme und keine Zusatzregister.
   - Datei: `recording.extra` = `{"registers": ["00", "10", …], "interval_s": 60}` bzw.
     `{"registers": [], "skipped": "<Grund>"}` (`no_uart`, `not_master`, `no_protocol`, `busy`,
-    `cancelled`), geschrieben mit dem Kopf. Liste: in der Zeile der laufenden Aufzeichnung unter
+    `unavailable`, `cancelled`), geschrieben mit dem Kopf. Liste: in der Zeile der laufenden Aufzeichnung unter
     „läuft bis …“ „+ n Zusatzregister (1/min)“.
 - Datei: Zeilen alle 10 s angehängt an `<config>/daikin_heat_pump_control/recordings/<id>.part`
   (id = Startzeit UTC `YYYYMMDDTHHMMSSZ`), am Ende komprimiert zu `<id>.json.gz` im Format des

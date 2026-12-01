@@ -29,7 +29,8 @@ class SurveyEntry:
     register: int
     result: str
     data: bytes = b""
-    # Protocol I: length of the payload and whether the checksum is right.
+    # Length of the payload and whether the checksum is right; in protocol S
+    # the answer is taken as it came, from the register byte to the checksum.
     length: int | None = None
     checksum_ok: bool | None = None
 
@@ -54,13 +55,23 @@ def _i_frame(data: bytes, register: int) -> tuple[int, bool] | None:
     return total - 4, checksum(data[: total - 1]) == data[total - 1]
 
 
+def _s_frame(data: bytes, register: int) -> tuple[int, bool] | None:
+    """Return payload length and checksum state of an S answer of the register."""
+    if len(data) < 2 or data[0] != register:
+        return None
+    return len(data) - 2, checksum(data[:-1]) == data[-1]
+
+
 def evaluate(protocol: Protocol, register: int, data: bytes) -> SurveyEntry:
     """Return the entry for the bytes received after the request of a register."""
     if not data:
         return SurveyEntry(register=register, result=NO_ANSWER)
     if data == NAK:
         return SurveyEntry(register=register, result=REFUSED)
-    if protocol is Protocol.I and (frame := _i_frame(data, register)) is not None:
+    frame = (
+        _i_frame(data, register) if protocol is Protocol.I else _s_frame(data, register)
+    )
+    if frame is not None:
         length, checksum_ok = frame
         return SurveyEntry(
             register=register,

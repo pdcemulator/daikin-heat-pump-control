@@ -16,6 +16,8 @@ export interface DebugValue {
   /** Translation key of the entity name, empty without an entity. */
   name: string;
   value: string;
+  /** True for a value of the table that this unit has not shown yet. */
+  unconfirmed?: boolean;
 }
 
 /** A line of the bus log (WebSocket `debug/subscribe`). */
@@ -122,7 +124,7 @@ export function formatLine(
   let text = parts.join(" ");
   for (const value of line.values ?? []) {
     const name = (value.name && entityName(value.name)) || value.key;
-    text += ` | ${name}: ${value.value}`;
+    text += ` | ${name}: ${value.value}${value.unconfirmed ? " (?)" : ""}`;
   }
   if (line.event) text += ` | ${eventText(language, line.event)}`;
   return text;

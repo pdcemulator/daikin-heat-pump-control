@@ -929,7 +929,8 @@ var Ye = {
 		can_send_error_invalid: "Keine gültige Leseanfrage.",
 		can_send_error_failed: "Das hat nicht geklappt.",
 		device_from_indoor: "laut Innengerät",
-		device_controller: "Regler"
+		device_controller: "Regler",
+		recording_extra: "+ {count} Zusatzregister (1/min)"
 	}
 }, Xe = {
 	label: {
@@ -1128,7 +1129,8 @@ var Ye = {
 		can_send_error_invalid: "Not a valid read request.",
 		can_send_error_failed: "That did not work.",
 		device_from_indoor: "from the indoor unit",
-		device_controller: "Controller"
+		device_controller: "Controller",
+		recording_extra: "+ {count} extra registers (1/min)"
 	}
 }, Ze = {
 	de: Ye,
@@ -1330,7 +1332,8 @@ var Ye = {
 			can_send_error_invalid: "Requête de lecture non valide.",
 			can_send_error_failed: "Cela n'a pas fonctionné.",
 			device_from_indoor: "selon l'unité intérieure",
-			device_controller: "Régulateur"
+			device_controller: "Régulateur",
+			recording_extra: "+ {count} registres supplémentaires (1/min)"
 		}
 	},
 	it: {
@@ -1530,7 +1533,8 @@ var Ye = {
 			can_send_error_invalid: "Richiesta di lettura non valida.",
 			can_send_error_failed: "Non ha funzionato.",
 			device_from_indoor: "secondo l'unità interna",
-			device_controller: "Regolatore"
+			device_controller: "Regolatore",
+			recording_extra: "+ {count} registri aggiuntivi (1/min)"
 		}
 	}
 };
@@ -2713,7 +2717,7 @@ function Ht(e, t, n = () => "") {
 	let i = r.join(" ");
 	for (let t of e.values ?? []) {
 		let e = t.name && n(t.name) || t.key;
-		i += ` | ${e}: ${t.value}`;
+		i += ` | ${e}: ${t.value}${t.unconfirmed ? " (?)" : ""}`;
 	}
 	return e.event && (i += ` | ${Vt(t, e.event)}`), i;
 }
@@ -3281,6 +3285,7 @@ var Z = class extends k {
       <td class="state">
         ${this.t("running").replace("{end}", this.time(e.ends))}
         ${e.survey ? C`<br />${this.t("survey").replace("{progress}", String(e.survey.progress)).replace("{total}", String(e.survey.total))}` : T}
+        ${e.extra?.registers.length ? C`<br />${this.t("extra").replace("{count}", String(e.extra.registers.length))}` : T}
       </td>
       <td class="contents">
         ${e.goals ? this.renderGoals(e.goals) : this.contents(e.contents)}

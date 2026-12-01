@@ -226,6 +226,7 @@ describe("recordings section", () => {
     expect(row).toContain("42");
     expect(row).toContain("running until");
     expect(row).toContain("Survey of the UART registers 3/256");
+    expect(row).not.toContain("extra registers");
     expect(text(element, "tr.active td.contents").trim()).toBe("–");
     await push(element, hass, {
       ...RUNNING,
@@ -242,6 +243,17 @@ describe("recordings section", () => {
     });
     expect(text(element, "tr.active td.contents").trim()).toBe(
       "Heating 40 min · DHW 1× (20 min) · Defrost 0× (0 min)",
+    );
+    await push(element, hass, {
+      ...RUNNING,
+      active: {
+        ...RUNNING.active!,
+        survey: null,
+        extra: { registers: ["62", "63"], interval_s: 60 },
+      },
+    });
+    expect(text(element, "tr.active td.state")).toContain(
+      "+ 2 extra registers (1/min)",
     );
     expect(
       root(element).querySelector<HTMLSelectElement>(".minutes")!.disabled,

@@ -21,6 +21,8 @@ from homeassistant.core import HomeAssistant
 
 from helpers import ENTRY_ID, daikin_entry, run_bus
 from sim.esp import SimulatedEsp
+from sim.heat_pump import HeatPump
+from sim.indoor import ERGA_0X62, i_frame
 
 PREFIX = "daikin_heat_pump_control/debug"
 STORE = f"daikin_heat_pump_control.{ENTRY_ID}.recordings"
@@ -141,6 +143,8 @@ async def test_record_and_stop(
         "started": item["started"],
         "minutes": 120,
         "until_complete": False,
+        # Every register that answered is polled anyway.
+        "extra": {"registers": [], "interval_s": 60},
     }
     assert data["device"]["indoor_unit"] == "141532"
     assert list(data["device"]["survey"]["registers"]) == ["00", "10", "60", "61"]
@@ -301,7 +305,7 @@ async def test_recover_and_remove(
         },
     }
     head = recording._head(
-        {"outdoor_unit": "x"}, recording.dt_util.utcnow(), 1, until_complete=False
+        {"outdoor_unit": "x"}, recording.dt_util.utcnow(), {"minutes": 1}
     )
     (folder / "20261101T100000Z.part").write_text(head + '\n{"bus":"can"}')
     (folder / "20261103T100000Z.part").write_text("")
@@ -428,3 +432,78 @@ async def test_record_until_complete(
     assert contents["defrost"] == 1
     assert 4 <= contents["defrost_minutes"] <= 5
     assert data["contents"] == contents
+
+
+async def test_extra_registers(
+    hass: HomeAssistant,
+    both_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+    folder: Path,
+) -> None:
+    """Registers that answered in the survey and are not polled run once a minute."""
+    heat_pump.set_uart_frame(ERGA_0X62)
+    heat_pump.set_uart_frame(i_frame(0x63, bytes((1, 2, 3))))
+    with patch(
+        "custom_components.daikin_heat_pump_control.uart_coordinator.RegisterSurvey",
+        partial(RegisterSurvey, registers=(0x60, 0x61, 0x62, 0x63, 0x64)),
+    ):
+        entry = await _setup(hass, can=both_esp, uart=both_esp, options=OPTIONS)
+        await run_bus(hass, freezer, 1, step=0.1)
+        recordings = _recordings(entry)
+        await recordings.async_start(10)
+        await run_bus(hass, freezer, 6, step=0.1)
+    uart = entry.runtime_data.uart
+    assert uart is not None
+    assert uart.extra == [0x62, 0x63]
+    active = recordings.state()["active"]
+    assert active["extra"] == {"registers": ["62", "63"], "interval_s": 60}
+    heat_pump.uart_requests.clear()
+    await run_bus(hass, freezer, 125, step=0.5)
+    requests = heat_pump.uart_requests
+    assert 2 <= requests.count(0x62) <= 3
+    assert 2 <= requests.count(0x63) <= 3
+    assert requests.count(0x60) > 15
+    assert hass.states.get("sensor.daikin_uart_flow_rate") is None
+
+    await recordings.async_stop()
+    assert uart.extra == []
+    assert uart.scheduler.extra == []
+    heat_pump.uart_requests.clear()
+    await run_bus(hass, freezer, 70, step=0.5)
+    assert 0x62 not in heat_pump.uart_requests
+    [item] = recordings.state()["recordings"]
+    data = _read(folder / f"{item['id']}.json.gz")
+    assert data["recording"]["extra"] == {"registers": ["62", "63"], "interval_s": 60}
+    frames = [
+        line
+        for line in data["lines"]
+        if line["bus"] == "uart"
+        and line["dir"] == "rx"
+        and line.get("data", "").startswith("40 62")
+        and "event" not in line
+    ]
+    assert frames
+    flow = next(value for value in frames[0]["values"] if value["key"] == "flow_rate")
+    assert flow["unconfirmed"] is True
+    unknown = [
+        line
+        for line in data["lines"]
+        if line.get("data", "").startswith("40 63")
+        and line.get("event", {}).get("kind") == "unknown"
+    ]
+    assert unknown
+
+
+async def test_extra_registers_skipped(
+    hass: HomeAssistant, can_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
+) -> None:
+    """Without UART or without a survey there are no extra registers."""
+    entry = await _setup(hass, can=can_esp)
+    recordings = _recordings(entry)
+    await recordings.async_start(1)
+    assert recordings.state()["active"]["extra"] == {
+        "registers": [],
+        "skipped": "no_uart",
+    }
+    await recordings.async_stop()

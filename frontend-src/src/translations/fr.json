@@ -195,6 +195,7 @@
     "can_send_error_invalid": "Requête de lecture non valide.",
     "can_send_error_failed": "Cela n'a pas fonctionné.",
     "device_from_indoor": "selon l'unité intérieure",
-    "device_controller": "Régulateur"
+    "device_controller": "Régulateur",
+    "recording_extra": "+ {count} registres supplémentaires (1/min)"
   }
 }

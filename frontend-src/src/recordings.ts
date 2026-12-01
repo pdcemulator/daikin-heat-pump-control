@@ -75,6 +75,12 @@ export interface RecordingState {
     master?: boolean;
     lines: number;
     survey: { progress: number; total: number } | null;
+    /** Extra UART registers asked once a minute, or why there are none. */
+    extra?: {
+      registers: string[];
+      interval_s?: number;
+      skipped?: string;
+    } | null;
   } | null;
   recordings: RecordingItem[];
   max: number;
@@ -303,6 +309,14 @@ export class DaikinDebuggerRecordings extends LitElement {
             ? html`<br />${this.t("survey")
                   .replace("{progress}", String(active.survey.progress))
                   .replace("{total}", String(active.survey.total))}`
+            : nothing
+        }
+        ${
+          active.extra?.registers.length
+            ? html`<br />${this.t("extra").replace(
+                  "{count}",
+                  String(active.extra.registers.length),
+                )}`
             : nothing
         }
       </td>

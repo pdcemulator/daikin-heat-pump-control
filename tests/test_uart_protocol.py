@@ -97,6 +97,11 @@ def test_s_frames() -> None:
     assert frame.register == 0x55
     assert frame.payload == S_0X55[1:-1]
     assert frame.checksum_ok
+    # Further registers get the length measured in the survey.
+    parser.s_lengths = {0x56: 4}
+    assert [event.frame.raw for event in parser.feed(bytes((0x56, 1, 2, 3)))] == [
+        bytes((0x56, 1, 2, 3))
+    ]
 
     bad = bytearray(s_frame(0x50, b"\x01\x02\x03\x04"))
     assert len(bad) == 6

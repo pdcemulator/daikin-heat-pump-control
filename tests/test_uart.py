@@ -1,5 +1,6 @@
 """Tests for the UART values against the simulated indoor unit."""
 
+from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -7,6 +8,8 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
 from syrupy.assertion import SnapshotAssertion
 
+from custom_components.daikin_heat_pump_control.const import Bus
+from custom_components.daikin_heat_pump_control.debug import bus_log
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -274,6 +277,35 @@ async def test_s_protocol(
     assert _state(hass, "binary_sensor.daikin_uart_circulation_pump") == "on"
     assert _state(hass, "binary_sensor.daikin_uart_hot_water_priority") == "off"
     assert hass.states.get("sensor.daikin_uart_outdoor_air_temperature") is None
+
+
+async def test_extra_registers_in_protocol_s(
+    hass: HomeAssistant,
+    uart_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Extra S registers use the measured length; a wrong checksum is only marked."""
+    load_s(heat_pump)
+    heat_pump.uart_registers[0x57] = bytes((1, 2, 3))
+    heat_pump.uart_bad_checksum.add(0x57)
+    entry = await _setup(hass, uart_esp, "RRLQ008BAV3", "s")
+    await _run(hass, freezer, FULL_POLL)
+    uart = entry.runtime_data.uart
+    assert uart is not None
+    lines: list[dict[str, Any]] = []
+    bus_log(hass).async_subscribe({Bus.UART}, lines.extend)
+    uart.async_set_extra({0x57: 3, 0x53: 16})
+    assert uart.extra == [0x57]
+    assert uart.parser.s_lengths == {0x57: 5}
+    await _run(hass, freezer, 70)
+    assert heat_pump.uart_requests.count(0x57) >= 2
+    extra = [line for line in lines if line.get("data", "").startswith("57 01 02 03")]
+    assert extra
+    assert extra[0]["event"] == {"kind": "checksum"}
+    assert _state(hass, TV) == "29.5"
+    uart.async_clear_extra()
+    assert uart.parser.s_lengths == {}
 
 
 async def test_detect_i(

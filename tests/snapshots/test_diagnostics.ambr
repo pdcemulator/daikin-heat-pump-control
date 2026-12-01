@@ -903,6 +903,7 @@
         'registers': dict({
           '00': dict({
             'answers': 0,
+            'extra': False,
             'failed': False,
             'failures': 0,
             'last_answer': None,
@@ -911,6 +912,7 @@
           }),
           '10': dict({
             'answers': 0,
+            'extra': False,
             'failed': False,
             'failures': 0,
             'last_answer': None,
@@ -919,6 +921,7 @@
           }),
           '20': dict({
             'answers': 0,
+            'extra': False,
             'failed': False,
             'failures': 0,
             'last_answer': None,
@@ -927,6 +930,7 @@
           }),
           '21': dict({
             'answers': 0,
+            'extra': False,
             'failed': False,
             'failures': 0,
             'last_answer': None,
@@ -935,6 +939,7 @@
           }),
           '30': dict({
             'answers': 0,
+            'extra': False,
             'failed': False,
             'failures': 0,
             'last_answer': None,
@@ -943,6 +948,7 @@
           }),
           '60': dict({
             'answers': 0,
+            'extra': False,
             'failed': False,
             'failures': 0,
             'last_answer': None,
@@ -951,6 +957,7 @@
           }),
           '61': dict({
             'answers': 0,
+            'extra': False,
             'failed': False,
             'failures': 0,
             'last_answer': None,

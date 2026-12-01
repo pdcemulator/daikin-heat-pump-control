@@ -152,14 +152,40 @@ def needed_values(values: dict[str, ActiveValue], active: Iterable[str]) -> set[
     return {key for key in needed if key in values}
 
 
-def _log_value(active: ActiveValue, state: UartState) -> dict[str, str]:
-    """Return a decoded value for the debug log."""
+def _log_value(active: ActiveValue, state: UartState) -> dict[str, Any]:
+    """Return a decoded value for the debug log; unconfirmed values are marked."""
     value = active.value
     platform = "sensor" if value.platform is Platform.ENUM else value.platform.value
     name = entity_name_key(platform, value.translation_key or value.key)
-    return value_entry(
+    entry: dict[str, Any] = value_entry(
         value.key, name, format_state(state, value.unit, value.precision)
     )
+    if active.status is Status.UNCONFIRMED:
+        entry["unconfirmed"] = True
+    return entry
+
+
+def extra_registers(
+    survey: dict[str, Any], protocol: Protocol, polled: Iterable[int]
+) -> dict[int, int]:
+    """Return register -> payload length of the valid answers of a survey not polled.
+
+    Valid is an answer with a length; in protocol I also with the right
+    checksum. In protocol S a wrong checksum is accepted as in normal polling.
+    """
+    polled = set(polled)
+    extra: dict[int, int] = {}
+    for key, entry in survey.get("registers", {}).items():
+        register = int(key, 16)
+        length = entry.get("length")
+        if register in polled or entry.get("result") != "answer":
+            continue
+        if not isinstance(length, int):
+            continue
+        if protocol is Protocol.I and entry.get("checksum_ok") is not True:
+            continue
+        extra[register] = length
+    return dict(sorted(extra.items()))
 
 
 class UartCoordinator:
@@ -204,6 +230,8 @@ class UartCoordinator:
         self._by_register: dict[int, list[ActiveValue]] = defaultdict(list)
         for value in self._polled.values():
             self._by_register[value.layout.register].append(value)
+        # Extra registers of a long recording: their values are only logged.
+        self._extra: dict[int, list[ActiveValue]] = {}
         self._detector = ProtocolDetector()
         # Answer read along while another instance polls and no protocol is known.
         self._listened = bytearray()
@@ -485,8 +513,11 @@ class UartCoordinator:
             _LOGGER.info("UART protocol I confirmed by an answer")
             self._detected(Protocol.I)
             return
+        if frame.register in self._extra:
+            self._handle_extra(timestamp, frame)
+            return
         decoded: set[str] = set()
-        values: list[dict[str, str]] = []
+        values: list[dict[str, Any]] = []
         short: list[str] = []
         for active in self._by_register.get(frame.register, ()):
             if not active.layout.fits(frame.payload):
@@ -510,12 +541,73 @@ class UartCoordinator:
             self._log_frame(self._lines, timestamp, frame, values, short)
         self._update_circuit(decoded, changed)
 
+    def _handle_extra(self, timestamp: int, frame: Frame) -> None:
+        """Log an answer of an extra register; no entity changes."""
+        if (lines := self._lines) is None:
+            return
+        values: list[dict[str, Any]] = []
+        short: list[str] = []
+        for active in self._extra[frame.register]:
+            if not active.layout.fits(frame.payload):
+                short.append(active.key)
+                continue
+            state = decode(active.value, active.layout, frame.payload, self.unit)
+            values.append(_log_value(active, state))
+        self._log_frame(lines, timestamp, frame, values, short)
+
+    @callback
+    def async_set_extra(self, registers: dict[int, int]) -> None:
+        """Ask further registers once a minute; register -> payload length.
+
+        Their answers are logged with the values the table knows for the
+        unit, but change no entity.
+        """
+        self.async_clear_extra()
+        if self.protocol is None:
+            return
+        extra = {
+            register: length
+            for register, length in registers.items()
+            if register not in self._by_register
+        }
+        self._extra = {
+            register: [
+                value
+                for value in self.values.values()
+                if value.layout.register == register
+            ]
+            for register in extra
+        }
+        if self.protocol is Protocol.S:
+            self.parser.s_lengths = {
+                register: length + 2 for register, length in extra.items()
+            }
+        self.scheduler.set_extra(extra)
+        self.channel.async_request_exchange()
+
+    @callback
+    def async_clear_extra(self) -> None:
+        """Stop asking the extra registers."""
+        self._extra = {}
+        self.parser.s_lengths = {}
+        self.scheduler.clear_extra()
+
+    @property
+    def extra(self) -> list[int]:
+        """Return the extra registers being asked."""
+        return sorted(self._extra)
+
+    @property
+    def polled_registers(self) -> set[int]:
+        """Return the registers the entities need."""
+        return set(self._by_register)
+
     @staticmethod
     def _log_frame(
         lines: LineBuilder,
         timestamp: int,
         frame: Frame,
-        values: list[dict[str, str]],
+        values: list[dict[str, Any]],
         short: list[str],
     ) -> None:
         event: dict[str, Any] | None = None

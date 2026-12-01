@@ -195,6 +195,7 @@
     "can_send_error_invalid": "Not a valid read request.",
     "can_send_error_failed": "That did not work.",
     "device_from_indoor": "from the indoor unit",
-    "device_controller": "Controller"
+    "device_controller": "Controller",
+    "recording_extra": "+ {count} extra registers (1/min)"
   }
 }

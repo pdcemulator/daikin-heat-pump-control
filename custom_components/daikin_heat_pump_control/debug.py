@@ -83,7 +83,7 @@ class LineBuilder:
         data: bytes,
         *,
         can_id: int | None = None,
-        values: Iterable[dict[str, str]] = (),
+        values: Iterable[dict[str, Any]] = (),
         event: dict[str, Any] | None = None,
     ) -> None:
         """Add a sent or received frame."""

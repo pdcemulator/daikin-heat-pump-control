@@ -1,10 +1,14 @@
 """Polling of the indoor unit registers.
 
 Only one request is open at a time. A request is lost without an answer
-within 3 s. A register is due 5 s after its last valid answer; of the due
-registers the one sent longest ago goes first. After three failures in a row
-(NAK, no answer, bad frame) a register counts as failed and is only asked
-every 10 minutes until it answers again. Times are ESP milliseconds.
+within 3 s. A register is due its interval after its last valid answer (5 s
+for the polled registers); of the due registers the one sent longest ago goes
+first. After three failures in a row (NAK, no answer, bad frame) a register
+counts as failed and is only asked every 10 minutes until it answers again.
+
+Extra registers (during a long recording) queue up the same way with their
+own interval; they do not count for `all_failed` and fail without a warning.
+Times are ESP milliseconds.
 """
 
 from collections.abc import Iterable
@@ -18,6 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 
 ANSWER_TIMEOUT_MS: Final = 3000
 POLL_INTERVAL_MS: Final = 5000
+EXTRA_INTERVAL_MS: Final = 60_000
 FAILED_INTERVAL_MS: Final = 600_000
 FAILURES_UNTIL_FAILED: Final = 3
 
@@ -27,6 +32,8 @@ class RegisterState:
     """Polling state of one register."""
 
     register: int
+    interval_ms: int = POLL_INTERVAL_MS
+    extra: bool = False
     last_sent: int | None = None
     last_answer: int | None = None
     failures: int = 0
@@ -64,6 +71,29 @@ class UartScheduler:
         }
         self.open: OpenRequest | None = None
 
+    @property
+    def extra(self) -> list[int]:
+        """Return the extra registers."""
+        return [state.register for state in self.registers.values() if state.extra]
+
+    def set_extra(
+        self, registers: Iterable[int], interval_ms: int = EXTRA_INTERVAL_MS
+    ) -> None:
+        """Ask further registers at their own interval; polled ones stay as they are."""
+        self.clear_extra()
+        for register in registers:
+            if register not in self.registers:
+                self.registers[register] = RegisterState(
+                    register, interval_ms=interval_ms, extra=True
+                )
+
+    def clear_extra(self) -> None:
+        """Stop asking the extra registers."""
+        for register in self.extra:
+            del self.registers[register]
+        if self.open is not None and self.open.register not in self.registers:
+            self.open = None
+
     def reset(self) -> None:
         """Forget the open request and the times after a connection loss."""
         self.open = None
@@ -74,9 +104,8 @@ class UartScheduler:
     @property
     def all_failed(self) -> bool:
         """Return True if every polled register failed."""
-        return bool(self.registers) and all(
-            state.failed for state in self.registers.values()
-        )
+        polled = [state for state in self.registers.values() if not state.extra]
+        return bool(polled) and all(state.failed for state in polled)
 
     def is_failed(self, register: int) -> bool:
         """Return True if a register currently counts as failed."""
@@ -95,7 +124,7 @@ class UartScheduler:
             self.open = None
         if state is None:
             return False
-        recovered = state.failed
+        recovered = state.failed and not state.extra
         state.last_answer = timestamp
         state.failures = 0
         state.answers += 1
@@ -125,6 +154,9 @@ class UartScheduler:
         state.failures += 1
         if state.failures != FAILURES_UNTIL_FAILED:
             return None
+        if state.extra:
+            _LOGGER.debug("Extra UART register 0x%02X does not answer", register)
+            return None
         _LOGGER.warning(
             "UART register 0x%02X does not answer; asking again every %d minutes",
             register,
@@ -143,7 +175,7 @@ class UartScheduler:
             return (
                 state.last_sent is None or now - state.last_sent >= FAILED_INTERVAL_MS
             )
-        return state.last_answer is None or now - state.last_answer > POLL_INTERVAL_MS
+        return state.last_answer is None or now - state.last_answer > state.interval_ms
 
     def next_request(self, now: int) -> bytes | None:
         """Return the next request to send, if any is due."""
@@ -177,6 +209,7 @@ class UartScheduler:
                     "lost": state.lost,
                     "failures": state.failures,
                     "failed": state.failed,
+                    "extra": state.extra,
                 }
                 for state in self.registers.values()
             },

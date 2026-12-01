@@ -47,6 +47,7 @@ from .logic.recording_goals import (
     RecordingGoals,
     pump_state,
 )
+from .uart.scheduler import EXTRA_INTERVAL_MS
 
 if TYPE_CHECKING:
     from .runtime import DaikinConfigEntry
@@ -56,6 +57,7 @@ _LOGGER = logging.getLogger(__name__)
 MINUTES: Final = (1, 10, 30, 60, 120, 300)
 MAX_MINUTES: Final = max(MINUTES)
 UNTIL_COMPLETE_MINUTES: Final = 24 * 60
+EXTRA_INTERVAL_S: Final = EXTRA_INTERVAL_MS // 1000
 MAX_RECORDINGS: Final = 5
 FLUSH_INTERVAL: Final = timedelta(seconds=10)
 NOTIFY_DELAY: Final = 1.0
@@ -99,20 +101,14 @@ _UART_KEYS: Final = (
 )
 
 
-def _head(
-    device: dict[str, Any], started: datetime, minutes: int, until_complete: bool
-) -> str:
+def _head(device: dict[str, Any], started: datetime, recording: dict[str, Any]) -> str:
     """Return the start of a log file up to the opening of `lines`."""
     head = json.dumps(
         {
             "format": LOG_FORMAT,
             "version": LOG_VERSION,
             "exported": started.isoformat(),
-            "recording": {
-                "started": started.isoformat(),
-                "minutes": minutes,
-                "until_complete": until_complete,
-            },
+            "recording": recording,
             "device": device,
         },
         ensure_ascii=False,
@@ -169,6 +165,8 @@ class _Active:
     closed: bool = False
     survey: dict[str, Any] | None = None
     goals: RecordingGoals | None = None
+    # Extra UART registers asked during the recording, or why there are none.
+    extra: dict[str, Any] | None = None
     contents: RecordingContents = field(default_factory=RecordingContents)
     unsubs: list[CALLBACK_TYPE] = field(default_factory=list)
 
@@ -263,6 +261,7 @@ class Recordings:
                 "master": active.item["master"],
                 "lines": active.item["lines"],
                 "survey": active.survey,
+                "extra": active.extra,
             },
             "recordings": [item for item in reversed(self.items) if item.get("ended")],
             "max": MAX_RECORDINGS,
@@ -383,11 +382,13 @@ class Recordings:
 
         uart = self.entry.runtime_data.uart
         if uart is None:
+            active.extra = {"registers": [], "skipped": "no_uart"}
             return False
         try:
             uart.async_start_survey(self._on_survey)
         except SurveyError as err:
             _LOGGER.debug("Recording without a new survey: %s", err.code)
+            active.extra = {"registers": [], "skipped": err.code}
             return False
         active.survey = {"progress": 0, "total": 256}
         return True
@@ -405,10 +406,35 @@ class Recordings:
             self._notify_later()
             return
         active.survey = None
+        self._start_extra(active, message)
         self.hass.async_create_task(
             self._async_write_head(active), f"{DOMAIN} recording head"
         )
         self._notify()
+
+    def _start_extra(self, active: _Active, message: dict[str, Any]) -> None:
+        """Ask the registers that answered in the survey and are not polled."""
+        from .uart_coordinator import extra_registers  # noqa: PLC0415
+
+        uart = self.entry.runtime_data.uart
+        if "aborted" in message or uart is None or uart.protocol is None:
+            reason = message.get("aborted", "unavailable")
+            active.extra = {"registers": [], "skipped": reason}
+            return
+        extra = extra_registers(message["survey"], uart.protocol, uart.polled_registers)
+        uart.async_set_extra(extra)
+        active.extra = {
+            "registers": [f"{register:02X}" for register in uart.extra],
+            "interval_s": EXTRA_INTERVAL_S,
+        }
+
+    def _recording(self, active: _Active) -> dict[str, Any]:
+        return {
+            "started": active.started.isoformat(),
+            "minutes": active.minutes,
+            "until_complete": active.goals is not None,
+            "extra": active.extra,
+        }
 
     async def _async_write_head(self, active: _Active) -> None:
         if active.head is not None:
@@ -417,8 +443,7 @@ class Recordings:
         active.head = _head(
             device_info(self.entry, str(integration.version)),
             active.started,
-            active.minutes,
-            active.goals is not None,
+            self._recording(active),
         )
         await self._async_flush(active)
 
@@ -507,13 +532,16 @@ class Recordings:
             and uart.survey_listener == self._on_survey
         ):
             uart.async_cancel_survey()
+        if uart is not None and uart.extra:
+            uart.async_clear_extra()
+        if active.extra is None:
+            active.extra = {"registers": [], "skipped": "cancelled"}
         if active.head is None:
             integration = await async_get_integration(self.hass, DOMAIN)
             active.head = _head(
                 device_info(self.entry, str(integration.version)),
                 active.started,
-                active.minutes,
-                active.goals is not None,
+                self._recording(active),
             )
         await self._async_flush(active, final=True)
         item = active.item

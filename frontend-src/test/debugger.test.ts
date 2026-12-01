@@ -149,6 +149,16 @@ describe("formatting", () => {
     );
   });
 
+  it("marks unconfirmed values", () => {
+    const line: DebugLine = {
+      ...CAN_LINE,
+      values: [
+        { key: "flow_rate", name: "", value: "900 L/h", unconfirmed: true },
+      ],
+    };
+    expect(formatLine(line, "en")).toContain("| flow_rate: 900 L/h (?)");
+  });
+
   it("falls back to the key and shows requests", () => {
     expect(formatLine(CAN_LINE, "en")).toContain("| max_dhw_loading: 60 min");
     expect(formatLine(UART_LINE, "en")).toBe(

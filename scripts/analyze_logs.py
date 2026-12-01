@@ -7,8 +7,11 @@ UART protocol) and writes a Markdown report:
 
 - the surveys of the UART registers side by side (answer with length, NAK or
   no answer), registers that differ between the logs marked;
-- per UART register of the recorded traffic, per byte of the payload: constant
-  (its value) or changing (range and number of different values).
+- per UART register of the recorded traffic (also the extra registers of a long
+  recording), per byte of the payload: constant (its value) or changing (range
+  and number of different values), in all frames and split by the state of
+  the heat pump at the time of the frame (heating, hot water, defrost,
+  standby), taken from the decoded values of the same file.
 
 Usage: python scripts/analyze_logs.py [folder] [--out report.md]
 """
@@ -52,8 +55,10 @@ class Device:
 
     files: list[str] = field(default_factory=list)
     surveys: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # Register -> payloads of the received frames.
-    frames: dict[int, list[bytes]] = field(default_factory=lambda: defaultdict(list))
+    # Register -> (state of the heat pump, payload) of the received frames.
+    frames: dict[int, list[tuple[str, bytes]]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
 
 
 def _text(value: object) -> str:
@@ -74,6 +79,46 @@ def device_key(device: dict[str, Any]) -> DeviceKey:
         protocol=_text(protocol),
         software=_text(device.get("rocon_software")),
     )
+
+
+HEATING = "heating"
+HOT_WATER = "hot_water"
+DEFROST = "defrost"
+STANDBY = "standby"
+UNKNOWN = "unknown"
+STATES = (HEATING, HOT_WATER, DEFROST, STANDBY)
+STATE_TITLES = {
+    HEATING: "Heating",
+    HOT_WATER: "Hot water",
+    DEFROST: "Defrost",
+    STANDBY: "Standby",
+}
+# Kinds of lines whose bytes are no answer of a register.
+NO_FRAME_KINDS = frozenset({"dropped", "detection", "nak", "overflow"})
+
+
+def pump_state(values: dict[tuple[str, str], str]) -> str:
+    """Return the state of the heat pump from the latest decoded values.
+
+    The operating state of CAN wins; without it the UART operating state,
+    3-way valve and defrost bit tell.
+    """
+    can_mode = values.get(("can", "mode_of_operating"))
+    uart_mode = values.get(("uart", "mode_of_operating"))
+    if can_mode == "defrosting" or values.get(("uart", "defrost_operation")) == "on":
+        return DEFROST
+    if can_mode is not None:
+        return {"heating": HEATING, "hot_water": HOT_WATER}.get(can_mode, STANDBY)
+    if uart_mode is not None:
+        if (
+            values.get(("uart", "3_way_valve")) == "hot_water"
+            or uart_mode == "hot_water"
+        ):
+            return HOT_WATER
+        if uart_mode in ("heating", "heating_hot_water"):
+            return HEATING
+        return STANDBY
+    return UNKNOWN
 
 
 def frame_of(data: str, protocol: str) -> tuple[int, bytes] | None:
@@ -112,14 +157,18 @@ def load(folder: Path) -> dict[DeviceKey, Device]:
         device.files.append(name)
         if survey := head.get("survey"):
             device.surveys[name] = survey
+        values: dict[tuple[str, str], str] = {}
         for line in log.get("lines", []):
-            if line.get("bus") != "uart" or line.get("dir") != "rx":
+            bus = line.get("bus")
+            for value in line.get("values") or ():
+                values[(str(bus), str(value.get("key")))] = str(value.get("value"))
+            if bus != "uart" or line.get("dir") != "rx":
                 continue
             kind = (line.get("event") or {}).get("kind")
-            if kind not in (None, "survey_answer") or not line.get("data"):
+            if kind in NO_FRAME_KINDS or not line.get("data"):
                 continue
             if (frame := frame_of(line["data"], key.protocol)) is not None:
-                device.frames[frame[0]].append(frame[1])
+                device.frames[frame[0]].append((pump_state(values), frame[1]))
     return dict(devices)
 
 
@@ -176,19 +225,30 @@ def survey_table(surveys: dict[str, dict[str, Any]]) -> list[str]:
     return lines
 
 
-def byte_rows(payloads: list[bytes]) -> list[str]:
-    """Return per byte of the payloads whether it is constant or changes."""
+def _byte_cell(payloads: list[bytes], index: int) -> str:
+    """Return whether a byte is constant or changes in the payloads."""
+    distinct = sorted({payload[index] for payload in payloads if len(payload) > index})
+    if not distinct:
+        return ""
+    if len(distinct) == 1:
+        return f"constant 0x{distinct[0]:02X}"
+    return f"0x{distinct[0]:02X}..0x{distinct[-1]:02X}, {len(distinct)} values"
+
+
+def byte_rows(frames: list[tuple[str, bytes]]) -> list[str]:
+    """Return per byte whether it is constant or changes: all, then per state."""
+    payloads = [payload for _, payload in frames]
+    by_state = {
+        state: [payload for frame_state, payload in frames if frame_state == state]
+        for state in STATES
+    }
     rows: list[str] = []
     for index in range(max(len(payload) for payload in payloads)):
-        values = [payload[index] for payload in payloads if len(payload) > index]
-        distinct = sorted(set(values))
-        if len(distinct) == 1:
-            rows.append(f"| {index} | constant 0x{distinct[0]:02X} |")
-        else:
-            rows.append(
-                f"| {index} | 0x{distinct[0]:02X}..0x{distinct[-1]:02X}, "
-                f"{len(distinct)} values |"
-            )
+        cells = [
+            _byte_cell(payloads, index),
+            *(_byte_cell(by_state[state], index) for state in STATES),
+        ]
+        rows.append(f"| {index} | {' | '.join(cells)} |")
     return rows
 
 
@@ -203,16 +263,23 @@ def report(devices: dict[DeviceKey, Device]) -> str:
             out += ["### Survey", "", *survey_table(device.surveys), ""]
         else:
             out += ["No survey.", ""]
+        titles = " | ".join(STATE_TITLES[state] for state in STATES)
         for register in sorted(device.frames):
-            payloads = device.frames[register]
-            lengths = sorted({len(payload) for payload in payloads})
+            frames = device.frames[register]
+            lengths = sorted({len(payload) for _, payload in frames})
+            counts = ", ".join(
+                f"{STATE_TITLES[state].lower()} {count}"
+                for state in STATES
+                if (count := sum(1 for frame in frames if frame[0] == state))
+            )
             out += [
-                f"### Register 0x{register:02X}: {len(payloads)} frames, "
+                f"### Register 0x{register:02X}: {len(frames)} frames"
+                f"{f' ({counts})' if counts else ''}, "
                 f"payload {', '.join(map(str, lengths))} bytes",
                 "",
-                "| Byte | Values |",
-                "|---|---|",
-                *byte_rows(payloads),
+                f"| Byte | All | {titles} |",
+                f"|---|---|{'---|' * len(STATES)}",
+                *byte_rows(frames),
                 "",
             ]
     return "\n".join(out).rstrip() + "\n"

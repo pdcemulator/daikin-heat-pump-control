@@ -195,6 +195,7 @@
     "can_send_error_invalid": "Keine gültige Leseanfrage.",
     "can_send_error_failed": "Das hat nicht geklappt.",
     "device_from_indoor": "laut Innengerät",
-    "device_controller": "Regler"
+    "device_controller": "Regler",
+    "recording_extra": "+ {count} Zusatzregister (1/min)"
   }
 }

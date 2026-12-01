@@ -133,6 +133,61 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
     assert "No logs found." in capsys.readouterr().out
 
 
+def test_states(analyze: ModuleType, tmp_path: Path) -> None:
+    """Frames are split by the state of the heat pump at their time."""
+
+    def state(bus: str, key: str, value: str) -> dict[str, Any]:
+        return {
+            "bus": bus,
+            "dir": "rx",
+            "time": 0,
+            "esp": 0,
+            "data": "D2",
+            "values": [{"key": key, "name": "", "value": value}],
+        }
+
+    lines = [
+        _rx(i_frame(0x62, bytes((1,))), event={"kind": "unknown", "register": "62"}),
+        state("can", "mode_of_operating", "heating"),
+        _rx(i_frame(0x62, bytes((2,)))),
+        state("can", "mode_of_operating", "hot_water"),
+        _rx(i_frame(0x62, bytes((3,)))),
+        _rx(i_frame(0x62, bytes((4,)))),
+        state("uart", "defrost_operation", "on"),
+        _rx(i_frame(0x62, bytes((5,)))),
+        state("can", "mode_of_operating", "standby"),
+        state("uart", "defrost_operation", "off"),
+        _rx(i_frame(0x62, bytes((6,)))),
+    ]
+    folder = tmp_path / "devices"
+    folder.mkdir()
+    (folder / "a.json").write_text(_log({"uart_detected_protocol": "i"}, lines))
+    text = analyze.report(analyze.load(folder))
+    assert (
+        "### Register 0x62: 6 frames (heating 1, hot water 2, defrost 1, standby 1), "
+        "payload 1 bytes"
+    ) in text
+    assert "| Byte | All | Heating | Hot water | Defrost | Standby |" in text
+    assert (
+        "| 0 | 0x01..0x06, 6 values | constant 0x02 | 0x03..0x04, 2 values | "
+        "constant 0x05 | constant 0x06 |"
+    ) in text
+    uart_only = [
+        state("uart", "mode_of_operating", "heating_hot_water"),
+        state("uart", "3_way_valve", "hot_water"),
+    ]
+    values: dict[tuple[str, str], str] = {}
+    for line in uart_only:
+        value = line["values"][0]
+        values[("uart", value["key"])] = value["value"]
+    assert analyze.pump_state(values) == "hot_water"
+    values[("uart", "3_way_valve")] = "heating"
+    assert analyze.pump_state(values) == "heating"
+    values[("uart", "mode_of_operating")] = "standby"
+    assert analyze.pump_state(values) == "standby"
+    assert analyze.pump_state({}) == "unknown"
+
+
 def test_ranges(analyze: ModuleType) -> None:
     """Neighbouring registers are joined."""
     assert analyze.ranges(["01", "02", "03", "05", "0A", "0B"]) == "01-03, 05, 0A-0B"

@@ -91,6 +91,8 @@ class FrameParser:
         """Initialize the parser for a protocol."""
         self.protocol = protocol
         self._buffer = bytearray()
+        # Protocol S: lengths of further registers, register byte to checksum.
+        self.s_lengths: dict[int, int] = {}
 
     @property
     def pending(self) -> bytes:
@@ -145,7 +147,7 @@ class FrameParser:
 
     def _take_s(self) -> Event | None:
         buffer = self._buffer
-        total = s_frame_length(buffer[0])
+        total = self.s_lengths.get(buffer[0]) or s_frame_length(buffer[0])
         if len(buffer) < total:
             return None
         raw = bytes(buffer[:total])
