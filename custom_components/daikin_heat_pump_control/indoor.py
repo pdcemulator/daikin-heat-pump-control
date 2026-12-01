@@ -93,6 +93,7 @@ INDOOR_UNITS: Final[tuple[IndoorUnit, ...]] = (
         type="16 kW",
         generation="Altherma",
         tank_litres=477,
+        protocol="i",
     ),
 )
 

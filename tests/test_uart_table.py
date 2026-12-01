@@ -264,9 +264,20 @@ def test_entities_per_profile() -> None:
 def test_indoor_protocol() -> None:
     """Only indoor units with logs have a protocol."""
     assert indoor_protocol("141532") == "i"
+    assert indoor_protocol("EHSX16P50BB") == "i"
     assert indoor_protocol("141575-01") is None
     assert indoor_protocol("999999") is None
     assert indoor_protocol(None) is None
+
+
+def test_erlq016caw1_profile() -> None:
+    """The outdoor registers of the ERLQ016CAW1 are confirmed; 0x62 is not there."""
+    entities = uart_entities(OUTDOOR_UNIT_PROFILES["ERLQ016CAW1"], Protocol.I)
+    assert entities["fan_speed"] is True
+    assert entities["refrigerant_pressure"] is True
+    assert entities["inv_prim_current"] is True
+    assert entities["voltage"] is False
+    assert "flow_rate" not in entities
 
 
 def test_resolve_protocol() -> None:

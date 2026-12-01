@@ -685,7 +685,14 @@ OUTDOOR_UNIT_PROFILES: Final[dict[str, OutdoorUnit]] = {
         _unit("RRLQ006CAV3", _CAV3_WITHOUT_0X62),
         _unit("RRLQ008CAV3", _CAV3),
         _unit("RRLQ011CAW1", _UNCONFIRMED, fan_factor=100.0),
-        _unit("ERLQ016CAW1", _UNCONFIRMED, series=ALTHERMA_LT, fan_factor=100.0),
+        # With an EHSX16P50BB: all outdoor registers but 0x62 seen in real
+        # frames through heating, hot water and defrost; 0x62 answers NAK.
+        _unit(
+            "ERLQ016CAW1",
+            _CAV3_WITHOUT_0X62,
+            series=ALTHERMA_LT,
+            fan_factor=100.0,
+        ),
         *(
             _unit(model, _ERGA_E, series=ALTHERMA_3_R, refrigerant=Refrigerant.R32)
             for model in ("ERGA04EAV3", "ERGA06EAV3", "ERGA08EAV3", "ERGA08EAV3H")
