@@ -177,6 +177,23 @@ def _entity_platform(platform: Platform) -> str | None:
     return "sensor" if platform is Platform.ENUM else platform.value
 
 
+def answer_values(frame: CanFrame) -> list[dict[str, str]]:
+    """Return the table values a received frame carries, decoded as log values."""
+    values: list[dict[str, str]] = []
+    for value in CAN_VALUES:
+        if not value.register.accepts(frame):
+            continue
+        decoded = value.decode(frame.data)
+        text = (
+            "—"
+            if decoded is None
+            else format_state(decoded.state, value.unit, value.precision)
+        )
+        name = entity_name_key(_entity_platform(value.platform), value.key)
+        values.append(value_entry(value.key, name, text))
+    return values
+
+
 def _same(first: object, second: object) -> bool:
     if isinstance(first, float) and isinstance(second, float):
         return math.isclose(first, second, abs_tol=1e-6)

@@ -10,9 +10,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import async_get_integration
 
 from .bridge.client import BridgeError
+from .can.protocol import OWN_ID, ReadRequestError, parse_read_request
 from .const import DOMAIN, Bus
+from .coordinator import answer_values
 from .dashboard import dashboard_entities, info_rows
-from .debug import Line, bus_log
+from .debug import Line, bus_log, dev_instance
 from .device import device_info, master_status
 from .panel import APPEARANCE_SCHEMA
 from .recording import MINUTES, RecordingError, Recordings
@@ -37,6 +39,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_recording_start)
     websocket_api.async_register_command(hass, ws_recording_stop)
     websocket_api.async_register_command(hass, ws_recording_delete)
+    websocket_api.async_register_command(hass, ws_can_send)
 
 
 def _loaded_entry(
@@ -178,6 +181,7 @@ async def ws_debug_info(
         {
             "buses": [bus.value for bus in Bus if bus in entry.runtime_data.channels],
             "device": device_info(entry, str(integration.version)),
+            "dev": dev_instance(),
         },
     )
 
@@ -308,3 +312,59 @@ async def ws_recording_delete(
         connection.send_error(msg["id"], err.code, f"Recording not deleted: {err.code}")
         return
     connection.send_result(msg["id"])
+
+
+# HomeAssistantError translation keys of a raw frame and their error codes.
+_SEND_ERRORS: Final = {
+    "not_master": "not_master",
+    "bus_unavailable": "unavailable",
+    "raw_not_sent": "not_sent",
+}
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/can/send",
+        probatio.Required("data"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_can_send(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send a CAN read request (development builds only); return the answer."""
+    if not dev_instance():
+        connection.send_error(msg["id"], "not_dev", "Only in a development build")
+        return
+    if (entry := _loaded_entry(hass, connection, msg["id"])) is None:
+        return
+    if (coordinator := entry.runtime_data.can) is None:
+        connection.send_error(msg["id"], "no_can", "No CAN bus set up")
+        return
+    try:
+        data = parse_read_request(msg["data"])
+    except ReadRequestError as err:
+        connection.send_error(msg["id"], "invalid", err.code)
+        return
+    try:
+        answer = await coordinator.async_send_raw(data)
+    except HomeAssistantError as err:
+        code = _SEND_ERRORS.get(err.translation_key or "", "not_sent")
+        connection.send_error(msg["id"], code, str(err))
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "sent": f"{OWN_ID:03X}#{data.hex(' ').upper()}",
+            "answer": None
+            if answer is None
+            else {
+                "can_id": f"{answer.can_id:03X}",
+                "data": answer.data.hex(" ").upper(),
+                "values": answer_values(answer),
+            },
+        },
+    )

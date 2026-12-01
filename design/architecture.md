@@ -262,6 +262,22 @@ testbar.
   abgelaufen ist, ergibt den Befund, die folgenden Prüfungen laufen dann nicht. Attribut `finding`
   (`dhw_valve_defect`, `bypass_valve_defect`, `low_temperature_spread`, `missing_flow` oder leer),
   der Zustand bleibt der Fehlercode. Offsets und Grenzwerte im Options-Flow.
+- Softwarestand des Reglers (an der eigenen Anlage mit dem Aufkleber der RoCon BM1 belegt,
+  „BE/BM-366-02 G“):
+  - Register am Regler (0x180): `FA 01 99` Softwarenummer (u16, z. B. 366), `FA 01 9A` Revision
+    (u16, z. B. 2), `FA 02 4B` Index-Buchstabe (die beiden Datenbytes als ASCII, Leerzeichen
+    entfernt, z. B. `20 47` → „G“), `FA C0 B4` Bedeutung unbekannt (u16 roh, z. B. 34). `0x8000`
+    bedeutet „kein Wert“. Der Teilnehmer 0x500 antwortet auf dieselben Register mit `0x8000`; das
+    Bedienteil (0x10A) ist über eine Leseanfrage nicht ansprechbar.
+  - Abfrage über den normalen Planer mit Intervall 1 h (erste Abfrage nach dem Start wie alle
+    Werte), unabhängig davon, ob die Entity aktiv ist; keine Schreibbarkeit.
+  - Zusammengesetzt als Text `<Nummer>-<Revision zweistellig> <Buchstabe>` („366-02 G“); fehlt ein
+    Teil (kein Wert, keine Antwort), entfällt er („366-02“), ohne Nummer gibt es keinen Text.
+  - Diagnose-Entity `controller_software` („Softwarestand Regler“, Sensor ohne Einheit,
+    `entity_category: diagnostic`, standardmäßig aktiv) am Gerät *Daikin CAN*, Attribute `number`,
+    `revision`, `index`, `c0b4`.
+  - Im Kopf jeder Aufzeichnung bzw. jedes Exports (`device.rocon_software` als Text,
+    `device.rocon_c0b4` roh, 6.2.1) und in der Diagnose.
 - Fehlersuche ohne Entities: Dienst `daikin_heat_pump_control.send_raw_can` (1–7 Bytes, empfangene
   Antwort als Dienstantwort), Diagnose-Download mit allen Werten und Rohdaten, Log-Level über HA.
   Der Frame geht unverändert (ohne Auffüllen) mit ID 0x680 über die Warteschlange; Antwort ist der
@@ -305,12 +321,21 @@ testbar.
   keine Abhängigkeit), linear interpoliert, Bereich −65…+71 °C. Ein Test vergleicht mit der bisherigen
   1-K-Tabelle: Abweichung höchstens so groß wie deren Interpolationsfehler. Ist CoolProp nicht nutzbar,
   wird die bisherige Tabelle als Daten übernommen.
-- Abfrage: eine offene Anfrage, verloren nach 3 s, jedes Register 5 s nach der letzten gültigen
-  Antwort erneut, das am längsten nicht gesendete zuerst. Abgefragt werden nur Register, die eine
-  aktive Entity (oder eine Berechnung für eine aktive Entity) braucht. Nach 3 Fehlschlägen in Folge
-  (NAK, keine Antwort, Prüfsummenfehler) gilt ein Register als ausgefallen: es wird nur noch alle
-  10 min angefragt, seine Werte sind `unavailable`, einmal Warnung im Log (Info, sobald es wieder
-  antwortet), Zustand in der Diagnose.
+- Abfrage: eine offene Anfrage, verloren nach 3 s, jedes Register nach seinem Intervall ab der
+  letzten gültigen Antwort erneut, das am längsten nicht gesendete zuerst. Regulär abgefragt werden
+  nur Register, die eine aktive Entity (oder eine Berechnung für eine aktive Entity) braucht,
+  Intervall 5 s. Nach 3 Fehlschlägen in Folge (NAK, keine Antwort, Prüfsummenfehler) gilt ein
+  Register als ausgefallen: es wird nur noch alle 10 min angefragt, seine Werte sind `unavailable`,
+  einmal Warnung im Log (Info, sobald es wieder antwortet), Zustand in der Diagnose.
+- Zusatzregister (nur während einer Langzeitaufzeichnung, 10.2): weitere Register mit festem
+  Intervall 60 s im selben Planer. Sie reihen sich in dieselbe Warteschlange ein (weiter genau eine
+  offene Anfrage, nie gleichzeitig mit einer regulären), ändern keine Entity und keine Verfügbarkeit
+  des Busses (zählen nicht für „alle Register ausgefallen“); ihre Ausfälle folgen derselben Regel
+  (nach 3 Fehlschlägen alle 10 min), ohne Warnung im Log. `UartCoordinator.async_set_extra(…)` setzt
+  sie, `async_clear_extra()` entfernt sie; danach fragt der Planer nur noch die regulären Register.
+  Im Protokoll S hat ein Zusatzregister die in der Bestandsaufnahme gemessene Antwortlänge (der
+  Parser kennt sonst nur die Längen der Tabellenregister); ohne gültige gemessene Länge wird es nicht
+  abgefragt.
 - Berechnet: thermische Leistung roh/geglättet, Spreizung roh/geglättet, Unterkühlung und
   Heißgas-Überhitzung (nur im Heizbetrieb mit laufendem Verdichter, je neuem Außengeräte-Frame).
 
@@ -349,7 +374,8 @@ verwendet, wenn eingeschickte Logs sie belegen.
     gibt es kein Längenbyte, daher roh statt geparst). Gültige I-Frames tragen zusätzlich Länge und
     Prüfsumme in Ordnung ja/nein.
   - Dauer: 256 × (Antwort ~0,1–0,3 s bzw. 1 s ohne Antwort), höchstens etwa 5 min; Fortschritt im
-    Panel, Abbrechen möglich. Danach läuft die normale Abfrage weiter.
+    Panel, Abbrechen möglich. Danach läuft die normale Abfrage weiter, in einer Langzeitaufzeichnung
+    zusätzlich mit den Registern, die geantwortet haben (Zusatzregister, 6.2 und 10.2).
   - Das Ergebnis liegt im Store `daikin_heat_pump_control.<entry_id>.survey` (übersteht Neustarts,
     wird mit dem Eintrag entfernt), steht in der Diagnose und im Log-Export. Eine Instanz ohne
     Master-Status hat keins (die Anfragen sendet nur der Master).
@@ -360,7 +386,8 @@ verwendet, wenn eingeschickte Logs sie belegen.
     kein Protokoll bekannt bzw. Erkennung läuft) oder `unavailable`.
 - Kopf des Log-Exports (`device` neben `lines`): Version der Integration, je Bridge Firmware,
   ESPHome-Version, Busse; Innengerät (`indoor_unit`, `indoor_unit_name`); Außengerät; Protokoll-Option und
-  erkanntes Protokoll; Master ja/nein; die Bestandsaufnahme (Zeitpunkt, Protokoll und je Register
+  erkanntes Protokoll; Master ja/nein; Softwarestand des Reglers (`rocon_software`, `rocon_c0b4`,
+  6.1; `null` ohne CAN oder solange nicht gelesen); die Bestandsaufnahme (Zeitpunkt, Protokoll und je Register
   das Ergebnis). Ihn liefert `debug/info` als `device`. Der Debugger zeigt ihn nicht in der Liste;
   er steht im Export und am Anfang der Kopie (drei Textzeilen; ohne Bestandsaufnahme der Hinweis,
   dass sie zu Beginn jeder Langzeitaufzeichnung läuft). Endet eine Aufzeichnung, liest das Panel den
@@ -368,8 +395,8 @@ verwendet, wenn eingeschickte Logs sie belegen.
 - Auswertung (nicht Teil der Integration): eingeschickte Exporte liegen unter `data/devices/` im Repo
   (per `.gitignore` ausgeschlossen, also nicht veröffentlicht). `scripts/analyze_logs.py` liest alle
   `*.json` darunter (rekursiv) und schreibt einen Bericht in Markdown (stdout oder `--out`):
-  - je Gerätekombination (Innengerät, Außengerät, Protokoll; bei Logs einer Vorversion der Freitext
-    des Innengeräts) die Dateien;
+  - je Gerätekombination (Innengerät, Außengerät, Protokoll, Softwarestand des Reglers; bei Logs
+    einer Vorversion der Freitext des Innengeräts) die Dateien;
   - die Bestandsaufnahmen nebeneinander: je Register Antwort (Länge) / NAK / keine, Unterschiede
     zwischen Geräten hervorgehoben;
   - je Register aus dem aufgezeichneten Verkehr (UART-RX-Frames) je Byte der Nutzdaten: konstant
@@ -672,6 +699,26 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
 - Beim Start läuft eine Bestandsaufnahme (6.2.1), wenn diese Instanz sie starten kann (UART, Master,
   Protokoll bekannt, keine andere läuft); sonst enthält der Kopf die gespeicherte. Der Kopf wird
   geschrieben, sobald sie fertig ist; die Zeilen warten so lange.
+- Zusatzregister (Ziel: Heizen, Warmwasser und Abtauen mit möglichst allen Registern des Geräts):
+  - Nach der Bestandsaufnahme dieser Aufzeichnung sind Zusatzregister alle Register mit gültiger
+    Antwort (I: Länge und Prüfsumme in Ordnung; S: Prüfsumme in Ordnung), die nicht regulär
+    abgefragt werden. Regulär = was die aktiven Entities brauchen (6.2); eine vom Nutzer
+    deaktivierte Entity macht ihr Register also zum Zusatzregister. NAK und „keine Antwort“ zählen
+    nicht.
+  - Sie laufen mit festem Intervall 60 s im UART-Planer (6.2) bis zum Ende der Aufzeichnung (jeder
+    Grund, auch Entladen und Stopp von HA); danach nur noch die regulären Register.
+  - Ohne Bestandsaufnahme dieser Aufzeichnung (kein UART, nicht Master, Protokoll unbekannt, eine
+    andere läuft, abgebrochen) gibt es keine Zusatzregister; die gespeicherte ältere Bestandsaufnahme
+    wird dafür nicht genutzt. Der Grund steht in der Datei.
+  - Log-Zeilen der Antworten wie bei regulären Registern (roh, `data`). Kennt die Tabelle Werte in
+    dem Register für das Profil und Protokoll (Status `confirmed` oder `unconfirmed`), stehen sie
+    dekodiert in `values`, mit `unconfirmed: true` bei unbestätigten Werten. Ein Zusatzregister ändert
+    keine Entity; Zusatzregister ohne Tabellenwerte erscheinen nur roh.
+  - Nur UART. Beim CAN gibt es keine Bestandsaufnahme und keine Zusatzregister.
+  - Datei: `recording.extra` = `{"registers": ["00", "10", …], "interval_s": 60}` bzw.
+    `{"registers": [], "skipped": "<Grund>"}` (`no_uart`, `not_master`, `no_protocol`, `busy`,
+    `cancelled`), geschrieben mit dem Kopf. Liste: in der Zeile der laufenden Aufzeichnung unter
+    „läuft bis …“ „+ n Zusatzregister (1/min)“.
 - Datei: Zeilen alle 10 s angehängt an `<config>/daikin_heat_pump_control/recordings/<id>.part`
   (id = Startzeit UTC `YYYYMMDDTHHMMSSZ`), am Ende komprimiert zu `<id>.json.gz` im Format des
   Exports (zusätzlich `recording` mit `started` und `minutes`). Die Liste liegt im Store
@@ -702,7 +749,44 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   `/api/daikin_heat_pump_control/recordings/<id>` (nur Admins, signierter Pfad über
   `auth/sign_path`); 409 während die Aufzeichnung läuft.
 - Import im Debugger nimmt auch `.json.gz` (zeigt die letzten 5000 Zeilen); das Auswerteskript liest
-  `.json.gz`.
+  `.json.gz` und wertet die Zusatzregister wie alle UART-RX-Frames aus (je Register und Byte
+  konstant/veränderlich, zusätzlich getrennt nach Heizen, Warmwasser, Abtauen und Bereitschaft aus
+  den dekodierten Zuständen derselben Datei).
+
+### 10.3 CAN-Nachricht senden (nur Entwicklung)
+
+Anforderung: im Debugger beliebige CAN-Leseanfragen an die RoCon senden und die Antwort sehen, z. B.
+um zu prüfen, ob Softwarestände lesbar sind. Nur in einer Entwicklungsinstanz von Home Assistant.
+
+- Entwicklungsinstanz: die Versionsnummer von Home Assistant enthält `dev` (Quellstand z. B.
+  `2027.1.0.dev0`, nächtliche Builds `….devJJJJMMTThhmm`; Releases und Betas nie). `debug/info`
+  meldet `dev: true|false`. Der Bereich erscheint nur bei `dev` und eingerichtetem CAN; das Backend
+  prüft es beim Senden ebenfalls (`not_dev`).
+- Im Debug-Panel ein Knopf „CAN-Nachricht senden“ unter „Langzeitaufzeichnung“, der einen
+  umrahmten Bereich auf- und zuklappt (Zustand und zuletzt eingegebener Text im Browser gemerkt,
+  `daikin_heat_pump_control.can_send`).
+- Eingabe: ein Textfeld für die Hex-Bytes (z. B. `31 00 FA 01 99`; Trennung durch Leerzeichen
+  optional, `0x` erlaubt, Groß/Klein egal). Gültig sind nur Leseanfragen:
+  - 3–7 Bytes, nur Hex-Ziffern, gerade Anzahl je Byte;
+  - Byte 0 mit Art „Lesen“ (unteres Nibble 1, z. B. `31`);
+  - langes Register (Byte 2 = `FA`) mit mindestens 5 Bytes;
+  - fehlende Bytes werden mit `00` auf 7 aufgefüllt (die Vorschau zeigt den gesendeten Frame).
+  Schon beim Tippen erscheint unter dem Feld eine Meldung zum ersten Fehler (ungültiges Zeichen,
+  unvollständiges Byte, zu kurz, zu lang, „kein Lesen: nur Leseanfragen erlaubt“, langes Register zu
+  kurz); solange sie steht, ist „Senden“ gesperrt. Enter sendet wie der Knopf.
+- Senden: WebSocket `daikin_heat_pump_control/debug/can/send` (nur Admins) mit `data`; das Backend
+  prüft dieselben Regeln (`invalid`), `not_dev`, `no_can`, `not_master`, und schickt den Frame wie
+  `send_raw_can` über die Warteschlange des CAN-Planers (6.1): er reiht sich ein, nie gleichzeitig
+  mit einer Abfrage oder einem Schreibvorgang. Antwort: `sent` (`680#…`) und `answer`
+  (`can_id`, `data`, `values` = die Tabellenwerte des Registers dekodiert wie im Log) oder `null`
+  nach 3 s. Während eine Nachricht läuft, ist „Senden“ gesperrt. Gesendet wird nur als Master: in
+  der Entwicklungsinstanz vorher „Master werden“, solange fragt die andere Instanz nicht ab.
+- Ergebnis: Liste der gesendeten Nachrichten dieser Seite (neueste oben, höchstens 50, nicht
+  gespeichert): Zeit, gesendeter Frame, Antwort roh, bei einer Antwort zusätzlich die Nutzdaten als
+  16-Bit-Zahl mit und ohne Vorzeichen (Bytes 5–6 beim langen, 3–4 beim kurzen Register) und, wenn die
+  Tabelle das Register kennt, der dekodierte Wert; sonst „keine Antwort (3 s)“ oder der Fehler. Ein
+  Klick auf eine Zeile übernimmt den Frame ins Textfeld.
+- Gesendete Frames und Antworten erscheinen wie alle anderen im CAN-Log (10.1).
 
 ## 11. Tests (ohne Hardware)
 

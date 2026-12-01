@@ -74,10 +74,11 @@ const DEVICE: DebugDevice = {
 async function panel(
   buses: string[] | Error = ["can"],
   device?: DebugDevice,
+  dev = false,
 ): Promise<{ element: DaikinDebuggerPanel; hass: MockHass }> {
   const hass = mockHass([], {
     "daikin_heat_pump_control/debug/info":
-      buses instanceof Error ? buses : { buses, device },
+      buses instanceof Error ? buses : { buses, device, dev },
   });
   hass.localize = (key: string) =>
     key.endsWith("max_dhw_loading.name") ? "Max. Ladezeit" : "";
@@ -528,6 +529,20 @@ describe("debugger panel", () => {
       formatDevice(DEVICE, "en").join("\n"),
     );
     vi.unstubAllGlobals();
+  });
+
+  it("shows the CAN send section only in a development build with CAN", async () => {
+    const sendSection = (element: DaikinDebuggerPanel) =>
+      root(element).querySelector("daikin-debugger-can-send");
+    expect(sendSection((await panel(["can"])).element)).toBeNull();
+    document.body.replaceChildren();
+    expect(
+      sendSection((await panel(["uart"], DEVICE, true)).element),
+    ).toBeNull();
+    document.body.replaceChildren();
+    expect(
+      sendSection((await panel(["can"], DEVICE, true)).element),
+    ).not.toBeNull();
   });
 
   it("reads the device head again when a recording ends", async () => {

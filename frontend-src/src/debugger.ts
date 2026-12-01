@@ -322,6 +322,8 @@ export class DaikinDebuggerPanel extends LitElement {
   private settings = loadSettings();
 
   @state() private buses: DebugBus[] = [];
+  /** True in a development build of Home Assistant. */
+  @state() private dev = false;
   @state() private enabled: Record<DebugBus, boolean> = {
     can: this.settings.can,
     uart: this.settings.uart,
@@ -396,11 +398,13 @@ export class DaikinDebuggerPanel extends LitElement {
       const result = await this.hass.callWS<{
         buses: DebugBus[];
         device?: DebugDevice;
+        dev?: boolean;
       }>({
         type: `${DOMAIN}/debug/info`,
       });
       this.buses = result.buses;
       this.device = result.device;
+      this.dev = result.dev === true;
       this.notLoaded = false;
     } catch {
       this.notLoaded = true;
@@ -672,6 +676,13 @@ export class DaikinDebuggerPanel extends LitElement {
         .hass=${this.hass}
         @recording-finished=${this.loadInfo}
       ></daikin-debugger-recordings>
+      ${
+        this.dev && this.buses.includes("can")
+          ? html`<daikin-debugger-can-send
+              .hass=${this.hass}
+            ></daikin-debugger-can-send>`
+          : ""
+      }
       ${this.notLoaded ? html`<p class="note">${this.t("not_loaded")}</p>` : ""}
       ${
         this.importError

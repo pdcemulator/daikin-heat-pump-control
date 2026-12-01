@@ -54,6 +54,51 @@ def parse_command(text: str) -> bytes:
     return data.ljust(FRAME_LENGTH, b"\x00")
 
 
+class ReadRequestError(ValueError):
+    """Text that is no valid read request; the code tells the first fault."""
+
+    def __init__(self, code: str) -> None:
+        """Initialize with the fault."""
+        super().__init__(code)
+        self.code = code
+
+
+_HEX_DIGITS: Final = frozenset("0123456789abcdefABCDEF")
+
+
+def parse_read_request(text: str) -> bytes:
+    """Return the seven bytes of a read request written as hex, e.g. `31 00 FA 01 99`.
+
+    Bytes may be separated by spaces or commas and carry a `0x` prefix; a
+    token may hold several bytes. Byte 0 must be of kind read, a long register
+    needs its two address bytes; missing bytes are zero. The first fault
+    raises ReadRequestError with one of the codes `empty`, `character`,
+    `incomplete_byte`, `not_read`, `too_long`, `too_short` and
+    `long_register_short`.
+    """
+    tokens = text.replace(",", " ").split()
+    if not tokens:
+        raise ReadRequestError("empty")
+    digits = ""
+    for token in tokens:
+        part = token[2:] if token[:2].lower() == "0x" else token
+        if any(char not in _HEX_DIGITS for char in part):
+            raise ReadRequestError("character")
+        if not part or len(part) % 2:
+            raise ReadRequestError("incomplete_byte")
+        digits += part
+    data = bytes.fromhex(digits)
+    if frame_kind(data) != Kind.READ:
+        raise ReadRequestError("not_read")
+    if len(data) > FRAME_LENGTH:
+        raise ReadRequestError("too_long")
+    if len(data) < 3:
+        raise ReadRequestError("too_short")
+    if data[2] == LONG_REGISTER and len(data) < 5:
+        raise ReadRequestError("long_register_short")
+    return data.ljust(FRAME_LENGTH, b"\x00")
+
+
 def register_of(data: bytes) -> tuple[int, ...]:
     """Return the register address of a frame: (0xFA, high, low) or (short,)."""
     if data[2] == LONG_REGISTER:

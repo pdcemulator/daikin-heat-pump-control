@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection, Iterable
 import time
 from typing import Any, Final
 
+from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.util.hass_dict import HassKey
 
@@ -22,6 +23,11 @@ EVENT: Final = "event"
 
 type Line = dict[str, Any]
 type LineListener = Callable[[list[Line]], None]
+
+
+def dev_instance() -> bool:
+    """Return True in a development build of Home Assistant (version with `dev`)."""
+    return "dev" in HA_VERSION
 
 
 def wall_offset(esp_now: int) -> float:
