@@ -228,7 +228,12 @@ const isLine = (value: unknown): value is DebugLine => {
 export function parseLog(text: string): DebugLog {
   const file: unknown = JSON.parse(text);
   const log = (file ?? {}) as Record<string, unknown>;
-  if (log.format !== LOG_FORMAT || log.version !== LOG_VERSION) {
+  // Newer fields are passed over; only a newer format version is refused.
+  if (
+    log.format !== LOG_FORMAT ||
+    typeof log.version !== "number" ||
+    log.version > LOG_VERSION
+  ) {
     throw new Error("not a log file of the debugger");
   }
   if (!Array.isArray(log.lines) || !log.lines.every(isLine)) {

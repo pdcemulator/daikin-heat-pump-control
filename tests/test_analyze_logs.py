@@ -105,6 +105,9 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
         gzip.compress(_log({**device, "survey": second}, []).encode())
     )
     (folder / "foreign.json").write_text('{"format": "other"}')
+    (folder / "newer.json").write_text(
+        _log({"indoor_unit": "999999"}, []).replace('"version": 1', '"version": 2')
+    )
 
     out = tmp_path / "report.md"
     assert analyze.main([str(folder), "--out", str(out)]) == 0
@@ -123,6 +126,7 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
     assert "## 141532 / ? (protocol s)" in text
     assert "No survey." in text
     assert "### Register 0x00: 1 frames, payload 16 bytes" in text
+    assert "999999" not in text
 
     assert analyze.main([str(tmp_path / "empty")]) == 0
     assert "No logs found." in capsys.readouterr().out

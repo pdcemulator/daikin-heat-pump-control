@@ -2743,7 +2743,7 @@ var qt = (e) => {
 };
 function Jt(e) {
 	let t = JSON.parse(e) ?? {};
-	if (t.format !== "daikin_heat_pump_control.debug_log" || t.version !== 1) throw Error("not a log file of the debugger");
+	if (t.format !== "daikin_heat_pump_control.debug_log" || typeof t.version != "number" || t.version > 1) throw Error("not a log file of the debugger");
 	if (!Array.isArray(t.lines) || !t.lines.every(qt)) throw Error("invalid lines");
 	let n = t.device && typeof t.device == "object" ? t.device : void 0;
 	return n ? {

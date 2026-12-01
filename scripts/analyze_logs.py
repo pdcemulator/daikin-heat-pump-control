@@ -23,6 +23,8 @@ import sys
 from typing import Any
 
 LOG_FORMAT = "daikin_heat_pump_control.debug_log"
+# Newest format version this script reads; newer fields are passed over.
+LOG_VERSION = 1
 DEFAULT_FOLDER = Path(__file__).resolve().parent.parent / "data" / "devices"
 I_ANSWER = 0x40
 
@@ -94,6 +96,9 @@ def load(folder: Path) -> dict[DeviceKey, Device]:
         except OSError, EOFError, UnicodeDecodeError, ValueError:
             continue
         if not isinstance(log, dict) or log.get("format") != LOG_FORMAT:
+            continue
+        version = log.get("version")
+        if not isinstance(version, int) or version > LOG_VERSION:
             continue
         head = log.get("device") or {}
         key = device_key(head)

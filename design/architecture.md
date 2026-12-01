@@ -688,7 +688,10 @@ und ohne Firmware-Änderung.
 - Export: JSON-Datei `daikin-debug-<Zeit>.json` mit `format` = `daikin_heat_pump_control.debug_log`,
   `version` 1, `exported`, `device` (Kopf mit Gerätedaten und Bestandsaufnahme, 6.2.1) und `lines`
   (alle Zeilen der Liste, ungefiltert, älteste zuerst, eine
-  Zeile je Textzeile). Import liest nur solche Dateien; die Datei ersetzt die Anzeige, die Liste
+  Zeile je Textzeile). `version` ist die Version des Dateiformats: Neue Felder ändern sie nicht
+  (ob eine Datei ein Feld hat, zeigen das Feld selbst und `device.integration`); sie steigt nur, wenn
+  ein vorhandenes Feld wegfällt oder seine Bedeutung ändert. Import und Auswerteskript lesen jede
+  Version bis zur eigenen und übergehen unbekannte Felder. Import liest nur solche Dateien; die Datei ersetzt die Anzeige, die Liste
   steht still (wie Pause), die Live-Zeilen laufen im Hintergrund weiter und erscheinen mit
   „Fortsetzen“.
 - Die Checkboxen und die Auswahl „Werte“ merkt sich der Browser (`localStorage`, Schlüssel

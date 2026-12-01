@@ -9,6 +9,7 @@ import {
   formatDevice,
   formatLine,
   formatTime,
+  LOG_FORMAT,
   isWarning,
   loadSettings,
   parseLog,
@@ -212,6 +213,14 @@ describe("log file", () => {
     expect(() => parseLog("{")).toThrow();
     expect(() => parseLog("null")).toThrow();
     expect(() => parseLog('{"format": "other", "version": 1}')).toThrow();
+    expect(() =>
+      parseLog(`{"format": "${LOG_FORMAT}", "version": 2, "lines": []}`),
+    ).toThrow();
+    expect(
+      parseLog(
+        `{"format": "${LOG_FORMAT}", "version": 1, "lines": [], "new": 1}`,
+      ),
+    ).toEqual({ lines: [] });
     const file = (lines: unknown): string =>
       JSON.stringify({
         format: "daikin_heat_pump_control.debug_log",
