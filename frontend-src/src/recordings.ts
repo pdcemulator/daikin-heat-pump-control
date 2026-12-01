@@ -58,6 +58,8 @@ export interface RecordingItem {
   until_complete?: boolean;
   goals?: RecordingGoals;
   contents?: RecordingContents | null;
+  /** False when this instance was not the master all the time. */
+  master?: boolean;
 }
 
 /** The running recording and the list of the finished ones. */
@@ -69,6 +71,8 @@ export interface RecordingState {
     minutes: number;
     until_complete?: boolean;
     goals?: RecordingGoals | null;
+    contents?: RecordingContents | null;
+    master?: boolean;
     lines: number;
     survey: { progress: number; total: number } | null;
   } | null;
@@ -113,11 +117,29 @@ function saveSection(settings: SectionSettings): void {
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 
-/** A duration in ms as `H:MM:SS`. */
+/** A point in time in the format of the language, two-digit, with seconds. */
+export function formatDateTime(iso: string, language: string): string {
+  const date = new Date(iso);
+  return (
+    date.toLocaleDateString(language, {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }) +
+    " " +
+    date.toLocaleTimeString(language, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+  );
+}
+
+/** A duration in ms as `HH:MM:SS`. */
 export function formatElapsed(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   return (
-    `${Math.floor(seconds / 3600)}:${pad(Math.floor(seconds / 60) % 60)}:` +
+    `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor(seconds / 60) % 60)}:` +
     `${pad(seconds % 60)}`
   );
 }
@@ -131,12 +153,10 @@ export function formatSize(bytes: number | null): string {
 
 /**
  * The long recordings: a button that opens the section and shows a running
- * recording, inside start/stop, duration, status and the list.
+ * recording, inside start/stop, duration and the list with the running one on top.
  */
 export class DaikinDebuggerRecordings extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
-  /** False while another instance sends the requests. */
-  @property({ type: Boolean }) master = true;
 
   @state() private open = loadSection().open;
   @state() private minutes: RecordingMinutes = loadSection().minutes;
@@ -212,13 +232,21 @@ export class DaikinDebuggerRecordings extends LitElement {
     }
   }
 
-  private async toggleRecording(): Promise<void> {
-    await (this.recordings?.active
-      ? this.call({ type: `${DOMAIN}/debug/recording/stop` })
-      : this.call({
-          type: `${DOMAIN}/debug/recording/start`,
-          minutes: this.minutes,
-        }));
+  private async start(): Promise<void> {
+    await this.call({
+      type: `${DOMAIN}/debug/recording/start`,
+      minutes: this.minutes,
+    });
+  }
+
+  private async stop(): Promise<void> {
+    await this.call({ type: `${DOMAIN}/debug/recording/stop` });
+  }
+
+  /** Yes/no of the master column; `–` for recordings made before it. */
+  private master(master: boolean | undefined): string {
+    if (master === undefined) return "–";
+    return localize(this.language, master ? "debugger.yes" : "debugger.no");
   }
 
   private async download(item: RecordingItem): Promise<void> {
@@ -253,7 +281,7 @@ export class DaikinDebuggerRecordings extends LitElement {
   }
 
   private time(iso: string): string {
-    return new Date(iso).toLocaleString(this.language);
+    return formatDateTime(iso, this.language);
   }
 
   private get elapsed(): string {
@@ -261,15 +289,15 @@ export class DaikinDebuggerRecordings extends LitElement {
     return active ? formatElapsed(this.now - Date.parse(active.started)) : "";
   }
 
-  private renderStatus() {
-    const active = this.recordings?.active;
-    if (!active) return html`<p class="status">${this.t("idle")}</p>`;
-    return html`<p class="status running">
-        ${this.t("running")
-          .replace("{start}", this.time(active.started))
-          .replace("{elapsed}", this.elapsed)
-          .replace("{lines}", active.lines.toLocaleString(this.language))
-          .replace("{end}", this.time(active.ends))}
+  /** The running recording as the first row of the list. */
+  private renderActive(active: NonNullable<RecordingState["active"]>) {
+    return html`<tr class="active">
+      <td>${this.time(active.started)}</td>
+      <td>${this.elapsed}</td>
+      <td>${active.lines.toLocaleString(this.language)}</td>
+      <td>–</td>
+      <td class="state">
+        ${this.t("running").replace("{end}", this.time(active.ends))}
         ${
           active.survey
             ? html`<br />${this.t("survey")
@@ -277,8 +305,21 @@ export class DaikinDebuggerRecordings extends LitElement {
                   .replace("{total}", String(active.survey.total))}`
             : nothing
         }
-      </p>
-      ${active.goals ? this.renderGoals(active.goals) : nothing}`;
+      </td>
+      <td class="contents">
+        ${
+          active.goals
+            ? this.renderGoals(active.goals)
+            : this.contents(active.contents)
+        }
+      </td>
+      <td class="master">${this.master(active.master)}</td>
+      <td class="actions">
+        <button type="button" class="stop" @click=${this.stop}>
+          ${this.t("stop")}
+        </button>
+      </td>
+    </tr>`;
   }
 
   /** Checklist of a recording "until complete". */
@@ -317,8 +358,7 @@ export class DaikinDebuggerRecordings extends LitElement {
     </ul>`;
   }
 
-  private contents(item: RecordingItem): string {
-    const contents = item.contents;
+  private contents(contents: RecordingContents | null | undefined): string {
     if (!contents) return "–";
     const fill = (key: string, count: number, minutes: number): string =>
       this.t(key)
@@ -347,13 +387,14 @@ export class DaikinDebuggerRecordings extends LitElement {
   private renderList() {
     const state = this.recordings;
     const items = state?.recordings ?? [];
+    const active = state?.active;
     return html`<div class="list-title">
         ${this.t("list")
-          .replace("{count}", String(items.length))
+          .replace("{count}", String(items.length + (active ? 1 : 0)))
           .replace("{max}", String(state?.max ?? 20))}
       </div>
       ${
-        items.length === 0
+        items.length === 0 && !active
           ? html`<p class="empty">${this.t("empty")}</p>`
           : html`<table>
               <thead>
@@ -364,10 +405,12 @@ export class DaikinDebuggerRecordings extends LitElement {
                   <th>${this.t("col_size")}</th>
                   <th>${this.t("col_end")}</th>
                   <th>${this.t("col_contents")}</th>
+                  <th title=${this.t("not_master")}>${this.t("col_master")}</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
+                ${active ? this.renderActive(active) : nothing}
                 ${items.map(
                   (item) =>
                     html`<tr>
@@ -385,7 +428,8 @@ export class DaikinDebuggerRecordings extends LitElement {
                       <td>${item.lines.toLocaleString(this.language)}</td>
                       <td>${formatSize(item.size)}</td>
                       <td>${this.reason(item)}</td>
-                      <td class="contents">${this.contents(item)}</td>
+                      <td class="contents">${this.contents(item.contents)}</td>
+                      <td class="master">${this.master(item.master)}</td>
                       <td class="actions">
                         <button
                           type="button"
@@ -455,18 +499,13 @@ export class DaikinDebuggerRecordings extends LitElement {
                 </label>
                 <button
                   type="button"
-                  class="toggle ${active ? "stop" : "start"}"
-                  @click=${this.toggleRecording}
+                  class="start"
+                  ?disabled=${!!active}
+                  @click=${this.start}
                 >
-                  ${active ? this.t("stop") : this.t("start")}
+                  ${this.t("start")}
                 </button>
               </div>
-              ${this.renderStatus()}
-              ${
-                this.master
-                  ? nothing
-                  : html`<p class="warning">${this.t("not_master")}</p>`
-              }
               ${this.error ? html`<p class="warning error">${this.error}</p>` : nothing}
               ${this.renderList()}
             </fieldset>`
@@ -490,10 +529,16 @@ export class DaikinDebuggerRecordings extends LitElement {
       cursor: pointer;
     }
     button.section.running,
-    .status.running {
+    tr.active td.state {
       color: var(--error-color);
     }
-    button.toggle.stop {
+    button:disabled {
+      color: var(--disabled-text-color, #9e9e9e);
+      border-color: var(--disabled-text-color, #9e9e9e);
+      opacity: 0.6;
+      cursor: default;
+    }
+    button.stop {
       border-color: var(--error-color);
       color: var(--error-color);
     }
@@ -547,7 +592,7 @@ export class DaikinDebuggerRecordings extends LitElement {
       white-space: nowrap;
     }
     ul.goals {
-      margin: 6px 0 0;
+      margin: 0;
       padding: 0;
       list-style: none;
       display: flex;

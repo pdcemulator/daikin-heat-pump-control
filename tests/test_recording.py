@@ -133,7 +133,9 @@ async def test_record_and_stop(
     assert item["reason"] == "stopped"
     assert item["lines"] >= lines
     assert item["buses"] == ["can", "uart"]
+    assert item["master"] is True
     data = _read(folder / f"{item['id']}.json.gz")
+    assert data["master"] is True
     assert data["format"] == "daikin_heat_pump_control.debug_log"
     assert data["recording"] == {
         "started": item["started"],
@@ -162,15 +164,23 @@ async def test_recording_ends_after_its_time(
     """Without UART there is no survey; the recording ends after its time."""
     entry = await _setup(hass, can=can_esp)
     recordings = _recordings(entry)
+    await run_bus(hass, freezer, 1)
     await recordings.async_start(1)
     assert recordings.state()["active"]["survey"] is None
-    await run_bus(hass, freezer, 11)
+    assert recordings.state()["active"]["master"] is True
+    with patch(
+        "custom_components.daikin_heat_pump_control.recording.master_status",
+        return_value={"master": False, "clients": 2},
+    ):
+        await run_bus(hass, freezer, 11)
+    assert recordings.state()["active"]["master"] is False
     freezer.tick(timedelta(minutes=1))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     [item] = recordings.state()["recordings"]
     assert item["reason"] == "done"
     assert item["lines"] > 0
+    assert item["master"] is False
 
 
 async def test_recording_without_new_survey(
@@ -398,6 +408,7 @@ async def test_record_until_complete(
         assert goals["hot_water"] == "done"
         assert goals["heating"] == "done"
         assert goals["defrost"] == "open"
+        assert recordings.state()["active"]["contents"]["hot_water"] == 1
         await phase("defrosting", True, 5)
         await phase("heating", True, 1)
         assert recordings.state()["active"]["goals"]["complete"] is True

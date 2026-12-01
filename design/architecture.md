@@ -656,10 +656,15 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   (Zustand im Browser gemerkt, `daikin_heat_pump_control.recordings`). Läuft eine Aufzeichnung,
   zeigt schon der Knopf „● H:MM:SS“.
 - Im Bereich: Dauer 1, 10 oder 30 min, 1, 2 oder 5 h bzw. „Heizen + WW + Abtauen“ (Standard, gemerkt), ein Knopf
-  „Aufzeichnung starten“ / „Aufzeichnung beenden“, Status (Beginn, Laufzeit, Zeilen, Ende,
-  Fortschritt der Bestandsaufnahme), Hinweis bei einer Instanz ohne Master-Status (TX fehlt), Liste
-  der Aufzeichnungen (Beginn, Dauer, Zeilen, Größe, Grund des Endes, Inhalt; Herunterladen, Löschen
-  mit Rückfrage).
+  „Aufzeichnung starten“ (gesperrt, solange eine läuft), Liste der Aufzeichnungen (Beginn, Dauer,
+  Zeilen, Größe, Grund des Endes, Inhalt, „TX / Master“ ja/nein mit Erklärung als Tooltip;
+  Herunterladen, Löschen mit Rückfrage). Die laufende Aufzeichnung ist die oberste Zeile: Laufzeit,
+  Zeilen, „läuft bis …“ (mit Fortschritt der Bestandsaufnahme), als Inhalt die Zählung bzw. bei
+  „Heizen + WW + Abtauen“ die Checkliste der Ziele, und der Knopf „Aufzeichnung beenden“.
+- Master (`master`, jede Aufzeichnung): ja, solange diese Instanz Master aller verbundenen Bridges
+  ist (beim Start und bei jeder Prüfung des Zustands); einmal nein bleibt nein, denn dann fehlen
+  die Anfragen (TX) der anderen Instanz. Steht in der Liste und am Ende der Datei; ältere
+  Aufzeichnungen zeigen „–“.
 - Die Integration zeichnet auf (`recording.py`, `Recordings` je Eintrag): sie hört auf alle
   eingerichteten Busse des Debug-Logs (10.1), unabhängig von den Checkboxen und offenen Panels. Die
   Zeilen erscheinen nicht im Logfenster des Panels (unter dem Bereich). Höchstens eine Aufzeichnung
@@ -678,7 +683,7 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   ist nur nötig, solange die Außentemperatur unter 7 °C liegt (ohne bekannte Außentemperatur immer).
   Danach läuft die Aufzeichnung noch 20 min nach, spätestens endet sie nach 24 h (`done`). Zustände
   aus CAN (Betriebsart, Verdichter, Außentemperatur), sonst aus UART (Betriebsart, 3-Wege-Ventil,
-  Abtau-Bit, Verdichterdrehzahl, Außentemperatur). Der Status zeigt eine Checkliste; die Datei
+  Abtau-Bit, Verdichterdrehzahl, Außentemperatur). Die Zeile zeigt eine Checkliste; die Datei
   enthält `recording.until_complete` und am Ende `goals`.
 - Inhalt (`contents`, jede Aufzeichnung, `RecordingContents`): während der Aufzeichnung gezählt aus
   denselben Zuständen – Minuten Heizen mit laufendem Verdichter, Durchläufe und Minuten Warmwasser

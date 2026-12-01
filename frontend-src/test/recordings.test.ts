@@ -4,6 +4,7 @@ import "../src/main";
 import { readFile } from "../src/debugger";
 import {
   RECORDINGS_KEY,
+  formatDateTime,
   formatElapsed,
   formatMinutes,
   formatSize,
@@ -52,12 +53,10 @@ afterEach(() => {
 
 async function section(
   answers: Record<string, unknown> = {},
-  master = true,
 ): Promise<{ element: DaikinDebuggerRecordings; hass: MockHass }> {
   const hass = mockHass([], answers);
   const element = document.createElement("daikin-debugger-recordings");
   element.hass = hass;
-  element.master = master;
   document.body.appendChild(element);
   await settle();
   await element.updateComplete;
@@ -92,8 +91,11 @@ const text = (element: DaikinDebuggerRecordings, selector: string): string =>
 
 describe("formatting", () => {
   it("formats durations and sizes", () => {
-    expect(formatElapsed(3_723_000)).toBe("1:02:03");
-    expect(formatElapsed(-5)).toBe("0:00:00");
+    expect(formatElapsed(3_723_000)).toBe("01:02:03");
+    expect(formatElapsed(-5)).toBe("00:00:00");
+    const local = new Date(2026, 11, 1, 15, 56, 47).toISOString();
+    expect(formatDateTime(local, "de")).toBe("01.12.2026 15:56:47");
+    expect(formatDateTime(local, "en")).toBe("12/01/2026 03:56:47 PM");
     expect(formatMinutes(30)).toBe("30 min");
     expect(formatMinutes(120)).toBe("2 h");
     expect(formatSize(null)).toBe("–");
@@ -147,10 +149,10 @@ describe("recordings section", () => {
     localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ open: true }));
     const { element, hass } = await section();
     await push(element, hass, IDLE);
-    expect(text(element, ".status")).toContain("No recording running");
+    expect(root(element).querySelector("tr.active")).toBeNull();
     expect(text(element, ".list-title")).toContain("Recordings (1/20)");
     const row = text(element, "tbody tr");
-    expect(row).toContain("0:30:05");
+    expect(row).toContain("00:30:05");
     expect(row).toContain("1,234");
     expect(row).toContain("2.0 MB");
     expect(row).toContain("cancelled");
@@ -170,7 +172,7 @@ describe("recordings section", () => {
     ]);
     minutes.value = "1";
     minutes.dispatchEvent(new Event("change"));
-    await click(element, ".toggle");
+    await click(element, "button.start");
     expect(hass.calls.at(-1)).toEqual({
       type: "daikin_heat_pump_control/debug/recording/start",
       minutes: 1,
@@ -191,7 +193,7 @@ describe("recordings section", () => {
     await push(element, hass, {
       ...IDLE,
       recordings: [
-        { ...ITEM, reason: "done", contents },
+        { ...ITEM, reason: "done", contents, master: true },
         { ...ITEM, id: "b", reason: "done", until_complete: true },
         { ...ITEM, id: "c", reason: "complete", until_complete: true },
         { ...ITEM, id: "d", reason: "restart" },
@@ -205,6 +207,7 @@ describe("recordings section", () => {
     expect(text(element, "td.contents")).toBe(
       "Heating 2 h 10 min · DHW 1× (35 min) · Defrost 2× (9 min)",
     );
+    expect(text(element, "tbody td.master")).toBe("yes");
     expect(rows[1]).toContain("incomplete after 24 h");
     expect(rows[2]).toContain("goals reached");
     expect(rows[3]).toContain("interrupted");
@@ -213,18 +216,51 @@ describe("recordings section", () => {
 
   it("shows a running recording and stops it", async () => {
     localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ open: true }));
-    const { element, hass } = await section({}, false);
+    const { element, hass } = await section();
     await push(element, hass, RUNNING);
-    expect(text(element, ".section")).toMatch(/● 1:02:0\d/);
-    const status = text(element, ".status");
-    expect(status).toContain("42 lines");
-    expect(status).toContain("Survey of the UART registers 3/256");
+    expect(text(element, ".section")).toMatch(/● 01:02:0\d/);
+    expect(root(element).querySelector(".status")).toBeNull();
+    expect(text(element, ".list-title")).toContain("Recordings (1/20)");
+    const row = text(element, "tbody tr.active");
+    expect(row).toMatch(/01:02:0\d/);
+    expect(row).toContain("42");
+    expect(row).toContain("running until");
+    expect(row).toContain("Survey of the UART registers 3/256");
+    expect(text(element, "tr.active td.contents").trim()).toBe("–");
+    await push(element, hass, {
+      ...RUNNING,
+      active: {
+        ...RUNNING.active!,
+        contents: {
+          heating_minutes: 40,
+          hot_water: 1,
+          hot_water_minutes: 20,
+          defrost: 0,
+          defrost_minutes: 0,
+        },
+      },
+    });
+    expect(text(element, "tr.active td.contents").trim()).toBe(
+      "Heating 40 min · DHW 1× (20 min) · Defrost 0× (0 min)",
+    );
     expect(
       root(element).querySelector<HTMLSelectElement>(".minutes")!.disabled,
     ).toBe(true);
-    expect(text(element, ".warning")).toContain("not the master");
-    expect(text(element, ".empty")).toContain("No recordings");
-    await click(element, ".toggle");
+    expect(root(element).querySelector(".warning")).toBeNull();
+    expect(
+      root(element).querySelector<HTMLButtonElement>("button.start")!.disabled,
+    ).toBe(true);
+    expect(text(element, "tr.active td.master")).toContain("–");
+    await push(element, hass, {
+      ...RUNNING,
+      active: { ...RUNNING.active!, master: false },
+    });
+    expect(text(element, "tr.active td.master")).toContain("no");
+    expect(
+      root(element).querySelector("th[title]")!.getAttribute("title"),
+    ).toContain("not the master");
+    expect(root(element).querySelector(".empty")).toBeNull();
+    await click(element, "tr.active .stop");
     expect(hass.calls.at(-1)).toEqual({
       type: "daikin_heat_pump_control/debug/recording/stop",
     });
@@ -266,12 +302,12 @@ describe("recordings section", () => {
       "auth/sign_path": new Error("no"),
     });
     await push(element, hass, IDLE);
-    await click(element, ".toggle");
+    await click(element, "button.start");
     expect(text(element, ".error")).toContain("Too many recordings");
     await click(element, ".download");
     expect(text(element, ".error")).toContain("did not work");
     hass.callWS = () => Promise.reject({});
-    await click(element, ".toggle");
+    await click(element, "button.start");
     expect(text(element, ".error")).toContain("did not work");
   });
 
@@ -281,7 +317,7 @@ describe("recordings section", () => {
     const minutes = root(element).querySelector<HTMLSelectElement>(".minutes")!;
     minutes.value = "complete";
     minutes.dispatchEvent(new Event("change"));
-    await click(element, ".toggle");
+    await click(element, "button.start");
     expect(hass.calls.at(-1)).toEqual({
       type: "daikin_heat_pump_control/debug/recording/start",
       minutes: "complete",

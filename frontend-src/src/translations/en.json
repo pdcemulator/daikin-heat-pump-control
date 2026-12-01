@@ -130,10 +130,9 @@
     "recording_start": "Start recording",
     "recording_stop": "Stop recording",
     "recording_duration": "Duration:",
-    "recording_idle": "No recording running.",
-    "recording_running": "Running since {start} ({elapsed}) · {lines} lines · ends {end}",
+    "recording_running": "running until {end}",
     "recording_survey": "Survey of the UART registers {progress}/{total}",
-    "recording_not_master": "This instance is not the master: the requests (TX) of the other instance are missing in the recording.",
+    "recording_not_master": "No: this instance was not the master all the time; the requests (TX) of the other instance are missing from the recording.",
     "recording_list": "Recordings ({count}/{max})",
     "recording_empty": "No recordings yet.",
     "recording_col_start": "Start",
@@ -166,6 +165,7 @@
     "recording_col_contents": "Contents",
     "recording_contents_heating": "Heating {duration}",
     "recording_contents_hot_water": "DHW {count}× ({duration})",
-    "recording_contents_defrost": "Defrost {count}× ({duration})"
+    "recording_contents_defrost": "Defrost {count}× ({duration})",
+    "recording_col_master": "TX / master"
   }
 }

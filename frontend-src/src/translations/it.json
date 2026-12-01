@@ -130,10 +130,9 @@
     "recording_start": "Avvia registrazione",
     "recording_stop": "Termina registrazione",
     "recording_duration": "Durata:",
-    "recording_idle": "Nessuna registrazione in corso.",
-    "recording_running": "In corso dal {start} ({elapsed}) · {lines} righe · termina {end}",
+    "recording_running": "in corso fino a {end}",
     "recording_survey": "Rilevamento dei registri UART {progress}/{total}",
-    "recording_not_master": "Questa istanza non è il master: le richieste (TX) dell'altra istanza mancano nella registrazione.",
+    "recording_not_master": "No: questa istanza non è stata master per tutto il tempo; le richieste (TX) dell'altra istanza mancano nella registrazione.",
     "recording_list": "Registrazioni ({count}/{max})",
     "recording_empty": "Ancora nessuna registrazione.",
     "recording_col_start": "Inizio",
@@ -166,6 +165,7 @@
     "recording_col_contents": "Contenuto",
     "recording_contents_heating": "Riscaldamento {duration}",
     "recording_contents_hot_water": "ACS {count}× ({duration})",
-    "recording_contents_defrost": "Sbrinamento {count}× ({duration})"
+    "recording_contents_defrost": "Sbrinamento {count}× ({duration})",
+    "recording_col_master": "TX / master"
   }
 }

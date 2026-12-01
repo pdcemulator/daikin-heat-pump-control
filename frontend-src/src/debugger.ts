@@ -670,7 +670,6 @@ export class DaikinDebuggerPanel extends LitElement {
       </div>
       <daikin-debugger-recordings
         .hass=${this.hass}
-        .master=${this.device?.master !== false}
         @recording-finished=${this.loadInfo}
       ></daikin-debugger-recordings>
       ${this.notLoaded ? html`<p class="note">${this.t("not_loaded")}</p>` : ""}

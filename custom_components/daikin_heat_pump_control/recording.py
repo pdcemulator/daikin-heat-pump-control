@@ -4,8 +4,10 @@ A recording takes every log line of the buses for a chosen time (at most
 `MAX_MINUTES`) without a panel being open, or until the heat pump went through
 hot water, heating and defrost (`logic.recording_goals`, at most
 `UNTIL_COMPLETE_MINUTES`). Each recording counts its heating, hot water and
-defrost (`contents`), kept in the list and at the end of the file. It starts
-with a survey of the UART registers when this instance may run one. The lines go to a part file in
+defrost (`contents`) and whether this instance was the master all the time
+(`master`: without it the requests of the other instance are missing), kept
+in the list and at the end of the file. It starts with a survey of the UART
+registers when this instance may run one. The lines go to a part file in
 batches; when the recording ends, the part file becomes a compressed log file
 in the format of the export of the debug panel (head `device` and `lines`).
 
@@ -38,7 +40,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, Bus
 from .debug import Line, bus_log
-from .device import device_info
+from .device import device_info, master_status
 from .logic.recording_goals import (
     PumpState,
     RecordingContents,
@@ -257,6 +259,8 @@ class Recordings:
                 "minutes": active.minutes,
                 "until_complete": active.goals is not None,
                 "goals": active.goals.status() if active.goals else None,
+                "contents": active.contents.status(),
+                "master": active.item["master"],
                 "lines": active.item["lines"],
                 "survey": active.survey,
             },
@@ -332,6 +336,7 @@ class Recordings:
             "until_complete": until_complete,
             "buses": buses,
             "lines": 0,
+            "master": master_status(self.entry)["master"],
             "ended": None,
             "reason": None,
             "size": None,
@@ -432,9 +437,11 @@ class Recordings:
 
     @callback
     def _follow_state(self, active: _Active) -> None:
-        """Count the contents and follow the goals; end once they are reached."""
+        """Count the contents, note a lost master and follow the goals."""
         if self.active is not active:
             return
+        if not master_status(self.entry)["master"]:
+            active.item["master"] = False
         runtime = self.entry.runtime_data
         can = runtime.can
         uart = runtime.uart
@@ -511,7 +518,10 @@ class Recordings:
         await self._async_flush(active, final=True)
         item = active.item
         active.contents.update(PumpState(), dt_util.utcnow().timestamp())
-        tail: dict[str, Any] = {"contents": active.contents.status()}
+        tail: dict[str, Any] = {
+            "contents": active.contents.status(),
+            "master": item["master"],
+        }
         item["contents"] = tail["contents"]
         if active.goals is not None:
             item["goals"] = tail["goals"] = active.goals.status()

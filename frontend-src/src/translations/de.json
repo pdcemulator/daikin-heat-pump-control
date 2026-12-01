@@ -130,10 +130,9 @@
     "recording_start": "Aufzeichnung starten",
     "recording_stop": "Aufzeichnung beenden",
     "recording_duration": "Dauer:",
-    "recording_idle": "Keine Aufzeichnung aktiv.",
-    "recording_running": "Läuft seit {start} ({elapsed}) · {lines} Zeilen · endet {end}",
+    "recording_running": "läuft bis {end}",
     "recording_survey": "Bestandsaufnahme der UART-Register {progress}/{total}",
-    "recording_not_master": "Diese Instanz ist nicht Master: die Anfragen (TX) der anderen Instanz fehlen in der Aufzeichnung.",
+    "recording_not_master": "Nein: Diese Instanz war nicht die ganze Zeit Master, die Anfragen (TX) der anderen Instanz fehlen in der Aufzeichnung.",
     "recording_list": "Aufzeichnungen ({count}/{max})",
     "recording_empty": "Noch keine Aufzeichnungen.",
     "recording_col_start": "Beginn",
@@ -166,6 +165,7 @@
     "recording_col_contents": "Inhalt",
     "recording_contents_heating": "Heizen {duration}",
     "recording_contents_hot_water": "WW {count}× ({duration})",
-    "recording_contents_defrost": "Abtauen {count}× ({duration})"
+    "recording_contents_defrost": "Abtauen {count}× ({duration})",
+    "recording_col_master": "TX / Master"
   }
 }

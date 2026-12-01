@@ -130,10 +130,9 @@
     "recording_start": "Démarrer l'enregistrement",
     "recording_stop": "Arrêter l'enregistrement",
     "recording_duration": "Durée :",
-    "recording_idle": "Aucun enregistrement en cours.",
-    "recording_running": "En cours depuis {start} ({elapsed}) · {lines} lignes · fin {end}",
+    "recording_running": "en cours jusqu'à {end}",
     "recording_survey": "Inventaire des registres UART {progress}/{total}",
-    "recording_not_master": "Cette instance n'est pas le maître : les requêtes (TX) de l'autre instance manquent dans l'enregistrement.",
+    "recording_not_master": "Non : cette instance n'était pas maître tout le temps ; les requêtes (TX) de l'autre instance manquent dans l'enregistrement.",
     "recording_list": "Enregistrements ({count}/{max})",
     "recording_empty": "Aucun enregistrement.",
     "recording_col_start": "Début",
@@ -166,6 +165,7 @@
     "recording_col_contents": "Contenu",
     "recording_contents_heating": "Chauffage {duration}",
     "recording_contents_hot_water": "ECS {count}× ({duration})",
-    "recording_contents_defrost": "Dégivrage {count}× ({duration})"
+    "recording_contents_defrost": "Dégivrage {count}× ({duration})",
+    "recording_col_master": "TX / maître"
   }
 }
