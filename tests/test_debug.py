@@ -269,6 +269,7 @@ async def test_websocket(
     )
     assert device["outdoor_unit"] == "RRLQ008CAV3"
     assert device["uart_protocol"] == "i"
+    assert device["indoor_unit_protocol"] == "i"
     assert device["master"] is True
     assert device["bridges"][0]["buses"] == ["can", "uart"]
     assert device["survey"] is None

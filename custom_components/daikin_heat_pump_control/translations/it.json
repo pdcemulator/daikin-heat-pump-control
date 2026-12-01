@@ -88,13 +88,14 @@
       "uart": {
         "data": {
           "outdoor_unit": "Unità esterna",
-          "uart_protocol": "Protocollo"
+          "indoor_unit": "Unità interna"
         },
         "data_description": {
           "outdoor_unit": "Modello secondo la targhetta dell'unità esterna; determina il refrigerante e la disposizione dei registri. Struttura, ad es. **RRLQ006CAV3**:\n- lettera 1: marca – **R** Rotex, **E** Daikin\n- lettere 2–3: gamma, ad es. **RL**, **RG**\n- lettera 4: refrigerante – **Q** R410A, **A** R32\n- cifre: classe di potenza in kW – **006** = 6 kW\n- poi: serie – **BA**, **CA**, **DA**, **EA** …\n- alimentazione – **V3** monofase 230 V, **W1** trifase 3×400 V",
-          "uart_protocol": "Protocollo dell'unità interna; il rilevamento automatico funziona per la maggior parte dei dispositivi."
+          "indoor_unit": "Rotex HPSU compact fino a V5: numero di modello sulla targhetta (ad es. 141532, 141575-01); unità più recenti: codice di tipo (ad es. RHSX08P50D). Lasciare vuoto se l'unità non è nell'elenco."
         },
-        "title": "UART"
+        "title": "UART",
+        "description": "Il protocollo UART viene dall'unità interna o è rilevato automaticamente."
       },
       "user": {
         "menu_options": {
@@ -1079,13 +1080,13 @@
             }
           },
           "uart": {
-            "name": "Protocollo seriale (UART)",
-            "description": "Protocollo dell'unità interna sul connettore X10A.",
+            "name": "Protocollo (risoluzione dei problemi)",
+            "description": "Automatico usa il protocollo dell'unità interna se è noto, altrimenti l'integrazione lo rileva. Forza I o S solo per la risoluzione dei problemi e solo senza un'unità interna con protocollo noto.",
             "data": {
               "uart_protocol": "Protocollo"
             },
             "data_description": {
-              "uart_protocol": "Protocollo dell'unità interna; il rilevamento automatico funziona per la maggior parte dei dispositivi."
+              "uart_protocol": "Automatico va bene per quasi tutti gli apparecchi."
             }
           },
           "polling": {
@@ -1169,6 +1170,9 @@
         },
         "title": "Opzioni"
       }
+    },
+    "error": {
+      "protocol_from_indoor": "Il protocollo dell'unità interna scelta è noto: imposta il protocollo su automatico oppure svuota l'unità interna per forzarne uno."
     }
   },
   "selector": {

@@ -39,6 +39,7 @@ def device_info(entry: DaikinConfigEntry, version: str | None) -> dict[str, Any]
         "outdoor_unit": entry.options.get(CONF_OUTDOOR_UNIT),
         "uart_protocol": entry.options.get(CONF_UART_PROTOCOL),
         "uart_detected_protocol": entry.data.get(CONF_UART_DETECTED_PROTOCOL),
+        "indoor_unit_protocol": unit.protocol if unit is not None else None,
         "master": master_status(entry)["master"],
         "bridges": [
             {

@@ -88,13 +88,14 @@
       "uart": {
         "data": {
           "outdoor_unit": "Unité extérieure",
-          "uart_protocol": "Protocole"
+          "indoor_unit": "Unité intérieure"
         },
         "data_description": {
           "outdoor_unit": "Modèle selon la plaque signalétique de l'unité extérieure ; détermine le fluide frigorigène et l'affectation des registres. Structure, p. ex. **RRLQ006CAV3** :\n- lettre 1 : marque – **R** Rotex, **E** Daikin\n- lettres 2–3 : gamme, p. ex. **RL**, **RG**\n- lettre 4 : fluide frigorigène – **Q** R410A, **A** R32\n- chiffres : classe de puissance en kW – **006** = 6 kW\n- ensuite : série – **BA**, **CA**, **DA**, **EA** …\n- alimentation – **V3** monophasé 230 V, **W1** triphasé 3×400 V",
-          "uart_protocol": "Protocole de l'unité intérieure ; la détection automatique convient à la plupart des appareils."
+          "indoor_unit": "Rotex HPSU compact jusqu'à V5 : numéro de modèle sur la plaque signalétique (p. ex. 141532, 141575-01) ; appareils plus récents : code de type (p. ex. RHSX08P50D). Laissez vide si votre appareil ne figure pas dans la liste."
         },
-        "title": "UART"
+        "title": "UART",
+        "description": "Le protocole UART vient de l'unité intérieure ou est détecté automatiquement."
       },
       "user": {
         "menu_options": {
@@ -1079,13 +1080,13 @@
             }
           },
           "uart": {
-            "name": "Protocole série (UART)",
-            "description": "Protocole de l'unité intérieure sur le connecteur X10A.",
+            "name": "Protocole (dépannage)",
+            "description": "Automatique prend le protocole de l'unité intérieure s'il est connu, sinon l'intégration le détecte. Force I ou S uniquement pour le dépannage, et seulement sans unité intérieure au protocole connu.",
             "data": {
               "uart_protocol": "Protocole"
             },
             "data_description": {
-              "uart_protocol": "Protocole de l'unité intérieure ; la détection automatique convient à la plupart des appareils."
+              "uart_protocol": "Automatique convient à presque tous les appareils."
             }
           },
           "polling": {
@@ -1169,6 +1170,9 @@
         },
         "title": "Options"
       }
+    },
+    "error": {
+      "protocol_from_indoor": "Le protocole de l'unité intérieure choisie est connu : mets le protocole sur automatique, ou vide l'unité intérieure pour en forcer un."
     }
   },
   "selector": {

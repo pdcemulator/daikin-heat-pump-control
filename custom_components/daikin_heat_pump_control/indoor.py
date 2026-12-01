@@ -7,6 +7,9 @@ Rotex manuals; every entry was seen on a type plate.
 
 The options store the key only. A key is never changed in meaning, renamed
 or removed; finer variants are added as new keys.
+
+`protocol` is the UART protocol of the unit (`i` or `s`) once logs of the
+unit show it, else None; with it the protocol need not be detected.
 """
 
 from dataclasses import dataclass
@@ -22,6 +25,7 @@ class IndoorUnit:
     type: str
     generation: str
     tank_litres: int
+    protocol: str | None = None
 
     @property
     def label(self) -> str:
@@ -46,6 +50,7 @@ INDOOR_UNITS: Final[tuple[IndoorUnit, ...]] = (
         type="508 (H/C) DB",
         generation="HPSU compact V4",
         tank_litres=500,
+        protocol="i",
     ),
     IndoorUnit(
         model="141574-01",
@@ -87,6 +92,12 @@ INDOOR_UNITS: Final[tuple[IndoorUnit, ...]] = (
 INDOOR_UNITS_BY_MODEL: Final[dict[str, IndoorUnit]] = {
     unit.model: unit for unit in INDOOR_UNITS
 }
+
+
+def indoor_protocol(model: object) -> str | None:
+    """Return the UART protocol of an indoor unit, None if it is not known."""
+    unit = INDOOR_UNITS_BY_MODEL.get(model) if isinstance(model, str) else None
+    return unit.protocol if unit is not None else None
 
 
 def indoor_unit_choices() -> list[tuple[str, str]]:

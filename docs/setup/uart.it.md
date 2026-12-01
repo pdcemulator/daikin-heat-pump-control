@@ -35,8 +35,8 @@ marcate `# Adjust`:
 | `board` | `esp32-s3-devkitc-1` | la tua scheda non è un ESP32-S3 |
 | `uart` → `tx_pin` / `rx_pin` | `GPIO1` / `GPIO2` (porta Grove dell'ATOM S3 Lite) | usi altri pin |
 
-I parametri seriali (9600 baud, 8E1) sono fissi; l'integrazione rileva da sola il protocollo
-dell'apparecchio (I o S).
+I parametri seriali (9600 baud, 8E1) sono fissi; l'integrazione prende il protocollo
+dell'apparecchio (I o S) dall'unità interna o lo rileva da sola.
 
 ## 3. Programmare
 
@@ -77,8 +77,9 @@ Quindi:
 - **Solo UART:** *Aggiungi integrazione → Daikin Heat Pump Control* e scegli il nodo per il
   **bus UART**.
 
-Scegli poi la tua **unità esterna**; il protocollo resta su *automatico*. In *Configura → Bus e
-interrogazione → Apparecchi* puoi scegliere anche la tua **unità interna**.
+Scegli poi la tua **unità esterna** e, se è nell'elenco, la tua **unità interna**; il protocollo
+viene dall'unità interna o è rilevato automaticamente. Entrambe si cambiano più tardi in *Configura
+→ Bus e interrogazione → Apparecchi*.
 
 ## 6. Verificare
 
@@ -91,6 +92,6 @@ disponibili*.
 
 | Problema | Cosa controllare |
 |---|---|
-| Nessun valore UART | TX e RX invertiti, GND mancante, livello 5 V senza traslatore; se il rilevamento non riesce, imposta il protocollo (I o S) nelle opzioni |
+| Nessun valore UART | TX e RX invertiti, GND mancante, livello 5 V senza traslatore; se il rilevamento non riesce, forza il protocollo (I o S) nelle opzioni in *Protocollo (risoluzione dei problemi)* |
 | Valori UART in parte *non disponibili* | Normale per i registri che la tua unità esterna non ha; controlla che sia scelta l'unità esterna giusta |
 | Altro: | [Risoluzione generale dei problemi](README.it.md#risoluzione-generale-dei-problemi) |

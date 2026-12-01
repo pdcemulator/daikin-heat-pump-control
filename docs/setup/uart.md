@@ -35,8 +35,8 @@ marked `# Adjust`:
 | `board` | `esp32-s3-devkitc-1` | your board is not an ESP32-S3 |
 | `uart` → `tx_pin` / `rx_pin` | `GPIO1` / `GPIO2` (Grove port of the ATOM S3 Lite) | you use other pins |
 
-The serial settings (9600 baud, 8E1) are fixed; the integration detects the protocol of the unit
-(I or S) by itself.
+The serial settings (9600 baud, 8E1) are fixed; the integration takes the protocol of the unit
+(I or S) from the indoor unit or detects it by itself.
 
 ## 3. Flash
 
@@ -76,8 +76,9 @@ Add the node in the ESPHome integration (see [Basics](README.md#add-to-home-assi
 - **UART only:** *Add integration → Daikin Heat Pump Control* and choose the node for the
   **UART bus**.
 
-Then choose your **outdoor unit**; the protocol stays on *automatic*. Under *Configure → Buses and
-polling → Devices* you can also choose your **indoor unit**.
+Then choose your **outdoor unit** and, if it is in the list, your **indoor unit**; the protocol
+comes from the indoor unit or is detected automatically. Both can be changed later under *Configure
+→ Buses and polling → Devices*.
 
 ## 6. Check
 
@@ -89,6 +90,6 @@ selected outdoor unit does not offer are not created or stay *unavailable*.
 
 | Problem | What to check |
 |---|---|
-| No UART values | TX and RX swapped, GND missing, 5 V level without level shifter; if the detection fails, set the protocol (I or S) in the options |
+| No UART values | TX and RX swapped, GND missing, 5 V level without level shifter; if the detection fails, force the protocol (I or S) in the options under *Protocol (troubleshooting)* |
 | UART values partly *unavailable* | Normal for registers your outdoor unit does not have; check that the right outdoor unit is selected |
 | More: | [General troubleshooting](README.md#general-troubleshooting) |

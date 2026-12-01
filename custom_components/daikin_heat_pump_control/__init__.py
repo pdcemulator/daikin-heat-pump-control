@@ -19,6 +19,7 @@ from .bridge.client import BridgeAuthError, BridgeConnectionError, Firmware
 from .bridge.node import BridgeNode, CanChannel, UartChannel
 from .const import (
     BUS_CONF,
+    CONF_INDOOR_UNIT,
     CONF_NODE_NAME,
     CONF_NODES,
     CONF_NOISE_PSK,
@@ -44,6 +45,7 @@ from .entity import (
     bus_device_identifier,
     bus_unique_id,
 )
+from .indoor import indoor_protocol
 from .migration import LegacyMigration
 from .panel import async_register_panel, async_setup_frontend
 from .recording import RESTART, Recordings, RecordingView
@@ -244,9 +246,11 @@ def _create_uart(
 ) -> UartCoordinator:
     """Create the UART coordinator for the configured unit and protocol."""
     unit = outdoor_unit(entry.options.get(CONF_OUTDOOR_UNIT))
+    indoor = indoor_protocol(entry.options.get(CONF_INDOOR_UNIT))
     protocol, may_detect = resolve_protocol(
         entry.options.get(CONF_UART_PROTOCOL),
         entry.data.get(CONF_UART_DETECTED_PROTOCOL),
+        indoor,
     )
     entities = uart_entities(unit, protocol)
     if protocol is not None:
@@ -254,6 +258,14 @@ def _create_uart(
 
     @callback
     def _on_detected(detected: Protocol) -> None:
+        if indoor is not None and detected != indoor:
+            _LOGGER.warning(
+                "The indoor unit %s answers in UART protocol %s, its data says %s; "
+                "check the indoor unit in the options",
+                entry.options.get(CONF_INDOOR_UNIT),
+                detected.upper(),
+                indoor.upper(),
+            )
         hass.config_entries.async_update_entry(
             entry, data={**entry.data, CONF_UART_DETECTED_PROTOCOL: detected.value}
         )

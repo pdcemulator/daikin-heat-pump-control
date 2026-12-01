@@ -12,7 +12,7 @@ gesamte Logik läuft in Home Assistant.
 - CAN: rund 110 Werte der RoCon (Temperaturen, Durchfluss, Druck, Betriebsart, Fehlercode,
   Einstellungen, Energiezähler); Einstellungen lassen sich schreiben (number, select, switch).
 - UART: Werte des Kältekreises (Verdichter, Lüfter, Expansionsventil, Drücke, Überhitzung,
-  Unterkühlung); Protokoll I oder S wird automatisch erkannt; 13 Außengeräte.
+  Unterkühlung); Protokoll I oder S vom Innengerät oder automatisch erkannt; 13 Außengeräte.
 - Berechnete Werte: thermische Leistung, Spreizung, Differenzen, geglättete Werte; Prüfungen zum
   Fehlercode; optimiertes Abtauen; Taste für eine Warmwasserbereitung.
 - Panel „Wärmepumpe“ in der Seitenleiste und Card `custom:daikin-heat-pump-card` mit dem Schema der
@@ -91,7 +91,8 @@ Zahnrad (Admins).
 - **Repair-Issue „Bridge-Firmware aktualisieren“**: Auf dem Knoten läuft eine ältere Bridge-Firmware;
   flashe das aktuelle Beispiel.
 - **Keine UART-Werte**: Die UART-Entities erscheinen, sobald das Protokoll des Innengeräts erkannt
-  ist, meist nach wenigen Sekunden. Klappt das nicht, setze das Protokoll (I oder S) in den Optionen.
+  ist, meist nach wenigen Sekunden. Klappt das nicht, wähle dein Innengerät oder erzwinge das
+  Protokoll (I oder S) in den Optionen unter *Protokoll (Fehlersuche)*.
 - **Diagnose**: *Diagnose herunterladen* an der Integration enthält den Zustand der Bridges, die
   letzten Frames und die Werte.
 

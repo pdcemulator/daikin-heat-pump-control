@@ -88,13 +88,14 @@
       "uart": {
         "data": {
           "outdoor_unit": "Outdoor unit",
-          "uart_protocol": "Protocol"
+          "indoor_unit": "Indoor unit"
         },
         "data_description": {
           "outdoor_unit": "Model as on the type plate of the outdoor unit; selects the refrigerant and the register layout. Structure, e.g. **RRLQ006CAV3**:\n- letter 1: brand – **R** Rotex, **E** Daikin\n- letters 2–3: product line, e.g. **RL**, **RG**\n- letter 4: refrigerant – **Q** R410A, **A** R32\n- digits: capacity class in kW – **006** = 6 kW\n- then: series – **BA**, **CA**, **DA**, **EA** …\n- power supply – **V3** single phase 230 V, **W1** three phase 3×400 V",
-          "uart_protocol": "Protocol of the indoor unit; automatic detection works for most devices."
+          "indoor_unit": "Rotex HPSU compact up to V5: model number on the type plate (e.g. 141532, 141575-01); newer units: type code (e.g. RHSX08P50D). Leave empty if your unit is not in the list."
         },
-        "title": "UART"
+        "title": "UART",
+        "description": "The UART protocol is taken from the indoor unit or detected automatically."
       },
       "user": {
         "menu_options": {
@@ -1079,13 +1080,13 @@
             }
           },
           "uart": {
-            "name": "Serial protocol (UART)",
-            "description": "Protocol of the indoor unit at the X10A connector.",
+            "name": "Protocol (troubleshooting)",
+            "description": "Automatic takes the protocol of the indoor unit when it is known, otherwise the integration detects it. Force I or S only for troubleshooting, and only without an indoor unit with a known protocol.",
             "data": {
               "uart_protocol": "Protocol"
             },
             "data_description": {
-              "uart_protocol": "Protocol of the indoor unit; automatic detection works for most devices."
+              "uart_protocol": "Automatic is right for nearly every device."
             }
           },
           "polling": {
@@ -1169,6 +1170,9 @@
         },
         "title": "Options"
       }
+    },
+    "error": {
+      "protocol_from_indoor": "The selected indoor unit has a known protocol: set the protocol to automatic, or clear the indoor unit to force one."
     }
   },
   "selector": {

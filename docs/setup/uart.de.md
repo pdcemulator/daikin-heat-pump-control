@@ -36,7 +36,7 @@ markierten Zeilen anpassen:
 | `uart` → `tx_pin` / `rx_pin` | `GPIO1` / `GPIO2` (Grove-Anschluss des ATOM S3 Lite) | du andere Pins nutzt |
 
 Die seriellen Einstellungen (9600 Baud, 8E1) stehen fest; das Protokoll des Geräts (I oder S)
-erkennt die Integration selbst.
+nimmt die Integration vom Innengerät oder erkennt es selbst.
 
 ## 3. Flashen
 
@@ -78,8 +78,9 @@ Den Knoten in der ESPHome-Integration hinzufügen (siehe
 - **Nur UART:** *Integration hinzufügen → Daikin Heat Pump Control* und den Knoten für den
   **UART-Bus** wählen.
 
-Danach dein **Außengerät** wählen; das Protokoll bleibt auf *automatisch*. Unter *Konfigurieren →
-Bus und Abfrage → Geräte* kannst du zusätzlich dein **Innengerät** wählen.
+Danach dein **Außengerät** und, wenn es in der Liste steht, dein **Innengerät** wählen; das
+Protokoll kommt vom Innengerät oder wird automatisch erkannt. Beides lässt sich später unter
+*Konfigurieren → Bus und Abfrage → Geräte* ändern.
 
 ## 6. Prüfen
 
@@ -91,6 +92,6 @@ das gewählte Außengerät nicht bietet, werden nicht angelegt oder bleiben *nic
 
 | Problem | Was prüfen |
 |---|---|
-| Keine UART-Werte | TX und RX vertauscht, GND fehlt, 5-V-Pegel ohne Pegelwandler; klappt die Erkennung nicht, das Protokoll (I oder S) in den Optionen setzen |
+| Keine UART-Werte | TX und RX vertauscht, GND fehlt, 5-V-Pegel ohne Pegelwandler; klappt die Erkennung nicht, das Protokoll (I oder S) in den Optionen unter *Protokoll (Fehlersuche)* erzwingen |
 | UART-Werte teils *nicht verfügbar* | Normal für Register, die dein Außengerät nicht hat; prüfen, ob das richtige Außengerät gewählt ist |
 | Weiteres: | [Allgemeine Fehlersuche](README.de.md#allgemeine-fehlersuche) |

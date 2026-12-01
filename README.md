@@ -12,7 +12,7 @@ logic runs in Home Assistant.
 - CAN: about 110 values of the RoCon (temperatures, flow, pressure, operating mode, error code,
   settings, energy counters); settings can be written (number, select, switch).
 - UART: values of the refrigerant circuit (compressor, fan, expansion valve, pressures, superheat,
-  subcooling); protocol I or S detected automatically; 13 outdoor units.
+  subcooling); protocol I or S from the indoor unit or detected automatically; 13 outdoor units.
 - Computed values: thermal power, spread, deltas, smoothed values; checks of the error code;
   optimized defrosting; button for a hot water run.
 - Panel "Heat pump" in the sidebar and card `custom:daikin-heat-pump-card` with the schematic of the
@@ -89,7 +89,8 @@ icon (admins).
 - **Repair issue "Update the bridge firmware"**: the node runs an older bridge firmware; flash the
   current example.
 - **No UART values**: the UART entities appear once the protocol of the indoor unit is detected,
-  usually within seconds. If that does not happen, set the protocol (I or S) in the options.
+  usually within seconds. If that does not happen, choose your indoor unit or force the protocol
+  (I or S) in the options under *Protocol (troubleshooting)*.
 - **Diagnostics**: *Download diagnostics* on the integration contains the state of the bridges, the
   last frames and the values.
 

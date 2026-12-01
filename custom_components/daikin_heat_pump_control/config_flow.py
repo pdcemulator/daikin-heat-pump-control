@@ -84,7 +84,7 @@ from .const import (
 )
 from .coordinator import group_option
 from .dashboard import EXTERNAL_VALUES, INFO_VALUES, external_option, info_rows
-from .indoor import indoor_unit_choices
+from .indoor import indoor_protocol, indoor_unit_choices
 from .uart.table import outdoor_unit_choices
 
 _LOGGER = logging.getLogger(__name__)
@@ -221,14 +221,16 @@ def _protocol_field(defaults: Mapping[str, Any]) -> dict[Any, Any]:
     }
 
 
-def _uart_schema(defaults: Mapping[str, Any]) -> probatio.Schema:
-    """Return the outdoor unit and the protocol asked when UART is set up."""
+def _uart_schema() -> probatio.Schema:
+    """Return the outdoor and the indoor unit asked when UART is set up.
+
+    The protocol is taken from the indoor unit or detected; forcing it is
+    left to the options.
+    """
     return probatio.Schema(
         {
-            _outdoor_field(defaults, required=True): _unit_selector(
-                outdoor_unit_choices()
-            ),
-            **_protocol_field(defaults),
+            _outdoor_field({}, required=True): _unit_selector(outdoor_unit_choices()),
+            probatio.Optional(CONF_INDOOR_UNIT): _unit_selector(indoor_unit_choices()),
         }
     )
 
@@ -259,10 +261,17 @@ def _devices_schema(
     )
 
 
+def _forced_against_indoor(options: Mapping[str, Any]) -> bool:
+    """Return True if a protocol is forced although the indoor unit has one."""
+    forced = options.get(CONF_UART_PROTOCOL, UartProtocol.AUTO) != UartProtocol.AUTO
+    return forced and indoor_protocol(options.get(CONF_INDOOR_UNIT)) is not None
+
+
 def _uart_changed(old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
-    """Return True if the outdoor unit or the UART protocol option changed."""
+    """Return True if a unit or the UART protocol option changed."""
     return any(
-        old.get(key) != new.get(key) for key in (CONF_OUTDOOR_UNIT, CONF_UART_PROTOCOL)
+        old.get(key) != new.get(key)
+        for key in (CONF_OUTDOOR_UNIT, CONF_INDOOR_UNIT, CONF_UART_PROTOCOL)
     )
 
 
@@ -493,7 +502,7 @@ class DaikinConfigFlow(ConfigFlow, domain=DOMAIN):
         """Select outdoor unit and UART protocol."""
         if user_input is not None:
             return await self._async_finish(user_input)
-        return self.async_show_form(step_id="uart", data_schema=_uart_schema({}))
+        return self.async_show_form(step_id="uart", data_schema=_uart_schema())
 
     async def _async_finish(self, uart_options: dict[str, Any]) -> ConfigFlowResult:
         """Create or update the entry with the current assignment."""
@@ -915,6 +924,8 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
             }
             kept = {k: v for k, v in options.items() if k not in dropped}
             new_options = {**kept, **_flatten(user_input)}
+            if _forced_against_indoor(new_options):
+                return self._show_bus(new_options, {"base": "protocol_from_indoor"})
             if CONF_UART_DETECTED_PROTOCOL in data and _uart_changed(
                 options, new_options
             ):
@@ -928,6 +939,13 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
                     },
                 )
             return self.async_create_entry(data=new_options)
+        return self._show_bus(options)
+
+    def _show_bus(
+        self, options: Mapping[str, Any], errors: dict[str, str] | None = None
+    ) -> ConfigFlowResult:
+        """Show the bus form filled with the options."""
+        data = self.config_entry.data
         uart = data.get(CONF_UART_NODE) is not None
         fields: dict[Any, Any] = {
             probatio.Required(SECTION_DEVICES): section(
@@ -936,7 +954,8 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
         }
         if uart:
             fields[probatio.Required(SECTION_UART)] = section(
-                probatio.Schema(_protocol_field(options))
+                probatio.Schema(_protocol_field(options)),
+                {"collapsed": not errors},
             )
         if data.get(CONF_CAN_NODE) is not None:
             fields[probatio.Required(SECTION_POLLING)] = section(
@@ -956,7 +975,9 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
             ),
             {"collapsed": True},
         )
-        return self.async_show_form(step_id="bus", data_schema=probatio.Schema(fields))
+        return self.async_show_form(
+            step_id="bus", data_schema=probatio.Schema(fields), errors=errors
+        )
 
     async def async_step_dashboard(
         self, user_input: dict[str, Any] | None = None

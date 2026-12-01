@@ -59,12 +59,12 @@ async def _setup(
     outdoor_unit: str = "RRLQ008CAV3",
     protocol: str = "i",
     detected: str | None = None,
+    indoor_unit: str | None = None,
 ) -> MockConfigEntry:
-    entry = daikin_entry(
-        hass,
-        uart=esp,
-        options={"outdoor_unit": outdoor_unit, "uart_protocol": protocol},
-    )
+    options = {"outdoor_unit": outdoor_unit, "uart_protocol": protocol}
+    if indoor_unit is not None:
+        options["indoor_unit"] = indoor_unit
+    entry = daikin_entry(hass, uart=esp, options=options)
     if detected is not None:
         hass.config_entries.async_update_entry(
             entry, data={**entry.data, "uart_detected_protocol": detected}
@@ -363,6 +363,29 @@ async def test_detection_again_after_failures(
     await _run(hass, freezer, FULL_POLL)
     assert _state(hass, TV) == "29.5"
     assert entity_registry.async_get(speed) is None
+
+
+async def test_protocol_of_the_indoor_unit(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    uart_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An indoor unit with a known protocol needs no detection; a mismatch warns."""
+    entry = await _setup(hass, uart_esp, protocol="auto", indoor_unit="141532")
+    assert entity_registry.async_get(TV) is not None
+    await _run(hass, freezer, FULL_POLL)
+    assert _state(hass, TV) == "29.7"
+    assert 0x53 not in heat_pump.uart_requests
+    assert "uart_detected_protocol" not in entry.data
+
+    load_s(heat_pump)
+    heat_pump.uart_foreign_reply = None
+    await _run(hass, freezer, 70)
+    assert "answers in UART protocol S, its data says I" in caplog.text
+    assert entry.data["uart_detected_protocol"] == "s"
 
 
 async def test_detection_finds_the_same_protocol(

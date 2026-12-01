@@ -260,6 +260,12 @@ describe("device head", () => {
     expect(surveyed[1]).toBe("Integration –");
     expect(surveyed[2]).toContain("1 Antworten, 2 NAK, 1 ohne Antwort");
     expect(formatDevice(undefined, "en")).toEqual([]);
+    expect(
+      formatDevice(
+        { uart_protocol: "auto", indoor_unit_protocol: "i" },
+        "de",
+      )[0],
+    ).toContain("Protokoll: auto (laut Innengerät i)");
   });
 });
 

@@ -47,7 +47,7 @@ Come descritto in [Basi → Programmare l'ESP32](README.it.md#programmare-lesp32
 
 Aggiungi il nodo nell'integrazione ESPHome, poi *Aggiungi integrazione → Daikin Heat Pump Control* e
 scegli **lo stesso nodo** per il bus CAN e il bus UART (è preselezionato per entrambi). Scegli la tua
-unità esterna.
+unità esterna e, se è nell'elenco, la tua unità interna.
 
 Avevi due ESP32 e passi a uno solo? *⋮ → Riconfigura → Cerca tra i dispositivi ESPHome* e assegna il
 nuovo nodo a entrambi i bus.

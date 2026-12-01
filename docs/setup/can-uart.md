@@ -47,7 +47,7 @@ As described in [Basics → Flash the ESP32](README.md#flash-the-esp32).
 
 Add the node in the ESPHome integration, then *Add integration → Daikin Heat Pump Control* and
 choose the **same node** for the CAN bus and the UART bus (it is preselected for both). Choose your
-outdoor unit.
+outdoor unit and, if it is in the list, your indoor unit.
 
 Already running two ESP32 boards and switching to one? *⋮ → Reconfigure → Search the ESPHome
 devices* and assign the new node to both buses.

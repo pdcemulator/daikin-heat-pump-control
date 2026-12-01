@@ -47,7 +47,7 @@ Comme décrit dans [Bases → Flasher l'ESP32](README.fr.md#flasher-lesp32).
 
 Ajoute le nœud dans l'intégration ESPHome, puis *Ajouter une intégration → Daikin Heat Pump Control*
 et choisis **le même nœud** pour le bus CAN et le bus UART (il est présélectionné pour les deux).
-Choisis ton unité extérieure.
+Choisis ton unité extérieure et, si elle est dans la liste, ton unité intérieure.
 
 Tu avais deux ESP32 et passes à un seul ? *⋮ → Reconfigurer → Rechercher parmi les appareils
 ESPHome* et attribue le nouveau nœud aux deux bus.

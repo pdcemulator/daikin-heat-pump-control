@@ -88,13 +88,14 @@
       "uart": {
         "data": {
           "outdoor_unit": "Außengerät",
-          "uart_protocol": "Protokoll"
+          "indoor_unit": "Innengerät"
         },
         "data_description": {
           "outdoor_unit": "Modell laut Typenschild des Außengeräts; bestimmt Kältemittel und Registerbelegung. Aufbau, z. B. **RRLQ006CAV3**:\n- Buchstabe 1: Marke – **R** Rotex, **E** Daikin\n- Buchstaben 2–3: Baureihe, z. B. **RL**, **RG**\n- Buchstabe 4: Kältemittel – **Q** R410A, **A** R32\n- Ziffern: Leistungsklasse in kW – **006** = 6 kW\n- danach: Serie – **BA**, **CA**, **DA**, **EA** …\n- Netzanschluss – **V3** einphasig 230 V, **W1** dreiphasig 3×400 V",
-          "uart_protocol": "Protokoll des Innengeräts; die automatische Erkennung passt für die meisten Geräte."
+          "indoor_unit": "Rotex HPSU compact bis V5: Modellnummer auf dem Typenschild (z. B. 141532, 141575-01); neuere Geräte: Typcode (z. B. RHSX08P50D). Leer lassen, wenn dein Gerät nicht in der Liste steht."
         },
-        "title": "UART"
+        "title": "UART",
+        "description": "Das UART-Protokoll kommt vom Innengerät oder wird automatisch erkannt."
       },
       "user": {
         "menu_options": {
@@ -1079,13 +1080,13 @@
             }
           },
           "uart": {
-            "name": "Serielles Protokoll (UART)",
-            "description": "Protokoll des Innengeräts am Anschluss X10A.",
+            "name": "Protokoll (Fehlersuche)",
+            "description": "Automatisch nimmt das Protokoll des Innengeräts, wenn es bekannt ist, sonst erkennt die Integration es selbst. I oder S nur zur Fehlersuche erzwingen, und nur ohne Innengerät mit bekanntem Protokoll.",
             "data": {
               "uart_protocol": "Protokoll"
             },
             "data_description": {
-              "uart_protocol": "Protokoll des Innengeräts; die automatische Erkennung passt für die meisten Geräte."
+              "uart_protocol": "Automatisch passt für fast alle Geräte."
             }
           },
           "polling": {
@@ -1169,6 +1170,9 @@
         },
         "title": "Optionen"
       }
+    },
+    "error": {
+      "protocol_from_indoor": "Für das gewählte Innengerät ist das Protokoll bekannt: Protokoll auf automatisch stellen oder das Innengerät leeren, um eins zu erzwingen."
     }
   },
   "selector": {

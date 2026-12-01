@@ -47,7 +47,7 @@ Wie unter [Grundlagen → ESP32 flashen](README.de.md#esp32-flashen) beschrieben
 
 Den Knoten in der ESPHome-Integration hinzufügen, dann *Integration hinzufügen → Daikin Heat Pump
 Control* und **denselben Knoten** für CAN-Bus und UART-Bus wählen (er ist für beide vorausgewählt).
-Dein Außengerät wählen.
+Dein Außengerät und, wenn es in der Liste steht, dein Innengerät wählen.
 
 Du hast bisher zwei ESP32 und stellst auf einen um? *⋮ → Neu konfigurieren → ESPHome-Geräte
 durchsuchen* und den neuen Knoten beiden Bussen zuweisen.

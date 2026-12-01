@@ -13,7 +13,7 @@ logica gira in Home Assistant.
   codice di errore, impostazioni, contatori di energia); le impostazioni si possono scrivere (number,
   select, switch).
 - UART: valori del circuito frigorifero (compressore, ventilatore, valvola di espansione, pressioni,
-  surriscaldamento, sottoraffreddamento); protocollo I o S riconosciuto automaticamente; 13 unità
+  surriscaldamento, sottoraffreddamento); protocollo I o S dall'unità interna o riconosciuto automaticamente; 13 unità
   esterne.
 - Valori calcolati: potenza termica, salto termico, differenze, valori livellati; controlli del codice
   di errore; sbrinamento ottimizzato; pulsante per una produzione di acqua calda.
@@ -91,7 +91,8 @@ l'icona dell'ingranaggio (amministratori).
 - **Segnalazione "Aggiornare il firmware bridge"**: sul nodo gira un firmware del bridge più vecchio;
   installa l'esempio attuale.
 - **Nessun valore UART**: le entità UART compaiono appena il protocollo dell'unità interna è
-  riconosciuto, di solito in pochi secondi. Se non succede, imposta il protocollo (I o S) nelle opzioni.
+  riconosciuto, di solito in pochi secondi. Se non succede, scegli la tua unità interna o forza il
+  protocollo (I o S) nelle opzioni in *Protocollo (risoluzione dei problemi)*.
 - **Diagnostica**: *Scarica diagnostica* sull'integrazione contiene lo stato dei bridge, gli ultimi
   frame e i valori.
 

@@ -61,6 +61,7 @@ export interface DebugDevice {
   outdoor_unit?: string | null;
   uart_protocol?: string | null;
   uart_detected_protocol?: string | null;
+  indoor_unit_protocol?: string | null;
   master?: boolean;
   bridges?: {
     name: string;
@@ -149,7 +150,9 @@ export function formatDevice(
     `${value(device.uart_protocol)}` +
     (device.uart_detected_protocol
       ? ` (${t("device_detected")} ${device.uart_detected_protocol})`
-      : "");
+      : device.indoor_unit_protocol
+        ? ` (${t("device_from_indoor")} ${device.indoor_unit_protocol})`
+        : "");
   const lines = [
     `${t("device_indoor")}: ` +
       `${value(device.indoor_unit_name ?? device.indoor_unit)} · ` +

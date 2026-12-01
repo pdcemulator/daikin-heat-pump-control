@@ -107,13 +107,19 @@ _DERIVED: Final[dict[str, Derived]] = {
 
 
 def resolve_protocol(
-    option: str | None, detected: str | None
+    option: str | None, detected: str | None, indoor: str | None = None
 ) -> tuple[Protocol | None, bool]:
-    """Return the protocol to use and whether it may be detected again."""
+    """Return the protocol to use and whether it may be detected again.
+
+    A protocol forced in the options wins, then a detected one, then the
+    protocol of the indoor unit; without any of them it is detected.
+    """
     if option in (UartProtocol.I, UartProtocol.S):
         return Protocol(option), False
     if detected in (Protocol.I, Protocol.S):
         return Protocol(detected), True
+    if indoor in (Protocol.I, Protocol.S):
+        return Protocol(indoor), True
     return None, True
 
 

@@ -36,8 +36,8 @@ marquées `# Adjust` :
 | `board` | `esp32-s3-devkitc-1` | ta carte n'est pas un ESP32-S3 |
 | `uart` → `tx_pin` / `rx_pin` | `GPIO1` / `GPIO2` (port Grove de l'ATOM S3 Lite) | tu utilises d'autres broches |
 
-Les paramètres série (9600 bauds, 8E1) sont fixés ; l'intégration détecte elle-même le protocole de
-l'appareil (I ou S).
+Les paramètres série (9600 bauds, 8E1) sont fixés ; l'intégration prend le protocole de l'appareil
+(I ou S) de l'unité intérieure ou le détecte elle-même.
 
 ## 3. Flasher
 
@@ -78,8 +78,9 @@ Ensuite :
 - **UART seul :** *Ajouter une intégration → Daikin Heat Pump Control* et choisis le nœud pour le
   **bus UART**.
 
-Choisis ensuite ton **unité extérieure** ; le protocole reste sur *automatique*. Sous *Configurer →
-Bus et interrogation → Appareils*, tu peux aussi choisir ton **unité intérieure**.
+Choisis ensuite ton **unité extérieure** et, si elle est dans la liste, ton **unité intérieure** ;
+le protocole vient de l'unité intérieure ou est détecté automatiquement. Les deux se changent plus
+tard sous *Configurer → Bus et interrogation → Appareils*.
 
 ## 6. Vérifier
 
@@ -92,6 +93,6 @@ restent *indisponibles*.
 
 | Problème | À vérifier |
 |---|---|
-| Pas de valeurs UART | TX et RX inversés, GND manquant, niveau 5 V sans convertisseur ; si la détection échoue, règle le protocole (I ou S) dans les options |
+| Pas de valeurs UART | TX et RX inversés, GND manquant, niveau 5 V sans convertisseur ; si la détection échoue, force le protocole (I ou S) dans les options sous *Protocole (dépannage)* |
 | Valeurs UART en partie *indisponibles* | Normal pour les registres que ton unité extérieure n'a pas ; vérifie que la bonne unité extérieure est choisie |
 | Plus : | [Dépannage général](README.fr.md#dépannage-général) |

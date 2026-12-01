@@ -12,7 +12,7 @@ logique tourne dans Home Assistant.
 - CAN : environ 110 valeurs de la RoCon (températures, débit, pression, mode de fonctionnement, code
   d'erreur, réglages, compteurs d'énergie) ; les réglages peuvent être écrits (number, select, switch).
 - UART : valeurs du circuit frigorifique (compresseur, ventilateur, détendeur, pressions, surchauffe,
-  sous-refroidissement) ; protocole I ou S détecté automatiquement ; 13 unités extérieures.
+  sous-refroidissement) ; protocole I ou S de l'unité intérieure ou détecté automatiquement ; 13 unités extérieures.
 - Valeurs calculées : puissance thermique, écart, différences, valeurs lissées ; contrôles du code
   d'erreur ; dégivrage optimisé ; bouton pour une production d'eau chaude.
 - Panneau « Pompe à chaleur » dans la barre latérale et carte `custom:daikin-heat-pump-card` avec le
@@ -89,7 +89,8 @@ panneau, avec l'icône d'engrenage (administrateurs).
 - **Problème « Mettre à jour le firmware bridge »** : le nœud utilise un firmware de bridge plus ancien ;
   flashe l'exemple actuel.
 - **Aucune valeur UART** : les entités UART apparaissent dès que le protocole de l'unité intérieure
-  est détecté, en général en quelques secondes. Sinon, règle le protocole (I ou S) dans les options.
+  est détecté, en général en quelques secondes. Sinon, choisis ton unité intérieure ou force le
+  protocole (I ou S) dans les options sous *Protocole (dépannage)*.
 - **Diagnostic** : *Télécharger le diagnostic* sur l'intégration contient l'état des bridges, les
   dernières trames et les valeurs.
 

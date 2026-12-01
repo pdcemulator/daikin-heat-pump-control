@@ -7,6 +7,7 @@ from data.saturation_1k import R32, R410A
 import pytest
 
 from custom_components.daikin_heat_pump_control.const import OUTDOOR_UNITS
+from custom_components.daikin_heat_pump_control.indoor import indoor_protocol
 from custom_components.daikin_heat_pump_control.uart import saturation_tables
 from custom_components.daikin_heat_pump_control.uart.protocol import Protocol
 from custom_components.daikin_heat_pump_control.uart.saturation import (
@@ -260,6 +261,14 @@ def test_entities_per_profile() -> None:
     }
 
 
+def test_indoor_protocol() -> None:
+    """Only indoor units with logs have a protocol."""
+    assert indoor_protocol("141532") == "i"
+    assert indoor_protocol("141575-01") is None
+    assert indoor_protocol("999999") is None
+    assert indoor_protocol(None) is None
+
+
 def test_resolve_protocol() -> None:
     """A fixed option wins; the detected protocol counts only with auto."""
     assert resolve_protocol("i", "s") == (Protocol.I, False)
@@ -267,6 +276,9 @@ def test_resolve_protocol() -> None:
     assert resolve_protocol("auto", "s") == (Protocol.S, True)
     assert resolve_protocol("auto", None) == (None, True)
     assert resolve_protocol(None, "x") == (None, True)
+    assert resolve_protocol("auto", None, "i") == (Protocol.I, True)
+    assert resolve_protocol("auto", "s", "i") == (Protocol.S, True)
+    assert resolve_protocol("s", None, "i") == (Protocol.S, False)
 
 
 def test_translation_keys() -> None:

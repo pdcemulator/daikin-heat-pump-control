@@ -160,7 +160,8 @@ Config-Flow (ein Eintrag):
 3. Je Bus: kein Fund → Bus aus; genau ein Fund → vorausgewählt; mehrere → Auswahl. Der Nutzer kann
    einen Bus abwählen. Ein Knoten mit beiden Bussen wird für beide vorausgewählt.
 4. UART: Außengerät wählen (13 Modelle, bestimmt Lüfterfaktor, Kältemittel R32/R410A, Lage von
-   Kältemitteldruck und Sättigungstemperatur) und Protokoll (automatisch / I / S).
+   Kältemitteldruck und Sättigungstemperatur) und, wenn in der Liste, das Innengerät (6.2.1). Das
+   Protokoll wird hier nicht gefragt (6.2).
 
 Weitere Wege und Regeln:
 - Manuelle Eingabe (Host, Port Standard 6053, Schlüssel) als zusätzlicher Weg im Config-Flow und im
@@ -177,9 +178,9 @@ Weitere Wege und Regeln:
 - Host beim Verbinden: bevorzugt aus dem ESPHome-Eintrag mit gleicher MAC (samt Schlüssel), sonst
   `<name>.local`, sonst die gespeicherte IP.
 
-Options-Flow: Menü „Bus und Abfrage“ (Geräte, Protokoll, Abfrageintervalle, Fehlererkennung,
-Mehrere Instanzen) und „Dashboard“ (Panel, Debug-Panel, externe Werte, Info-Box); Aufbau in Abschnitt
-13, Dashboard in Abschnitt 10. Knoten neu zuordnen über Reconfigure.
+Options-Flow: Menü „Bus und Abfrage“ (Geräte, Protokoll zur Fehlersuche, Abfrageintervalle,
+Fehlererkennung, Mehrere Instanzen) und „Dashboard“ (Panel, Debug-Panel, externe Werte, Info-Box);
+Aufbau in Abschnitt 13, Dashboard in Abschnitt 10. Knoten neu zuordnen über Reconfigure.
 
 Abfrageintervalle (CAN): jede Entity der Tabelle gehört zu einer Gruppe – Messwerte (Temperaturen,
 Druck, Durchfluss, Pumpe, Ventile), Zustände (binäre Werte, Betriebsart, Fehlercode, SG-Zustand),
@@ -295,16 +296,25 @@ testbar.
 - 9600 8E1, Prüfsumme = Komplement der Byte-Summe.
 - Protokoll I (`03 40 <reg> <crc>`, Antwort mit Längenbyte) und S (`02 <reg> <crc>`, feste Längen),
   NAK `15 EA` (beendet die offene Anfrage als Fehlschlag).
-- Protokollwahl: Option automatisch / I / S. Automatisch: Erkennung wie die Komponente (Probe 0x60 I,
-  2 s, dann 0x53 S, 2 s). Das Ergebnis wird getrennt von der Option im Eintrag gespeichert
-  (`uart_detected_protocol`), der Eintrag lädt einmal neu; danach gibt es nur die Entities des
-  erkannten Protokolls, überzählige UART-Entities werden aus der Registry entfernt. Vor der ersten
-  erfolgreichen Erkennung gibt es keine UART-Wert-Entities (nur die Bridge-Diagnose). Ohne Antwort auf
+- Das Protokoll hängt am Innengerät (dessen Platine spricht an X10A), nicht am Außengerät.
+  Reihenfolge: ein in den Optionen erzwungenes Protokoll, sonst ein erkanntes, sonst das Protokoll
+  des gewählten Innengeräts (6.2.1), sonst Erkennung. Mit dem Protokoll des Innengeräts entfällt die
+  Erkennung beim Start; fragt das Gerät dauerhaft nicht mehr (siehe unten), wird trotzdem erkannt.
+  Weicht ein erkanntes Protokoll von dem des Innengeräts ab, gilt das erkannte, und das Log warnt
+  einmal (Hinweis auf eine falsche Geräteauswahl oder falsche Daten).
+- Option (Options-Flow, Abschnitt „Protokoll (Fehlersuche)“, zugeklappt): automatisch (Standard) /
+  I / S. I oder S erzwingen ist nur ohne Innengerät mit bekanntem Protokoll erlaubt; sonst lehnt das
+  Formular ab (`protocol_from_indoor`). Bei der Einrichtung wird es nicht gefragt.
+- Erkennung wie die Komponente (Probe 0x60 I, 2 s, dann 0x53 S, 2 s). Das Ergebnis wird getrennt
+  von der Option im Eintrag gespeichert (`uart_detected_protocol`), der Eintrag lädt einmal neu;
+  danach gibt es nur die Entities des erkannten Protokolls, überzählige UART-Entities werden aus der
+  Registry entfernt. Solange kein Protokoll bekannt ist (kein Innengerät mit Protokoll, noch nicht
+  erkannt), gibt es keine UART-Wert-Entities (nur die Bridge-Diagnose). Ohne Antwort auf
   beide Proben fragt die Integration mit I weiter (Rückfall, nicht gespeichert); die erste gültige
-  I-Antwort gilt als Erkennung. Erneut erkannt wird beim Ändern der UART-Optionen (das gespeicherte
-  Ergebnis wird gelöscht) und wenn das gespeicherte Protokoll dauerhaft nicht mehr antwortet (alle
-  abgefragten Register ausgefallen, siehe unten; höchstens alle 10 min): ein anderes Ergebnis wird
-  gespeichert, der Eintrag lädt neu, einmal Warnung im Log.
+  I-Antwort gilt als Erkennung. Erneut erkannt wird beim Ändern von Außengerät, Innengerät oder
+  Protokoll-Option (das gespeicherte Ergebnis wird gelöscht) und wenn das gespeicherte Protokoll
+  dauerhaft nicht mehr antwortet (alle abgefragten Register ausgefallen, siehe unten; höchstens alle
+  10 min): ein anderes Ergebnis wird gespeichert, der Eintrag lädt neu, einmal Warnung im Log.
 - Alle Entities (32 Schlüssel, 11 binär, 3 Text) mit den Varianten je Außengerät und S-Layouts;
   Konverter: Ganzzahl LE/BE, Bits, Nibble, Zieltemperaturen (/256 auf 0,1 abgeschnitten).
 - Geräteprofile (Daten, kein Code): je Außengerät Kältemittel, Lüfterfaktor und je Wertegruppe
@@ -357,10 +367,12 @@ verwendet, wenn eingeschickte Logs sie belegen.
     Typenschild (Rotex HPSU compact V4/V5, z. B. `141532`, `141575-01`) bzw. Typcode neuerer Geräte
     (`RHSX08P50D`, `EHSX16P50BB`); beschriftet mit Marke, Generation, Ausführung, Speicher und
     Schlüssel. Aufgenommen werden nur Geräte, deren Typenschild vorliegt; Generationen laut den
-    Rotex-Handbüchern. Steuert nichts; steht in Diagnose und Log-Kopf (mit Beschriftung).
+    Rotex-Handbüchern. Je Gerät optional das UART-Protokoll (`i`/`s`), sobald Logs des Geräts es
+    belegen (heute `141532` = I); es bestimmt das Protokoll (6.2). Sonst steuert das Innengerät
+    nichts; es steht in Diagnose und Log-Kopf (mit Beschriftung, `indoor_unit_protocol`).
   - Außengerät `outdoor_unit` (die Auswahl, nach der sich das UART-Profil richtet): mit UART Pflicht,
     ohne UART leer erlaubt und nur angezeigt.
-  Der Abschnitt „Serielles Protokoll (UART)“ enthält nur noch das Protokoll. Die Freitexte
+  Der Abschnitt „Protokoll (Fehlersuche)“ enthält nur noch die Protokoll-Option (6.2). Die Freitexte
   `indoor_model` / `outdoor_model` einer Vorversion fallen beim nächsten Speichern weg.
 - Gespeichert wird nur der Schlüssel (`indoor_unit`, `outdoor_unit`); die Beschriftung entsteht zur
   Laufzeit aus der Liste. Regel für beide Listen: ein Schlüssel wird nie umgedeutet, umbenannt oder
@@ -907,7 +919,7 @@ Tests und Frontend-Build.
 | Durchfluss UART | 0x62 liefert l/min ×10; umgerechnet in L/h wie CAN |
 | UART-Werte je Gerät | Geräteprofile als Daten: belegt → aktiv, unbelegt → angelegt und deaktiviert, fehlt → nicht angelegt |
 | UART ohne Antwort | nach 3 Fehlschlägen nur noch alle 10 min, Werte `unavailable`, einmal Warnung |
-| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Serielles Protokoll / Abfrageintervalle / Fehlererkennung / Mehrere Instanzen (die letzten drei zugeklappt); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
+| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Protokoll (Fehlersuche) / Abfrageintervalle / Fehlererkennung / Mehrere Instanzen (alle außer Geräte zugeklappt); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
 | Dashboard-Konfiguration | zentral im Options-Flow (externe Werte, Info-Box); Card-Editor nur Darstellung |
 | Wert-IDs Dashboard | nach Bedeutung ohne Bus (`tv`, `cop`); CAN vor UART, fest; deaktivierte Entity zählt als fehlend |
 | TV/TVBH/TR im Dashboard | wie bisher beide Werte: CAN oben, UART in der zweiten Zeile (nur wenn oben CAN steht) |
@@ -915,7 +927,7 @@ Tests und Frontend-Build.
 | Options-Flow | Menü „Bus und Abfrage“ / „Dashboard“, jeder Punkt speichert für sich |
 | Reihenfolge Info-Box | Reihenfolge der Auswahl (SelectSelector `multiple`, Dropdown); `reorder`, sobald core es erlaubt (offen) |
 | Frontend-Build | Vite, ein ES-Modul ohne Hash, `?v=<Version>`, Build eingecheckt und in CI geprüft |
-| UART-Protokoll automatisch | Ergebnis gespeichert, einmal neu laden, nur passende Entities; neu erkennen bei Optionsänderung oder dauerhaftem Ausfall |
+| UART-Protokoll | vom Innengerät, wenn Logs es belegen; sonst automatisch erkannt (Ergebnis gespeichert, einmal neu laden, nur passende Entities; neu erkennen bei Geräte- oder Optionsänderung oder dauerhaftem Ausfall); I/S erzwingen nur zur Fehlersuche und nur ohne Innengerät mit bekanntem Protokoll; Abweichung erkannt/Innengerät → Warnung |
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
 | Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange ein Panel zuhört (10.1) |
 | Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät nur Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Langzeitaufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |

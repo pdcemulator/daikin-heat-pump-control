@@ -104,7 +104,7 @@ async def test_search_two_nodes(
     )
     assert result["step_id"] == "uart"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"outdoor_unit": "ERGA08EAV3", "uart_protocol": "auto"}
+        result["flow_id"], {"outdoor_unit": "ERGA08EAV3"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Daikin Heat Pump"
@@ -126,7 +126,7 @@ async def test_search_two_nodes(
         "can_node": MAC_CAN,
         "uart_node": MAC_UART,
     }
-    assert result["options"] == {"outdoor_unit": "ERGA08EAV3", "uart_protocol": "auto"}
+    assert result["options"] == {"outdoor_unit": "ERGA08EAV3"}
     entry = result["result"]
     assert entry.unique_id == DOMAIN
     await hass.async_block_till_done()
@@ -271,7 +271,7 @@ async def test_zeroconf_with_esphome_key(
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "uart"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "i"}
+        result["flow_id"], {"outdoor_unit": "RRLQ008CAV3", "indoor_unit": "141532"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["uart_node"] == MAC_UART
@@ -352,7 +352,7 @@ async def test_zeroconf_assign_new_node(
     )
     assert result["step_id"] == "uart"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "auto"}
+        result["flow_id"], {"outdoor_unit": "RRLQ008CAV3"}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "node_assigned"
@@ -421,13 +421,13 @@ async def test_reconfigure(
     )
     assert result["step_id"] == "uart"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "s"}
+        result["flow_id"], {"outdoor_unit": "RRLQ008CAV3", "indoor_unit": "141575"}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     assert entry.data["uart_node"] == MAC_UART
-    assert entry.options["uart_protocol"] == "s"
+    assert entry.options["indoor_unit"] == "141575"
     assert uart_esp.connection_count == 1
 
 
@@ -533,6 +533,41 @@ async def test_options(hass: HomeAssistant, uart_esp: SimulatedEsp) -> None:
         "preferred_master": False,
     }
     assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_options_protocol_from_indoor_unit(
+    hass: HomeAssistant, uart_esp: SimulatedEsp
+) -> None:
+    """With an indoor unit of known protocol no protocol can be forced."""
+    entry = daikin_entry(hass, uart=uart_esp)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await options_step(hass, entry, "bus")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "uart": {"uart_protocol": "s"},
+            "instances": {},
+            "devices": {"outdoor_unit": "RRLQ006CAV3", "indoor_unit": "141532"},
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "protocol_from_indoor"}
+    devices = result["data_schema"].schema["devices"].schema.schema
+    suggested = {
+        str(key): (key.description or {}).get("suggested_value") for key in devices
+    }
+    assert suggested["indoor_unit"] == "141532"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "uart": {"uart_protocol": "auto"},
+            "instances": {},
+            "devices": {"outdoor_unit": "RRLQ006CAV3", "indoor_unit": "141532"},
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["uart_protocol"] == "auto"
 
 
 async def test_options_polling_intervals(
