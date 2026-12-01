@@ -26,7 +26,13 @@ from homeassistant.util import dt as dt_util
 from .bridge.node import BridgeNode
 from .can.table import CAN_VALUES, CanValue, Platform
 from .const import Bus
-from .coordinator import COMPUTED_DISABLED_BY_DEFAULT, ERROR_CODE, WRITES_TODAY
+from .coordinator import (
+    COMPUTED_DISABLED_BY_DEFAULT,
+    CONTROLLER_SOFTWARE,
+    ERROR_CODE,
+    WRITES_TODAY,
+    CanCoordinator,
+)
 from .entity import BridgeEntity, CanEntity, UartEntity, enum_or_none
 from .runtime import DaikinConfigEntry
 from .uart.table import Platform as UartPlatform
@@ -301,6 +307,11 @@ COMPUTED_SENSORS: tuple[SensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     ),
+    SensorEntityDescription(
+        key=CONTROLLER_SOFTWARE,
+        translation_key=CONTROLLER_SOFTWARE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
 )
 
 WRITES_TODAY_SENSOR = SensorEntityDescription(
@@ -346,10 +357,7 @@ async def async_setup_entry(
     ]
     if (coordinator := entry.runtime_data.can) is not None:
         entities.extend(
-            CanErrorCodeSensor(coordinator, description)
-            if description.key == ERROR_CODE
-            else CanSensor(coordinator, description)
-            for description in CAN_SENSORS
+            _can_sensor(coordinator, description) for description in CAN_SENSORS
         )
         entities.append(WritesTodaySensor(coordinator, WRITES_TODAY_SENSOR))
     if (uart := entry.runtime_data.uart) is not None:
@@ -394,6 +402,16 @@ def uart_sensors(coordinator: UartCoordinator) -> list[SensorEntityDescription]:
     return descriptions
 
 
+def _can_sensor(
+    coordinator: CanCoordinator, description: SensorEntityDescription
+) -> SensorEntity:
+    if description.key == ERROR_CODE:
+        return CanErrorCodeSensor(coordinator, description)
+    if description.key == CONTROLLER_SOFTWARE:
+        return CanSoftwareSensor(coordinator, description)
+    return CanSensor(coordinator, description)
+
+
 class CanSensor(CanEntity, SensorEntity):
     """Sensor of a value of the RoCon controller."""
 
@@ -415,6 +433,29 @@ class CanErrorCodeSensor(CanSensor):
         return {
             "code": self.coordinator.raw(ERROR_CODE),
             "finding": None if finding is None else str(finding),
+        }
+
+
+class CanSoftwareSensor(CanSensor):
+    """Software version of the controller with its parts."""
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return number, revision, index letter and the value of unknown meaning."""
+
+        def number(key: str) -> int | None:
+            state = self.coordinator.state(key)
+            if isinstance(state, bool) or not isinstance(state, float | int):
+                return None
+            return int(state)
+
+        index = self.coordinator.state("software_index")
+        return {
+            "number": number("software_number"),
+            "revision": number("software_revision"),
+            "index": index if isinstance(index, str) else None,
+            "c0b4": number("software_c0b4"),
         }
 
 

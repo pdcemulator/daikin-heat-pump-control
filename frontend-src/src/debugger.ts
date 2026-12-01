@@ -62,6 +62,8 @@ export interface DebugDevice {
   uart_protocol?: string | null;
   uart_detected_protocol?: string | null;
   indoor_unit_protocol?: string | null;
+  rocon_software?: string | null;
+  rocon_c0b4?: number | null;
   master?: boolean;
   bridges?: {
     name: string;
@@ -161,6 +163,9 @@ export function formatDevice(
       `${t("device_master")}: ${device.master ? t("yes") : t("no")}`,
     [
       `${t("device_integration")} ${value(device.integration)}`,
+      ...(device.rocon_software
+        ? [`${t("device_controller")} ${device.rocon_software}`]
+        : []),
       ...(device.bridges ?? []).map(
         (bridge) =>
           `${bridge.name} (${bridge.buses.join("+").toUpperCase()}): ` +

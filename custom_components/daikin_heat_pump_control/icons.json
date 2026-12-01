@@ -263,6 +263,9 @@
       "circulation_pump": {
         "default": "mdi:pump"
       },
+      "controller_software": {
+        "default": "mdi:chip"
+      },
       "dhw_mixer_position": {
         "default": "mdi:valve"
       },

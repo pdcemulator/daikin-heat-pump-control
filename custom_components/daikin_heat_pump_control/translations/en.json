@@ -605,6 +605,9 @@
       "circulation_pump": {
         "name": "Circulation pump"
       },
+      "controller_software": {
+        "name": "Controller software"
+      },
       "dhw_mixer_position": {
         "name": "Hot water mixer position"
       },

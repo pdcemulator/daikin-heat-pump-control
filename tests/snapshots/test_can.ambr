@@ -4594,6 +4594,60 @@
     'state': '5000.0',
   })
 # ---
+# name: test_entities[sensor][sensor.daikin_can_controller_software-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': None,
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'device_class': None,
+    'device_id': <DeviceEntry identifiers=[('daikin_heat_pump_control', '01JDAIKINTESTENTRY00000000_can')]>,
+    'disabled_by': None,
+    'domain': 'sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'sensor.daikin_can_controller_software',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'Controller software',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'Controller software',
+    'platform': 'daikin_heat_pump_control',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'controller_software',
+    'unique_id': '01JDAIKINTESTENTRY00000000_can_controller_software',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_can_controller_software-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      'c0b4': 34,
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin CAN Controller software',
+      'index': 'G',
+      'number': 366,
+      'revision': 2,
+    }),
+    'context': <ANY>,
+    'entity_id': 'sensor.daikin_can_controller_software',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': '366-02 G',
+  })
+# ---
 # name: test_entities[sensor][sensor.daikin_can_cooling_energy-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([

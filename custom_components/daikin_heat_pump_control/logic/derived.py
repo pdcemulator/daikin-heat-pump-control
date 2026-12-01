@@ -88,6 +88,30 @@ def system_time(parts: Mapping[str, object], tz: tzinfo) -> datetime | None:
         return None
 
 
+def controller_software(parts: Mapping[str, object]) -> str | None:
+    """Return the software version of the controller, e.g. "366-02 G".
+
+    A missing revision or index letter is left out; without the number
+    there is no version.
+    """
+
+    def number(key: str) -> int | None:
+        value = parts.get(key)
+        if isinstance(value, bool) or not isinstance(value, float | int):
+            return None
+        return int(value)
+
+    software = number("software_number")
+    if software is None:
+        return None
+    text = str(software)
+    if (revision := number("software_revision")) is not None:
+        text += f"-{revision:02d}"
+    if isinstance(index := parts.get("software_index"), str) and index:
+        text += f" {index}"
+    return text
+
+
 class WindowMax:
     """Highest value between two publications of a value read more often."""
 

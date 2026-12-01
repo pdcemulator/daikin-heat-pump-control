@@ -18,6 +18,10 @@ def _long(high: int, low: int) -> tuple[int, int, int]:
 
 REGISTERS: list[tuple[int, tuple[int, ...], bytes]] = [
     (C, _long(0x01, 0x44), b"\x00\x00"),  # 1x hot water: off
+    (C, _long(0x01, 0x99), b"\x01\x6e"),  # software number 366
+    (C, _long(0x01, 0x9A), b"\x00\x02"),  # software revision 2
+    (C, _long(0x02, 0x4B), b"\x20\x47"),  # software index " G"
+    (C, _long(0xC0, 0xB4), b"\x00\x22"),  # unknown meaning, 34
     (C, _long(0x06, 0x91), b"\x00\x32"),  # heat pump hysteresis 5.0 K
     (C, _long(0x06, 0x92), b"\x00\x3c"),  # backup heater waiting time 60 min
     (C, _long(0x06, 0x9A), b"\x00\x03"),  # outdoor unit 8

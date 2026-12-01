@@ -426,6 +426,30 @@
             'last_answer': None,
             'lost': 0,
           }),
+          'software_c0b4': dict({
+            'answers': 0,
+            'interval_ms': 3600000,
+            'last_answer': None,
+            'lost': 0,
+          }),
+          'software_index': dict({
+            'answers': 0,
+            'interval_ms': 3600000,
+            'last_answer': None,
+            'lost': 0,
+          }),
+          'software_number': dict({
+            'answers': 0,
+            'interval_ms': 3600000,
+            'last_answer': None,
+            'lost': 0,
+          }),
+          'software_revision': dict({
+            'answers': 0,
+            'interval_ms': 3600000,
+            'last_answer': None,
+            'lost': 0,
+          }),
           'start_t_out_cooling': dict({
             'answers': 0,
             'interval_ms': 30000,

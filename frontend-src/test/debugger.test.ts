@@ -275,6 +275,12 @@ describe("device head", () => {
         "de",
       )[0],
     ).toContain("Protokoll: auto (laut Innengerät i)");
+    expect(
+      formatDevice(
+        { integration: "2026.12.1", rocon_software: "366-02 G" },
+        "de",
+      )[1],
+    ).toBe("Integration 2026.12.1 · Regler 366-02 G");
   });
 });
 

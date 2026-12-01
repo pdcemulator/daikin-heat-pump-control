@@ -605,6 +605,9 @@
       "circulation_pump": {
         "name": "Pompe de circulation"
       },
+      "controller_software": {
+        "name": "Logiciel du régulateur"
+      },
       "dhw_mixer_position": {
         "name": "Position mélangeur ECS"
       },

@@ -249,6 +249,38 @@ async def test_polling_intervals_from_options(
     assert scheduler.interval_ms("qch") == 45000
 
 
+async def test_controller_software(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    can_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The software version is read hourly, also with its entity disabled."""
+    entry = await _setup(hass, can_esp, options={"interval_counter": 60})
+    await _run_bus(hass, freezer, FULL_POLL)
+    software = hass.states.get("sensor.daikin_can_controller_software")
+    assert software is not None
+    assert software.state == "366-02 G"
+    assert software.attributes["number"] == 366
+    assert software.attributes["revision"] == 2
+    assert software.attributes["index"] == "G"
+    assert software.attributes["c0b4"] == 34
+    coordinator = entry.runtime_data.can
+    assert coordinator is not None
+    assert coordinator.scheduler.interval_ms("software_number") == 3600000
+
+    entity_registry.async_update_entity(
+        "sensor.daikin_can_controller_software",
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    await hass.async_block_till_done()
+    await _run_bus(hass, freezer, 31)
+    coordinator = entry.runtime_data.can
+    assert coordinator is not None
+    assert "software_number" in coordinator.scheduler.keys
+    assert coordinator.state("controller_software") == "366-02 G"
+
+
 async def test_connection_loss_resets_values(
     hass: HomeAssistant, can_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
 ) -> None:

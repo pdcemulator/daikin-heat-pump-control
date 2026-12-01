@@ -928,7 +928,8 @@ var Ye = {
 		can_send_error_not_loaded: "Daikin Heat Pump Control ist nicht geladen.",
 		can_send_error_invalid: "Keine gültige Leseanfrage.",
 		can_send_error_failed: "Das hat nicht geklappt.",
-		device_from_indoor: "laut Innengerät"
+		device_from_indoor: "laut Innengerät",
+		device_controller: "Regler"
 	}
 }, Xe = {
 	label: {
@@ -1126,7 +1127,8 @@ var Ye = {
 		can_send_error_not_loaded: "Daikin Heat Pump Control is not loaded.",
 		can_send_error_invalid: "Not a valid read request.",
 		can_send_error_failed: "That did not work.",
-		device_from_indoor: "from the indoor unit"
+		device_from_indoor: "from the indoor unit",
+		device_controller: "Controller"
 	}
 }, Ze = {
 	de: Ye,
@@ -1327,7 +1329,8 @@ var Ye = {
 			can_send_error_not_loaded: "Daikin Heat Pump Control n'est pas chargé.",
 			can_send_error_invalid: "Requête de lecture non valide.",
 			can_send_error_failed: "Cela n'a pas fonctionné.",
-			device_from_indoor: "selon l'unité intérieure"
+			device_from_indoor: "selon l'unité intérieure",
+			device_controller: "Régulateur"
 		}
 	},
 	it: {
@@ -1526,7 +1529,8 @@ var Ye = {
 			can_send_error_not_loaded: "Daikin Heat Pump Control non è caricato.",
 			can_send_error_invalid: "Richiesta di lettura non valida.",
 			can_send_error_failed: "Non ha funzionato.",
-			device_from_indoor: "secondo l'unità interna"
+			device_from_indoor: "secondo l'unità interna",
+			device_controller: "Regolatore"
 		}
 	}
 };
@@ -2720,7 +2724,11 @@ function Ut(e) {
 function Wt(e, t) {
 	let n = (e) => L(t, `debugger.${e}`);
 	if (!e) return [];
-	let r = (e) => e || n("device_unknown"), i = `${r(e.uart_protocol)}` + (e.uart_detected_protocol ? ` (${n("device_detected")} ${e.uart_detected_protocol})` : e.indoor_unit_protocol ? ` (${n("device_from_indoor")} ${e.indoor_unit_protocol})` : ""), a = [`${n("device_indoor")}: ${r(e.indoor_unit_name ?? e.indoor_unit)} · ${n("device_outdoor")}: ${r(e.outdoor_unit)} · ${n("device_protocol")}: ${i} · ${n("device_master")}: ${e.master ? n("yes") : n("no")}`, [`${n("device_integration")} ${r(e.integration)}`, ...(e.bridges ?? []).map((e) => `${e.name} (${e.buses.join("+").toUpperCase()}): ${n("device_bridge")} ${r(e.bridge)}, ESPHome ${r(e.esphome)}`)].join(" · ")], o = e.survey;
+	let r = (e) => e || n("device_unknown"), i = `${r(e.uart_protocol)}` + (e.uart_detected_protocol ? ` (${n("device_detected")} ${e.uart_detected_protocol})` : e.indoor_unit_protocol ? ` (${n("device_from_indoor")} ${e.indoor_unit_protocol})` : ""), a = [`${n("device_indoor")}: ${r(e.indoor_unit_name ?? e.indoor_unit)} · ${n("device_outdoor")}: ${r(e.outdoor_unit)} · ${n("device_protocol")}: ${i} · ${n("device_master")}: ${e.master ? n("yes") : n("no")}`, [
+		`${n("device_integration")} ${r(e.integration)}`,
+		...e.rocon_software ? [`${n("device_controller")} ${e.rocon_software}`] : [],
+		...(e.bridges ?? []).map((e) => `${e.name} (${e.buses.join("+").toUpperCase()}): ${n("device_bridge")} ${r(e.bridge)}, ESPHome ${r(e.esphome)}`)
+	].join(" · ")], o = e.survey;
 	if (o) {
 		let e = Object.values(o.registers), t = (t) => e.filter((e) => e.result === t).length;
 		a.push(n("device_survey").replace("{at}", new Date(o.at).toLocaleString()).replace("{answer}", String(t("answer"))).replace("{nak}", String(t("nak"))).replace("{none}", String(t("none"))));

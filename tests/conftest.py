@@ -44,9 +44,15 @@ def mdns() -> Generator[dict[str, str]]:
 @pytest.fixture
 def no_can_polling() -> Generator[None]:
     """Keep the CAN coordinator from polling, for tests of the raw channel."""
-    with patch(
-        "custom_components.daikin_heat_pump_control.entity_defaults",
-        return_value={},
+    with (
+        patch(
+            "custom_components.daikin_heat_pump_control.entity_defaults",
+            return_value={},
+        ),
+        patch(
+            "custom_components.daikin_heat_pump_control.coordinator.SOFTWARE_PARTS",
+            (),
+        ),
     ):
         yield
 

@@ -32,6 +32,9 @@ def device_info(entry: DaikinConfigEntry, version: str | None) -> dict[str, Any]
     survey = None
     if uart is not None and uart.survey_storage is not None:
         survey = uart.survey_storage.survey
+    can = runtime.can
+    software = can.state("controller_software") if can is not None else None
+    c0b4 = can.state("software_c0b4") if can is not None else None
     return {
         "integration": version,
         "indoor_unit": indoor,
@@ -41,6 +44,10 @@ def device_info(entry: DaikinConfigEntry, version: str | None) -> dict[str, Any]
         "uart_detected_protocol": entry.data.get(CONF_UART_DETECTED_PROTOCOL),
         "indoor_unit_protocol": unit.protocol if unit is not None else None,
         "master": master_status(entry)["master"],
+        "rocon_software": software if isinstance(software, str) else None,
+        "rocon_c0b4": int(c0b4)
+        if isinstance(c0b4, float | int) and not isinstance(c0b4, bool)
+        else None,
         "bridges": [
             {
                 "name": node.title,

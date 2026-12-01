@@ -119,10 +119,21 @@ def test_select_takes_nearest_option() -> None:
     assert _decode("temperature_antifreeze", "D200FA0A00FFD5") == "minus_4"
 
 
+def test_software_parts() -> None:
+    """The index letter is ASCII without spaces; 0x8000 means no value."""
+    assert _decode("software_number", "D200FA0199016E") == 366.0
+    assert _decode("software_revision", "D200FA019A0002") == 2.0
+    assert _decode("software_index", "D200FA024B2047") == "G"
+    assert _decode("software_index", "D200FA024B8000") is None
+    assert _decode("software_index", "D200FA024B2000") is None
+    assert _decode("software_number", "D200FA01998000") is None
+    assert _decode("software_c0b4", "D200FAC0B40022") == 34.0
+
+
 def test_table() -> None:
     """Keys and registers are unique, options are valid translation keys."""
     keys = [value.key for value in CAN_VALUES]
-    assert len(keys) == len(set(keys)) == 107
+    assert len(keys) == len(set(keys)) == 111
     registers = [(value.responder, value.register.address) for value in CAN_VALUES]
     assert len(registers) == len(set(registers))
     for value in CAN_VALUES:

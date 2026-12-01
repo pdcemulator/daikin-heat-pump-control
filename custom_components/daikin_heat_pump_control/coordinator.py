@@ -19,6 +19,7 @@ from .can.scheduler import CanScheduler, Done, Job, Outcome
 from .can.table import (
     CAN_VALUES,
     CAN_VALUES_BY_KEY,
+    SOFTWARE_PARTS,
     SYSTEM_TIME_PARTS,
     CanValue,
     Decoded,
@@ -50,7 +51,14 @@ from .debug import (
     value_entry,
 )
 from .logic.defrost import ANTIFREEZE_OFF, DefrostOptimizer
-from .logic.derived import DERIVED, SMOOTHED, Derived, WindowMax, system_time
+from .logic.derived import (
+    DERIVED,
+    SMOOTHED,
+    Derived,
+    WindowMax,
+    controller_software,
+    system_time,
+)
 from .logic.errors import INPUTS as ERROR_INPUTS, ErrorDetection, ErrorSettings, Finding
 from .logic.smoothing import Smoother
 from .storage import CanStorage
@@ -60,6 +68,7 @@ _LOGGER = logging.getLogger(__name__)
 TV: Final = "tv"
 TV_MAX: Final = "tv_max"
 SYSTEM_TIME: Final = "system_time"
+CONTROLLER_SOFTWARE: Final = "controller_software"
 ERROR_CODE: Final = "error_code"
 TEMPERATURE_SPREAD: Final = "temperature_spread"
 OPERATING_STATE: Final = "mode_of_operating"
@@ -93,7 +102,16 @@ def computed_keys() -> list[str]:
     """Return the keys of the computed and extra entities."""
     keys = [derived.key for derived in DERIVED]
     keys.extend(SMOOTHED)
-    keys.extend((TV_MAX, SYSTEM_TIME, OPTIMIZED_DEFROSTING, DHW_RUN, WRITES_TODAY))
+    keys.extend(
+        (
+            TV_MAX,
+            SYSTEM_TIME,
+            CONTROLLER_SOFTWARE,
+            OPTIMIZED_DEFROSTING,
+            DHW_RUN,
+            WRITES_TODAY,
+        )
+    )
     return keys
 
 
@@ -121,7 +139,10 @@ def polling_intervals(options: Mapping[str, Any]) -> dict[str, float]:
     intervals: dict[str, float] = {}
     for value in CAN_VALUES:
         group = options.get(group_option(value.group))
-        if group is not None:
+        if value.platform is Platform.INTERNAL and value.interval is not None:
+            # Internal values with their own interval keep it.
+            intervals[value.key] = value.interval
+        elif group is not None:
             intervals[value.key] = float(group)
         elif value.interval is not None:
             intervals[value.key] = value.interval
@@ -154,9 +175,13 @@ def expand_active(active: Iterable[str]) -> set[str]:
 
 
 def needed_values(active: Iterable[str]) -> set[str]:
-    """Return the table keys to poll for the given active entity keys."""
+    """Return the table keys to poll for the given active entity keys.
+
+    The software version is always polled: the head of the logs needs it.
+    """
     active = expand_active(active)
     needed = {key for key in active if key in CAN_VALUES_BY_KEY}
+    needed.update(SOFTWARE_PARTS)
     for derived in DERIVED:
         if derived.key in active or derived.smoothed in active:
             needed.update(derived.inputs)
@@ -455,6 +480,11 @@ class CanCoordinator:
                 system_time(self._states, dt_util.get_default_time_zone()),
                 changed,
             )
+        if key in SOFTWARE_PARTS:
+            self._set(CONTROLLER_SOFTWARE, controller_software(self._states), changed)
+            # The parts are attributes of the entity: a new part updates it.
+            if key in changed:
+                changed.add(CONTROLLER_SOFTWARE)
         if key == ERROR_CODE and self._errors is not None:
             self._check_errors(timestamp, changed)
 

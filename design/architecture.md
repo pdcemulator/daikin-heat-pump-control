@@ -276,8 +276,10 @@ testbar.
     (u16, z. B. 2), `FA 02 4B` Index-Buchstabe (die beiden Datenbytes als ASCII, Leerzeichen
     entfernt, z. B. `20 47` → „G“), `FA C0 B4` Bedeutung unbekannt (u16 roh, z. B. 34). `0x8000`
     bedeutet „kein Wert“.
-  - Abfrage über den normalen Planer mit Intervall 1 h (erste Abfrage nach dem Start wie alle
-    Werte), unabhängig davon, ob die Entity aktiv ist; keine Schreibbarkeit.
+  - Interne Werte `software_number`, `software_revision`, `software_index`, `software_c0b4`;
+    Abfrage über den normalen Planer mit festem Intervall 1 h (Gruppenintervalle gelten nicht; erste
+    Abfrage nach dem Start wie alle Werte), unabhängig davon, ob die Entity aktiv ist; keine
+    Schreibbarkeit.
   - Zusammengesetzt als Text `<Nummer>-<Revision zweistellig> <Buchstabe>` („366-02 G“); fehlt ein
     Teil (kein Wert, keine Antwort), entfällt er („366-02“), ohne Nummer gibt es keinen Text.
   - Diagnose-Entity `controller_software` („Softwarestand Regler“, Sensor ohne Einheit,

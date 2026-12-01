@@ -71,6 +71,8 @@ class Decoder(StrEnum):
     VALUE = "value"
     HEATER_STAGES = "heater_stages"
     SENSOR_CONFIGURED = "sensor_configured"
+    # The two data bytes as printable ASCII, spaces removed (e.g. `20 47` -> "G").
+    ASCII = "ascii"
 
 
 type StateValue = float | bool | str | None
@@ -147,6 +149,16 @@ class CanValue:
         if self.decoder is Decoder.SENSOR_CONFIGURED:
             raw = data[self.offset]
             return Decoded(raw, raw == 0x05)
+        if self.decoder is Decoder.ASCII:
+            raw = raw_value(data, self.offset, 2)
+            if raw == self.no_value:
+                return Decoded(raw, None)
+            text = "".join(
+                chr(byte)
+                for byte in data[self.offset : self.offset + 2]
+                if 0x21 <= byte <= 0x7E
+            )
+            return Decoded(raw, text or None)
         raw, number = self._number(data)
         if self.no_value is not None and raw == self.no_value:
             return Decoded(raw, None)
@@ -428,6 +440,26 @@ def _date_part(key: str, command: str) -> CanValue:
         platform=Platform.INTERNAL,
         group=Group.COUNTER,
         command=parse_command(command),
+    )
+
+
+# Polling interval of the software version of the controller in s.
+SOFTWARE_INTERVAL: Final = 3600.0
+NO_VALUE: Final = 0x8000
+
+
+def _software_part(
+    key: str, command: str, decoder: Decoder = Decoder.VALUE
+) -> CanValue:
+    return CanValue(
+        key=key,
+        platform=Platform.INTERNAL,
+        group=Group.COUNTER,
+        command=parse_command(command),
+        size=2,
+        no_value=NO_VALUE,
+        decoder=decoder,
+        interval=SOFTWARE_INTERVAL,
     )
 
 
@@ -932,6 +964,10 @@ CAN_VALUES: Final[tuple[CanValue, ...]] = (
     _date_part("system_time_hour", "31 00 FA 01 25"),
     _date_part("system_time_minute", "31 00 FA 01 26"),
     _date_part("system_time_second", "31 00 FA 01 27"),
+    _software_part("software_number", "31 00 FA 01 99"),
+    _software_part("software_revision", "31 00 FA 01 9A"),
+    _software_part("software_index", "31 00 FA 02 4B", Decoder.ASCII),
+    _software_part("software_c0b4", "31 00 FA C0 B4"),
     *(
         _number(
             key,
@@ -972,6 +1008,15 @@ CAN_VALUES: Final[tuple[CanValue, ...]] = (
 CAN_VALUES_BY_KEY: Final[dict[str, CanValue]] = {
     value.key: value for value in CAN_VALUES
 }
+
+# Software version of the controller: number, revision, index letter and a
+# value of unknown meaning; always polled, at a fixed interval.
+SOFTWARE_PARTS: Final = (
+    "software_number",
+    "software_revision",
+    "software_index",
+    "software_c0b4",
+)
 
 SYSTEM_TIME_PARTS: Final = (
     "system_date_year",

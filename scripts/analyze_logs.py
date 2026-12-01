@@ -36,10 +36,14 @@ class DeviceKey:
     indoor_unit: str
     outdoor_unit: str
     protocol: str
+    software: str = "?"
 
     def title(self) -> str:
         """Return the heading of the device."""
-        return f"{self.indoor_unit} / {self.outdoor_unit} (protocol {self.protocol})"
+        return (
+            f"{self.indoor_unit} / {self.outdoor_unit} (protocol {self.protocol}, "
+            f"controller {self.software})"
+        )
 
 
 @dataclass(slots=True)
@@ -68,6 +72,7 @@ def device_key(device: dict[str, Any]) -> DeviceKey:
         indoor_unit=_text(device.get("indoor_unit") or device.get("indoor_model")),
         outdoor_unit=_text(device.get("outdoor_unit")),
         protocol=_text(protocol),
+        software=_text(device.get("rocon_software")),
     )
 
 

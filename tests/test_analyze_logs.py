@@ -65,6 +65,7 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
         "outdoor_unit": "ERGA08EAV3",
         "uart_protocol": "auto",
         "uart_detected_protocol": "i",
+        "rocon_software": "366-02 G",
     }
     first = _survey(
         {
@@ -112,7 +113,7 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
     out = tmp_path / "report.md"
     assert analyze.main([str(folder), "--out", str(out)]) == 0
     text = out.read_text()
-    assert "## 141575 / ERGA08EAV3 (protocol i)" in text
+    assert "## 141575 / ERGA08EAV3 (protocol i, controller 366-02 G)" in text
     assert "Logs: jens.json, maik/a.json, maik/b.json.gz" in text
     assert "| 00 | answer 13 | answer 13 |" in text
     assert "| 63 | answer 14 | nak | nak | **differs**" in text
@@ -123,7 +124,7 @@ def test_report(analyze: ModuleType, tmp_path: Path, capsys: Any) -> None:
     assert "| 2 | 0x25..0x2B, 2 values |" in text
     assert "### Register 0x63: 1 frames" in text
     # Logs of the free text field of earlier versions keep their indoor unit.
-    assert "## 141532 / ? (protocol s)" in text
+    assert "## 141532 / ? (protocol s, controller ?)" in text
     assert "No survey." in text
     assert "### Register 0x00: 1 frames, payload 16 bytes" in text
     assert "999999" not in text

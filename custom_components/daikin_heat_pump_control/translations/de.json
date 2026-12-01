@@ -605,6 +605,9 @@
       "circulation_pump": {
         "name": "Umwälzpumpe"
       },
+      "controller_software": {
+        "name": "Softwarestand Regler"
+      },
       "dhw_mixer_position": {
         "name": "WW-Mischerposition"
       },

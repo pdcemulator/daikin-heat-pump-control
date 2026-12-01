@@ -9,6 +9,7 @@ from custom_components.daikin_heat_pump_control.logic.derived import (
     DERIVED,
     SMOOTHED,
     WindowMax,
+    controller_software,
     difference,
     system_time,
     thermal_power,
@@ -52,6 +53,20 @@ def test_system_time() -> None:
     assert result.astimezone(UTC) == datetime(2026, 11, 27, 11, 30, 45, tzinfo=UTC)
     assert system_time({**parts, "system_date_month": 13.0}, BERLIN) is None
     assert system_time({**parts, "system_time_second": None}, BERLIN) is None
+
+
+def test_controller_software() -> None:
+    """Number, revision with two digits and index letter; missing parts left out."""
+    parts = {
+        "software_number": 366.0,
+        "software_revision": 2.0,
+        "software_index": "G",
+    }
+    assert controller_software(parts) == "366-02 G"
+    assert controller_software({**parts, "software_index": None}) == "366-02"
+    assert controller_software({**parts, "software_revision": None}) == "366 G"
+    assert controller_software({**parts, "software_number": None}) is None
+    assert controller_software({}) is None
 
 
 def test_window_max() -> None:

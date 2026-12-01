@@ -194,6 +194,7 @@
     "can_send_error_not_loaded": "Daikin Heat Pump Control n'est pas chargé.",
     "can_send_error_invalid": "Requête de lecture non valide.",
     "can_send_error_failed": "Cela n'a pas fonctionné.",
-    "device_from_indoor": "selon l'unité intérieure"
+    "device_from_indoor": "selon l'unité intérieure",
+    "device_controller": "Régulateur"
   }
 }
