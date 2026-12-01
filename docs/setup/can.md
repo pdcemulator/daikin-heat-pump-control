@@ -54,13 +54,16 @@ Prepare `secrets.yaml` once and flash the example as described in
    | `GND` | `CAN-GND` |
    | – | `CAN-VCC` stays free |
 
+   `CAN-H` and `CAN-L` must be **twisted** around each other (a twisted pair, e.g. from a network
+   or telephone cable), along the whole length up to J13.
+
 4. A room station or mixer module (RoCon U1, M1) on J13 stays; connect the ESP32 **in parallel** to
    the same terminals.
 5. Transceiver to ESP32: `TXD` ← `GPIO5` (TX), `RXD` → `GPIO6` (RX), `VCC` and `GND`. With the ATOM
    S3 Lite and ATOM CAN this is done by plugging them together.
 6. Power the ESP32 with a USB power supply.
 
-Use a short, twisted pair of wires. Do not add a 120 Ω termination – the bus is terminated in the
+Keep the cable short. Do not add a 120 Ω termination – the bus is terminated in the
 devices already; if your transceiver has a switchable resistor, leave it off.
 
 ## 5. Add to Home Assistant

@@ -54,13 +54,16 @@ Prépare `secrets.yaml` une fois et flashe l'exemple comme décrit dans
    | `GND` | `CAN-GND` |
    | – | `CAN-VCC` reste libre |
 
+   `CAN-H` et `CAN-L` doivent être **torsadés** ensemble (une paire torsadée, p. ex. d'un câble
+   réseau ou téléphonique), sur toute la longueur jusqu'à J13.
+
 4. Une sonde d'ambiance ou un module mélangeur (RoCon U1, M1) sur J13 reste ; branche l'ESP32
    **en parallèle** sur les mêmes bornes.
 5. Transceiver vers l'ESP32 : `TXD` ← `GPIO5` (TX), `RXD` → `GPIO6` (RX), `VCC` et `GND`. Avec
    l'ATOM S3 Lite et l'ATOM CAN, il suffit de les emboîter.
 6. Alimente l'ESP32 avec un bloc USB.
 
-Utilise une paire de fils courte et torsadée. N'ajoute pas de terminaison de 120 Ω – le bus est déjà
+Garde le câble court. N'ajoute pas de terminaison de 120 Ω – le bus est déjà
 terminé dans les appareils ; si ton transceiver a une résistance commutable, laisse-la désactivée.
 
 ## 5. Ajouter à Home Assistant

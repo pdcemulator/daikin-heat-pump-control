@@ -54,13 +54,16 @@ Prepara `secrets.yaml` una volta e programma l'esempio come descritto in
    | `GND` | `CAN-GND` |
    | – | `CAN-VCC` resta libero |
 
+   `CAN-H` e `CAN-L` devono essere **intrecciati** tra loro (un doppino intrecciato, p. es. da un cavo
+   di rete o telefonico), per tutta la lunghezza fino a J13.
+
 4. Una stazione ambiente o un modulo miscelatore (RoCon U1, M1) su J13 resta; collega l'ESP32
    **in parallelo** agli stessi morsetti.
 5. Transceiver all'ESP32: `TXD` ← `GPIO5` (TX), `RXD` → `GPIO6` (RX), `VCC` e `GND`. Con ATOM S3
    Lite e ATOM CAN basta innestarli.
 6. Alimenta l'ESP32 con un alimentatore USB.
 
-Usa un doppino corto e intrecciato. Non aggiungere una terminazione da 120 Ω – il bus è già terminato
+Tieni il cavo corto. Non aggiungere una terminazione da 120 Ω – il bus è già terminato
 negli apparecchi; se il tuo transceiver ha una resistenza inseribile, lasciala disinserita.
 
 ## 5. Aggiungere a Home Assistant

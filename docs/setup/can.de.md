@@ -54,13 +54,16 @@ markierten Zeilen anpassen:
    | `GND` | `CAN-GND` |
    | – | `CAN-VCC` bleibt frei |
 
+   `CAN-H` und `CAN-L` müssen miteinander **verdrillt** sein (eine verdrillte Doppelader, z. B. aus
+   einem Netzwerk- oder Telefonkabel), auf der ganzen Länge bis J13.
+
 4. Eine Raumstation oder ein Mischermodul (RoCon U1, M1) an J13 bleibt; den ESP32 **parallel** an
    dieselben Klemmen hängen.
 5. Transceiver an den ESP32: `TXD` ← `GPIO5` (TX), `RXD` → `GPIO6` (RX), `VCC` und `GND`. Bei
    ATOM S3 Lite und ATOM CAN erledigt das das Zusammenstecken.
 6. Den ESP32 über ein USB-Netzteil versorgen.
 
-Eine kurze, verdrillte Doppelader verwenden. Keinen 120-Ω-Abschluss einbauen – der Bus ist in den
+Das Kabel kurz halten. Keinen 120-Ω-Abschluss einbauen – der Bus ist in den
 Geräten schon abgeschlossen; hat dein Transceiver einen zuschaltbaren Widerstand, bleibt er aus.
 
 ## 5. In Home Assistant einbinden
