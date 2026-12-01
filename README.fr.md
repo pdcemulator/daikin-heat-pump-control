@@ -90,7 +90,7 @@ panneau, avec l'icône d'engrenage (administrateurs).
   flashe l'exemple actuel.
 - **Aucune valeur UART** : les entités UART apparaissent dès que le protocole de l'unité intérieure
   est détecté, en général en quelques secondes. Sinon, choisis ton unité intérieure ou force le
-  protocole (I ou S) dans les options sous *Protocole (dépannage)*.
+  protocole (I ou S) dans les options sous *Protocole (UART)*.
 - **Diagnostic** : *Télécharger le diagnostic* sur l'intégration contient l'état des bridges, les
   dernières trames et les valeurs.
 

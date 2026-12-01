@@ -92,7 +92,7 @@ Zahnrad (Admins).
   flashe das aktuelle Beispiel.
 - **Keine UART-Werte**: Die UART-Entities erscheinen, sobald das Protokoll des Innengeräts erkannt
   ist, meist nach wenigen Sekunden. Klappt das nicht, wähle dein Innengerät oder erzwinge das
-  Protokoll (I oder S) in den Optionen unter *Protokoll (Fehlersuche)*.
+  Protokoll (I oder S) in den Optionen unter *Protokoll (UART)*.
 - **Diagnose**: *Diagnose herunterladen* an der Integration enthält den Zustand der Bridges, die
   letzten Frames und die Werte.
 

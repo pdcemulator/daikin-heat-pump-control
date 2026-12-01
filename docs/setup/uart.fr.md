@@ -93,6 +93,6 @@ restent *indisponibles*.
 
 | Problème | À vérifier |
 |---|---|
-| Pas de valeurs UART | TX et RX inversés, GND manquant, niveau 5 V sans convertisseur ; si la détection échoue, force le protocole (I ou S) dans les options sous *Protocole (dépannage)* |
+| Pas de valeurs UART | TX et RX inversés, GND manquant, niveau 5 V sans convertisseur ; si la détection échoue, force le protocole (I ou S) dans les options sous *Protocole (UART)* |
 | Valeurs UART en partie *indisponibles* | Normal pour les registres que ton unité extérieure n'a pas ; vérifie que la bonne unité extérieure est choisie |
 | Plus : | [Dépannage général](README.fr.md#dépannage-général) |

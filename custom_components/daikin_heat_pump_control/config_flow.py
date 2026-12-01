@@ -952,17 +952,17 @@ class DaikinOptionsFlow(OptionsFlowWithReload):
                 _devices_schema(options, uart=uart, language=self.hass.config.language)
             )
         }
-        if uart:
-            fields[probatio.Required(SECTION_UART)] = section(
-                probatio.Schema(_protocol_field(options)),
-                {"collapsed": not errors},
-            )
         if data.get(CONF_CAN_NODE) is not None:
             fields[probatio.Required(SECTION_POLLING)] = section(
                 probatio.Schema(_interval_schema(options)), {"collapsed": True}
             )
             fields[probatio.Required(SECTION_ERROR_CHECKS)] = section(
                 probatio.Schema(_error_check_schema(options)), {"collapsed": True}
+            )
+        if uart:
+            fields[probatio.Required(SECTION_UART)] = section(
+                probatio.Schema(_protocol_field(options)),
+                {"collapsed": not errors},
             )
         fields[probatio.Required(SECTION_INSTANCES)] = section(
             probatio.Schema(

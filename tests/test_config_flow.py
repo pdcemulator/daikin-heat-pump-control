@@ -718,7 +718,7 @@ async def test_options_both_buses(hass: HomeAssistant, both_esp: SimulatedEsp) -
     entry = daikin_entry(hass, can=both_esp, uart=both_esp)
     result = await options_step(hass, entry, "bus")
     sections = _section_fields(result)
-    assert list(sections) == ["devices", "uart", "polling", "error_checks", "instances"]
+    assert list(sections) == ["devices", "polling", "error_checks", "uart", "instances"]
     assert sections["devices"] == {"indoor_unit", "outdoor_unit"}
     assert sections["uart"] == {"uart_protocol"}
     outdoor = result["data_schema"].schema["devices"].schema.schema

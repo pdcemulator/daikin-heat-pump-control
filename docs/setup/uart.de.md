@@ -92,6 +92,6 @@ das gewählte Außengerät nicht bietet, werden nicht angelegt oder bleiben *nic
 
 | Problem | Was prüfen |
 |---|---|
-| Keine UART-Werte | TX und RX vertauscht, GND fehlt, 5-V-Pegel ohne Pegelwandler; klappt die Erkennung nicht, das Protokoll (I oder S) in den Optionen unter *Protokoll (Fehlersuche)* erzwingen |
+| Keine UART-Werte | TX und RX vertauscht, GND fehlt, 5-V-Pegel ohne Pegelwandler; klappt die Erkennung nicht, das Protokoll (I oder S) in den Optionen unter *Protokoll (UART)* erzwingen |
 | UART-Werte teils *nicht verfügbar* | Normal für Register, die dein Außengerät nicht hat; prüfen, ob das richtige Außengerät gewählt ist |
 | Weiteres: | [Allgemeine Fehlersuche](README.de.md#allgemeine-fehlersuche) |

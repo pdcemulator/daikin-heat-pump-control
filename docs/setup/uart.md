@@ -90,6 +90,6 @@ selected outdoor unit does not offer are not created or stay *unavailable*.
 
 | Problem | What to check |
 |---|---|
-| No UART values | TX and RX swapped, GND missing, 5 V level without level shifter; if the detection fails, force the protocol (I or S) in the options under *Protocol (troubleshooting)* |
+| No UART values | TX and RX swapped, GND missing, 5 V level without level shifter; if the detection fails, force the protocol (I or S) in the options under *Protocol (UART)* |
 | UART values partly *unavailable* | Normal for registers your outdoor unit does not have; check that the right outdoor unit is selected |
 | More: | [General troubleshooting](README.md#general-troubleshooting) |

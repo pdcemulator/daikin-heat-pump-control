@@ -90,7 +90,7 @@ icon (admins).
   current example.
 - **No UART values**: the UART entities appear once the protocol of the indoor unit is detected,
   usually within seconds. If that does not happen, choose your indoor unit or force the protocol
-  (I or S) in the options under *Protocol (troubleshooting)*.
+  (I or S) in the options under *Protocol (UART)*.
 - **Diagnostics**: *Download diagnostics* on the integration contains the state of the bridges, the
   last frames and the values.
 

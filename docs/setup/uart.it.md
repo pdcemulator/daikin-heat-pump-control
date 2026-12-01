@@ -92,6 +92,6 @@ disponibili*.
 
 | Problema | Cosa controllare |
 |---|---|
-| Nessun valore UART | TX e RX invertiti, GND mancante, livello 5 V senza traslatore; se il rilevamento non riesce, forza il protocollo (I o S) nelle opzioni in *Protocollo (risoluzione dei problemi)* |
+| Nessun valore UART | TX e RX invertiti, GND mancante, livello 5 V senza traslatore; se il rilevamento non riesce, forza il protocollo (I o S) nelle opzioni in *Protocollo (UART)* |
 | Valori UART in parte *non disponibili* | Normale per i registri che la tua unità esterna non ha; controlla che sia scelta l'unità esterna giusta |
 | Altro: | [Risoluzione generale dei problemi](README.it.md#risoluzione-generale-dei-problemi) |

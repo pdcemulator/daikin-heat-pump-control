@@ -178,8 +178,8 @@ Weitere Wege und Regeln:
 - Host beim Verbinden: bevorzugt aus dem ESPHome-Eintrag mit gleicher MAC (samt Schlüssel), sonst
   `<name>.local`, sonst die gespeicherte IP.
 
-Options-Flow: Menü „Bus und Abfrage“ (Geräte, Protokoll zur Fehlersuche, Abfrageintervalle,
-Fehlererkennung, Mehrere Instanzen) und „Dashboard“ (Panel, Debug-Panel, externe Werte, Info-Box);
+Options-Flow: Menü „Bus und Abfrage“ (Geräte, Abfrageintervalle, Fehlererkennung, Protokoll zur
+Fehlersuche, Mehrere Instanzen) und „Dashboard“ (Panel, Debug-Panel, externe Werte, Info-Box);
 Aufbau in Abschnitt 13, Dashboard in Abschnitt 10. Knoten neu zuordnen über Reconfigure.
 
 Abfrageintervalle (CAN): jede Entity der Tabelle gehört zu einer Gruppe – Messwerte (Temperaturen,
@@ -304,7 +304,7 @@ testbar.
   Erkennung beim Start; fragt das Gerät dauerhaft nicht mehr (siehe unten), wird trotzdem erkannt.
   Weicht ein erkanntes Protokoll von dem des Innengeräts ab, gilt das erkannte, und das Log warnt
   einmal (Hinweis auf eine falsche Geräteauswahl oder falsche Daten).
-- Option (Options-Flow, Abschnitt „Protokoll (Fehlersuche)“, zugeklappt): automatisch (Standard) /
+- Option (Options-Flow, Abschnitt „Protokoll (UART)“, zugeklappt): automatisch (Standard) /
   I / S. I oder S erzwingen ist nur ohne Innengerät mit bekanntem Protokoll erlaubt; sonst lehnt das
   Formular ab (`protocol_from_indoor`). Bei der Einrichtung wird es nicht gefragt.
 - Erkennung wie die Komponente (Probe 0x60 I, 2 s, dann 0x53 S, 2 s). Das Ergebnis wird getrennt
@@ -374,7 +374,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
     nichts; es steht in Diagnose und Log-Kopf (mit Beschriftung, `indoor_unit_protocol`).
   - Außengerät `outdoor_unit` (die Auswahl, nach der sich das UART-Profil richtet): mit UART Pflicht,
     ohne UART leer erlaubt und nur angezeigt.
-  Der Abschnitt „Protokoll (Fehlersuche)“ enthält nur noch die Protokoll-Option (6.2). Die Freitexte
+  Der Abschnitt „Protokoll (UART)“ enthält nur noch die Protokoll-Option (6.2). Die Freitexte
   `indoor_model` / `outdoor_model` einer Vorversion fallen beim nächsten Speichern weg.
 - Gespeichert wird nur der Schlüssel (`indoor_unit`, `outdoor_unit`); die Beschriftung entsteht zur
   Laufzeit aus der Liste. Regel für beide Listen: ein Schlüssel wird nie umgedeutet, umbenannt oder
@@ -931,7 +931,7 @@ Tests und Frontend-Build.
 | Durchfluss UART | 0x62 liefert l/min ×10; umgerechnet in L/h wie CAN |
 | UART-Werte je Gerät | Geräteprofile als Daten: belegt → aktiv, unbelegt → angelegt und deaktiviert, fehlt → nicht angelegt |
 | UART ohne Antwort | nach 3 Fehlschlägen nur noch alle 10 min, Werte `unavailable`, einmal Warnung |
-| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Protokoll (Fehlersuche) / Abfrageintervalle / Fehlererkennung / Mehrere Instanzen (alle außer Geräte zugeklappt); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
+| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Abfrageintervalle (CAN) / Fehlererkennung (CAN) / Protokoll (UART; Beschreibung beginnt mit „Nur zur Fehlersuche“) / Mehrere Home-Assistant-Instanzen (alle außer Geräte zugeklappt; Namen einheitlich „Thema (Bus)“); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
 | Dashboard-Konfiguration | zentral im Options-Flow (externe Werte, Info-Box); Card-Editor nur Darstellung |
 | Wert-IDs Dashboard | nach Bedeutung ohne Bus (`tv`, `cop`); CAN vor UART, fest; deaktivierte Entity zählt als fehlend |
 | TV/TVBH/TR im Dashboard | wie bisher beide Werte: CAN oben, UART in der zweiten Zeile (nur wenn oben CAN steht) |

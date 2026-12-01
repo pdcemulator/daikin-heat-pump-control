@@ -1082,16 +1082,6 @@
               "outdoor_unit": "Model as on the type plate of the outdoor unit; selects the refrigerant and the register layout. Without UART it is only shown. Structure, e.g. **RRLQ006CAV3**:\n- letter 1: brand – **R** Rotex, **E** Daikin\n- letters 2–3: product line, e.g. **RL**, **RG**\n- letter 4: refrigerant – **Q** R410A, **A** R32\n- digits: capacity class in kW – **006** = 6 kW\n- then: series – **BA**, **CA**, **DA**, **EA** …\n- power supply – **V3** single phase 230 V, **W1** three phase 3×400 V"
             }
           },
-          "uart": {
-            "name": "Protocol (troubleshooting)",
-            "description": "Automatic takes the protocol of the indoor unit when it is known, otherwise the integration detects it. Force I or S only for troubleshooting, and only without an indoor unit with a known protocol.",
-            "data": {
-              "uart_protocol": "Protocol"
-            },
-            "data_description": {
-              "uart_protocol": "Automatic is right for nearly every device."
-            }
-          },
           "polling": {
             "name": "Polling intervals (CAN)",
             "description": "How often the values are read from the RoCon controller.",
@@ -1126,6 +1116,16 @@
               "tr_offset": "Correction of TR for the valve checks of the error code.",
               "max_spread_tvbh_tv": "With the hot water mixer at 0 % and more than 600 L/h, a larger difference for 10 minutes reports the 3-way valve as defective.",
               "max_spread_tvbh_tr": "With the bypass valve at 100 % and more than 600 L/h, a larger difference for 10 minutes reports the bypass valve as defective."
+            }
+          },
+          "uart": {
+            "name": "Protocol (UART)",
+            "description": "Troubleshooting only. Normally this stays on *Automatic*: the protocol comes from the indoor unit when it is known, otherwise the integration detects it. Force I or S only when no indoor unit with a known protocol is selected.",
+            "data": {
+              "uart_protocol": "Protocol"
+            },
+            "data_description": {
+              "uart_protocol": "Automatic is right for nearly every device."
             }
           },
           "instances": {

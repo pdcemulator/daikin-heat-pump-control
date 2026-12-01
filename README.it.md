@@ -92,7 +92,7 @@ l'icona dell'ingranaggio (amministratori).
   installa l'esempio attuale.
 - **Nessun valore UART**: le entità UART compaiono appena il protocollo dell'unità interna è
   riconosciuto, di solito in pochi secondi. Se non succede, scegli la tua unità interna o forza il
-  protocollo (I o S) nelle opzioni in *Protocollo (risoluzione dei problemi)*.
+  protocollo (I o S) nelle opzioni in *Protocollo (UART)*.
 - **Diagnostica**: *Scarica diagnostica* sull'integrazione contiene lo stato dei bridge, gli ultimi
   frame e i valori.
 
