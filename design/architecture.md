@@ -673,10 +673,18 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   Exports (zusätzlich `recording` mit `started` und `minutes`). Die Liste liegt im Store
   `daikin_heat_pump_control.<entry_id>.recordings`; Dateien und Liste werden mit dem Eintrag
   entfernt.
+- Dauer „Heizen + WW + Abtauen (max. 24 h)“ (`minutes: "complete"`, `logic/recording_goals.py`): endet
+  (`complete`), sobald je ein ganzer Durchlauf Warmwasser und Abtauen und 30 min Heizen am Stück mit
+  laufendem Verdichter erfasst sind; ein beim Start schon laufender Durchlauf zählt nicht. Abtauen
+  ist nur nötig, solange die Außentemperatur unter 7 °C liegt (ohne bekannte Außentemperatur immer).
+  Danach läuft die Aufzeichnung noch 20 min nach, spätestens endet sie nach 24 h (`done`). Zustände
+  aus CAN (Betriebsart, Verdichter, Außentemperatur), sonst aus UART (Betriebsart, 3-Wege-Ventil,
+  Abtau-Bit, Verdichterdrehzahl, Außentemperatur). Der Status zeigt eine Checkliste; die Datei
+  enthält `recording.until_complete` und am Ende `goals`.
 - Ende: nach der Dauer (`done`), per Knopf (`stopped`), beim Entladen des Eintrags oder Stopp von
   Home Assistant (`restart`). Eine beim Einrichten gefundene offene Datei (Absturz) wird
   abgeschlossen (`interrupted`, Ende = letzte Änderung der Datei).
-- Höchstens 20 Aufzeichnungen; danach startet keine neue (`too_many`), bis eine gelöscht ist.
+- Höchstens 5 Aufzeichnungen; danach startet keine neue (`too_many`), bis eine gelöscht ist.
 - WebSocket (nur Admins): `debug/recordings/subscribe` (Zustand jetzt und bei Änderung, Zeilenzahl
   höchstens einmal je Sekunde), `debug/recording/start` (`minutes`: 1, 10, 30, 60, 120, 300), `debug/recording/stop`,
   `debug/recording/delete` (`recording_id`). Download über
@@ -807,7 +815,7 @@ Tests und Frontend-Build.
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
 | Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange ein Panel zuhört (10.1) |
 | Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät nur Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Langzeitaufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
-| Langzeitaufzeichnung | in der Integration, 1/10/30 min oder 1/2/5 h, CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 20, Ende bei Neustart (10.2) |
+| Langzeitaufzeichnung | in der Integration, 1/10/30 min, 1/2/5 h oder bis vollständig (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; max. 24 h), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
 
 ## 14. Umsetzung in Teilen (je Teil eine Session)
 

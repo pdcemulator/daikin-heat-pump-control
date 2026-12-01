@@ -105,7 +105,7 @@ async def test_record_and_stop(
     response = await _ws(client, {"type": f"{PREFIX}/recordings/subscribe"})
     assert response["success"]
     state = (await client.receive_json())["event"]
-    assert state == {"active": None, "recordings": [], "max": 20}
+    assert state == {"active": None, "recordings": [], "max": 5}
     events: list[Any] = []
 
     assert (await _ws(client, {"type": f"{PREFIX}/recording/start", "minutes": 120}))[
@@ -135,7 +135,11 @@ async def test_record_and_stop(
     assert item["buses"] == ["can", "uart"]
     data = _read(folder / f"{item['id']}.json.gz")
     assert data["format"] == "daikin_heat_pump_control.debug_log"
-    assert data["recording"] == {"started": item["started"], "minutes": 120}
+    assert data["recording"] == {
+        "started": item["started"],
+        "minutes": 120,
+        "until_complete": False,
+    }
     assert data["device"]["indoor_unit"] == "141532"
     assert list(data["device"]["survey"]["registers"]) == ["00", "10", "60", "61"]
     assert len(data["lines"]) == item["lines"]
@@ -210,8 +214,8 @@ async def test_limits_and_delete(
     can_esp: SimulatedEsp,
     folder: Path,
 ) -> None:
-    """At most 20 recordings; deleting one removes its file."""
-    ids = [f"202611{day:02d}T100000Z" for day in range(1, 21)]
+    """At most 5 recordings; deleting one removes its file."""
+    ids = [f"202611{day:02d}T100000Z" for day in range(1, 6)]
     hass_storage[STORE] = {
         "version": 1,
         "key": STORE,
@@ -234,7 +238,7 @@ async def test_limits_and_delete(
     assert response["error"]["code"] == "not_found"
     assert (await _ws(client, {**delete, "recording_id": ids[0]}))["success"]
     assert not (folder / f"{ids[0]}.json.gz").exists()
-    assert len(_recordings(entry).state()["recordings"]) == 19
+    assert len(_recordings(entry).state()["recordings"]) == 4
 
     assert (await _ws(client, start))["success"]
     active = _recordings(entry).state()["active"]["id"]
@@ -286,7 +290,9 @@ async def test_recover_and_remove(
             ]
         },
     }
-    head = recording._head({"outdoor_unit": "x"}, recording.dt_util.utcnow(), 1)
+    head = recording._head(
+        {"outdoor_unit": "x"}, recording.dt_util.utcnow(), 1, until_complete=False
+    )
     (folder / "20261101T100000Z.part").write_text(head + '\n{"bus":"can"}')
     (folder / "20261103T100000Z.part").write_text("")
     entry = await _setup(hass, can=can_esp)
@@ -351,3 +357,56 @@ async def test_websocket_not_loaded(
         {"type": f"{PREFIX}/recording/delete", "recording_id": "x"},
     ):
         assert (await _ws(client, message))["error"]["code"] == "not_loaded"
+
+
+async def test_record_until_complete(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    can_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+    folder: Path,
+) -> None:
+    """A recording until complete ends after hot water, heating and defrost."""
+    entry = await _setup(hass, can=can_esp)
+    recordings = _recordings(entry)
+    can = entry.runtime_data.can
+    states: dict[str, Any] = {
+        "mode_of_operating": "standby",
+        "status_kompressor": False,
+        "temperature_outside": 2.0,
+    }
+    client = await hass_ws_client(hass)
+    with patch.object(type(can), "state", lambda _self, key: states.get(key)):
+        start = {"type": f"{PREFIX}/recording/start", "minutes": "complete"}
+        assert (await _ws(client, start))["success"]
+        active = recordings.state()["active"]
+        assert active["until_complete"] is True
+        assert active["minutes"] == 24 * 60
+
+        async def phase(mode: str, compressor: bool, minutes: float) -> None:
+            states["mode_of_operating"] = mode
+            states["status_kompressor"] = compressor
+            for _ in range(round(minutes * 6)):
+                freezer.tick(timedelta(seconds=10))
+                async_fire_time_changed(hass)
+                await hass.async_block_till_done()
+
+        await phase("standby", False, 1)
+        await phase("hot_water", True, 10)
+        await phase("heating", True, 31)
+        goals = recordings.state()["active"]["goals"]
+        assert goals["hot_water"] == "done"
+        assert goals["heating"] == "done"
+        assert goals["defrost"] == "open"
+        await phase("defrosting", True, 5)
+        await phase("heating", True, 1)
+        assert recordings.state()["active"]["goals"]["complete"] is True
+        await phase("heating", True, 20)
+
+    assert recordings.state()["active"] is None
+    [item] = recordings.state()["recordings"]
+    assert item["reason"] == "complete"
+    assert item["goals"]["defrost"] == "done"
+    data = _read(folder / f"{item['id']}.json.gz")
+    assert data["recording"]["until_complete"] is True
+    assert data["goals"]["heating"] == "done"

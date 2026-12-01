@@ -887,7 +887,15 @@ var Xe = {
 		recording_error_not_found: "Die Aufzeichnung gibt es nicht mehr.",
 		recording_error_not_loaded: "Daikin Heat Pump Control ist nicht geladen.",
 		recording_error_failed: "Das hat nicht geklappt.",
-		recording_error_minutes: "Diese Dauer ist nicht möglich."
+		recording_error_minutes: "Diese Dauer ist nicht möglich.",
+		recording_until_complete: "Heizen + WW + Abtauen (max. 24 h)",
+		recording_goal_hot_water: "Warmwasserbereitung",
+		recording_goal_heating: "30 min Heizen",
+		recording_goal_heating_progress: "30 min Heizen ({minutes} min)",
+		recording_goal_defrost: "Abtauen",
+		recording_goal_defrost_not_needed: "Abtauen (nicht nötig, ≥ 7 °C)",
+		recording_goal_complete: "vollständig – endet in 20 min",
+		recording_reason_complete: "vollständig"
 	}
 }, Ze = {
 	label: {
@@ -1044,7 +1052,15 @@ var Xe = {
 		recording_error_not_found: "The recording no longer exists.",
 		recording_error_not_loaded: "Daikin Heat Pump Control is not loaded.",
 		recording_error_failed: "That did not work.",
-		recording_error_minutes: "This duration is not possible."
+		recording_error_minutes: "This duration is not possible.",
+		recording_until_complete: "Heating + DHW + defrost (max. 24 h)",
+		recording_goal_hot_water: "Hot water run",
+		recording_goal_heating: "30 min heating",
+		recording_goal_heating_progress: "30 min heating ({minutes} min)",
+		recording_goal_defrost: "Defrost",
+		recording_goal_defrost_not_needed: "Defrost (not needed, ≥ 7 °C)",
+		recording_goal_complete: "complete – ends in 20 min",
+		recording_reason_complete: "complete"
 	}
 }, Qe = {
 	de: Xe,
@@ -1204,7 +1220,15 @@ var Xe = {
 			recording_error_not_found: "L'enregistrement n'existe plus.",
 			recording_error_not_loaded: "Daikin Heat Pump Control n'est pas chargé.",
 			recording_error_failed: "Cela n'a pas fonctionné.",
-			recording_error_minutes: "Cette durée n'est pas possible."
+			recording_error_minutes: "Cette durée n'est pas possible.",
+			recording_until_complete: "Chauffage + ECS + dégivrage (max. 24 h)",
+			recording_goal_hot_water: "Production d'eau chaude",
+			recording_goal_heating: "30 min de chauffage",
+			recording_goal_heating_progress: "30 min de chauffage ({minutes} min)",
+			recording_goal_defrost: "Dégivrage",
+			recording_goal_defrost_not_needed: "Dégivrage (inutile, ≥ 7 °C)",
+			recording_goal_complete: "complet – se termine dans 20 min",
+			recording_reason_complete: "complet"
 		}
 	},
 	it: {
@@ -1362,7 +1386,15 @@ var Xe = {
 			recording_error_not_found: "La registrazione non esiste più.",
 			recording_error_not_loaded: "Daikin Heat Pump Control non è caricato.",
 			recording_error_failed: "Non ha funzionato.",
-			recording_error_minutes: "Questa durata non è possibile."
+			recording_error_minutes: "Questa durata non è possibile.",
+			recording_until_complete: "Riscaldamento + ACS + sbrinamento (max. 24 h)",
+			recording_goal_hot_water: "Produzione di acqua calda",
+			recording_goal_heating: "30 min di riscaldamento",
+			recording_goal_heating_progress: "30 min di riscaldamento ({minutes} min)",
+			recording_goal_defrost: "Sbrinamento",
+			recording_goal_defrost_not_needed: "Sbrinamento (non necessario, ≥ 7 °C)",
+			recording_goal_complete: "completo – termina tra 20 min",
+			recording_reason_complete: "completo"
 		}
 	}
 };
@@ -2677,7 +2709,8 @@ var Gt = [
 	30,
 	60,
 	120,
-	300
+	300,
+	"complete"
 ];
 function Kt(e) {
 	return e < 60 ? `${e} min` : `${e / 60} h`;
@@ -2790,9 +2823,19 @@ var Z = class extends O {
 	renderStatus() {
 		let e = this.recordings?.active;
 		return e ? S`<p class="status running">
-      ${this.t("running").replace("{start}", this.time(e.started)).replace("{elapsed}", this.elapsed).replace("{lines}", e.lines.toLocaleString(this.language)).replace("{end}", this.time(e.ends))}
-      ${e.survey ? S`<br />${this.t("survey").replace("{progress}", String(e.survey.progress)).replace("{total}", String(e.survey.total))}` : w}
-    </p>` : S`<p class="status">${this.t("idle")}</p>`;
+        ${this.t("running").replace("{start}", this.time(e.started)).replace("{elapsed}", this.elapsed).replace("{lines}", e.lines.toLocaleString(this.language)).replace("{end}", this.time(e.ends))}
+        ${e.survey ? S`<br />${this.t("survey").replace("{progress}", String(e.survey.progress)).replace("{total}", String(e.survey.total))}` : w}
+      </p>
+      ${e.goals ? this.renderGoals(e.goals) : w}` : S`<p class="status">${this.t("idle")}</p>`;
+	}
+	renderGoals(e) {
+		let t = (e) => e === "done" ? "✔" : e === "not_needed" ? "–" : e === "running" ? "●" : "◻", n = (e, n) => S`<li class="goal ${e}">${t(e)} ${n}</li>`, r = e.heating === "done" ? this.t("goal_heating") : this.t("goal_heating_progress").replace("{minutes}", String(e.heating_minutes));
+		return S`<ul class="goals">
+      ${n(e.hot_water, this.t("goal_hot_water"))}
+      ${n(e.heating, r)}
+      ${n(e.defrost, e.defrost === "not_needed" ? this.t("goal_defrost_not_needed") : this.t("goal_defrost"))}
+      ${e.complete ? S`<li class="goal done">${this.t("goal_complete")}</li>` : w}
+    </ul>`;
 	}
 	renderList() {
 		let e = this.recordings, t = e?.recordings ?? [];
@@ -2859,14 +2902,15 @@ var Z = class extends O {
                     class="minutes"
                     ?disabled=${!!e}
                     @change=${(e) => {
-			this.minutes = Number(e.target.value), this.saveSection();
+			let t = e.target.value;
+			this.minutes = t === "complete" ? t : Number(t), this.saveSection();
 		}}
                   >
                     ${Gt.map((e) => S`<option
                           value=${e}
                           ?selected=${e === this.minutes}
                         >
-                          ${Kt(e)}
+                          ${e === "complete" ? this.t("until_complete") : Kt(e)}
                         </option>`)}
                   </select>
                 </label>
@@ -2956,6 +3000,25 @@ var Z = class extends O {
       text-align: left;
       border-bottom: 1px solid var(--divider-color);
       white-space: nowrap;
+    }
+    ul.goals {
+      margin: 6px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+      font-size: 13px;
+    }
+    .goal.done {
+      color: var(--success-color, #2e7d32);
+    }
+    .goal.running {
+      color: var(--warning-color, #e08000);
+    }
+    .goal.not_needed,
+    .goal.open {
+      color: var(--secondary-text-color);
     }
     td.actions {
       display: flex;

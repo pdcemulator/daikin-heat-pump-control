@@ -1,0 +1,180 @@
+"""Goals of a recording that ends once the heat pump went through its states.
+
+A recording "until complete" needs a whole hot water run, 30 minutes of
+heating with the compressor running without a break, and a whole defrost.
+The defrost is only needed while the outside temperature is below
+`DEFROST_BELOW`; without a known outside temperature it is needed. A run
+counts when it starts during the recording; a run already going at the start
+does not. After the last goal the recording goes on for `TAIL_S`.
+
+The states come from CAN when it has the value, otherwise from UART.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Final
+
+HEATING_S: Final = 30 * 60
+DEFROST_BELOW: Final = 7.0
+TAIL_S: Final = 20 * 60
+
+OPEN: Final = "open"
+RUNNING: Final = "running"
+DONE: Final = "done"
+NOT_NEEDED: Final = "not_needed"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PumpState:
+    """What the goals need to know, None where no bus has the value."""
+
+    hot_water: bool | None = None
+    heating: bool | None = None
+    compressor: bool | None = None
+    defrost: bool | None = None
+    outdoor: float | None = None
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def pump_state(
+    can: Mapping[str, object] | None, uart: Mapping[str, object] | None
+) -> PumpState:
+    """Return the state from the values of the CAN and the UART coordinator."""
+    can = can or {}
+    uart = uart or {}
+    can_mode = can.get("mode_of_operating")
+    uart_mode = uart.get("mode_of_operating")
+    valve = uart.get("3_way_valve")
+
+    hot_water: bool | None = None
+    heating: bool | None = None
+    defrost: bool | None = None
+    if isinstance(can_mode, str):
+        hot_water = can_mode == "hot_water"
+        heating = can_mode == "heating"
+        defrost = can_mode == "defrosting"
+    elif isinstance(uart_mode, str):
+        hot_water = (
+            valve == "hot_water" if isinstance(valve, str) else uart_mode == "hot_water"
+        )
+        heating = uart_mode in ("heating", "heating_hot_water") and not hot_water
+    if defrost is None and isinstance(uart.get("defrost_operation"), bool):
+        defrost = bool(uart["defrost_operation"])
+    if defrost:
+        heating = False
+
+    compressor: bool | None = None
+    if isinstance(can.get("status_kompressor"), bool):
+        compressor = bool(can["status_kompressor"])
+    elif (speed := _number(uart.get("inv_freq"))) is not None:
+        compressor = speed > 0
+
+    outdoor = _number(can.get("temperature_outside"))
+    if outdoor is None:
+        outdoor = _number(uart.get("outdoor_temp"))
+    return PumpState(
+        hot_water=hot_water,
+        heating=heating,
+        compressor=compressor,
+        defrost=defrost,
+        outdoor=outdoor,
+    )
+
+
+class _Run:
+    """A run of a state that counts when it starts and ends during the recording."""
+
+    def __init__(self) -> None:
+        self.state = OPEN
+        self._seen_off = False
+
+    def update(self, active: bool | None) -> None:
+        if self.state == DONE or active is None:
+            return
+        if not active:
+            if self.state == RUNNING:
+                self.state = DONE
+            self._seen_off = True
+        elif self._seen_off:
+            self.state = RUNNING
+
+
+class RecordingGoals:
+    """Follow the goals of a recording; times in seconds."""
+
+    def __init__(self) -> None:
+        """Initialize with all goals open."""
+        self._hot_water = _Run()
+        self._defrost = _Run()
+        self._heating_since: float | None = None
+        self._heating_s = 0.0
+        self._heating_done = False
+        self._outdoor: float | None = None
+        self.complete_at: float | None = None
+
+    def update(self, state: PumpState, now: float) -> None:
+        """Take a new state."""
+        self._hot_water.update(state.hot_water)
+        self._defrost.update(state.defrost)
+        if state.outdoor is not None:
+            self._outdoor = state.outdoor
+        if not self._heating_done:
+            if state.heating and state.compressor:
+                if self._heating_since is None:
+                    self._heating_since = now
+                self._heating_s = now - self._heating_since
+                if self._heating_s >= HEATING_S:
+                    self._heating_done = True
+            else:
+                self._heating_since = None
+                self._heating_s = 0.0
+        if self.complete_at is None and self._all_done:
+            self.complete_at = now
+
+    @property
+    def _defrost_state(self) -> str:
+        if self._defrost.state == DONE:
+            return DONE
+        if (
+            self._defrost.state == OPEN
+            and self._outdoor is not None
+            and self._outdoor >= DEFROST_BELOW
+        ):
+            return NOT_NEEDED
+        return self._defrost.state
+
+    @property
+    def _all_done(self) -> bool:
+        return (
+            self._hot_water.state == DONE
+            and self._heating_done
+            and self._defrost_state in (DONE, NOT_NEEDED)
+        )
+
+    def finished(self, now: float) -> bool:
+        """Return True once all goals are done and the tail is over."""
+        return self.complete_at is not None and now - self.complete_at >= TAIL_S
+
+    def status(self) -> dict[str, Any]:
+        """Return the state of the goals for the panel and the head of the file."""
+        heating = (
+            DONE
+            if self._heating_done
+            else RUNNING
+            if self._heating_since is not None
+            else OPEN
+        )
+        return {
+            "hot_water": self._hot_water.state,
+            "heating": heating,
+            "heating_minutes": int(HEATING_S if self._heating_done else self._heating_s)
+            // 60,
+            "defrost": self._defrost_state,
+            "outdoor": self._outdoor,
+            "complete": self.complete_at is not None,
+        }

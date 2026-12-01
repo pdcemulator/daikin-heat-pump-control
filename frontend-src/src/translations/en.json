@@ -153,6 +153,14 @@
     "recording_error_not_found": "The recording no longer exists.",
     "recording_error_not_loaded": "Daikin Heat Pump Control is not loaded.",
     "recording_error_failed": "That did not work.",
-    "recording_error_minutes": "This duration is not possible."
+    "recording_error_minutes": "This duration is not possible.",
+    "recording_until_complete": "Heating + DHW + defrost (max. 24 h)",
+    "recording_goal_hot_water": "Hot water run",
+    "recording_goal_heating": "30 min heating",
+    "recording_goal_heating_progress": "30 min heating ({minutes} min)",
+    "recording_goal_defrost": "Defrost",
+    "recording_goal_defrost_not_needed": "Defrost (not needed, ≥ 7 °C)",
+    "recording_goal_complete": "complete – ends in 20 min",
+    "recording_reason_complete": "complete"
   }
 }

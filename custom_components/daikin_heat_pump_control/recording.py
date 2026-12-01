@@ -1,7 +1,9 @@
 """Long recordings of the CAN and UART traffic.
 
 A recording takes every log line of the buses for a chosen time (at most
-`MAX_MINUTES`) without a panel being open. It starts with a survey of the UART
+`MAX_MINUTES`) without a panel being open, or until the heat pump went through
+hot water, heating and defrost (`logic.recording_goals`, at most
+`UNTIL_COMPLETE_MINUTES`). It starts with a survey of the UART
 registers when this instance may run one. The lines go to a part file in
 batches; when the recording ends, the part file becomes a compressed log file
 in the format of the export of the debug panel (head `device` and `lines`).
@@ -36,6 +38,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, Bus
 from .debug import Line, bus_log
 from .device import device_info
+from .logic.recording_goals import RecordingGoals, pump_state
 
 if TYPE_CHECKING:
     from .runtime import DaikinConfigEntry
@@ -44,7 +47,8 @@ _LOGGER = logging.getLogger(__name__)
 
 MINUTES: Final = (1, 10, 30, 60, 120, 300)
 MAX_MINUTES: Final = max(MINUTES)
-MAX_RECORDINGS: Final = 20
+UNTIL_COMPLETE_MINUTES: Final = 24 * 60
+MAX_RECORDINGS: Final = 5
 FLUSH_INTERVAL: Final = timedelta(seconds=10)
 NOTIFY_DELAY: Final = 1.0
 LOG_FORMAT: Final = "daikin_heat_pump_control.debug_log"
@@ -54,6 +58,7 @@ SAVE_DELAY: Final = 10.0
 ID_PATTERN: Final = re.compile(r"^\d{8}T\d{6}Z$")
 
 DONE: Final = "done"
+COMPLETE: Final = "complete"
 STOPPED: Final = "stopped"
 RESTART: Final = "restart"
 INTERRUPTED: Final = "interrupted"
@@ -75,14 +80,31 @@ def recordings_dir(hass: HomeAssistant) -> Path:
     return Path(hass.config.path(DOMAIN, "recordings"))
 
 
-def _head(device: dict[str, Any], started: datetime, minutes: int) -> str:
+# Values the goals of a recording "until complete" read from the coordinators.
+_CAN_KEYS: Final = ("mode_of_operating", "status_kompressor", "temperature_outside")
+_UART_KEYS: Final = (
+    "mode_of_operating",
+    "3_way_valve",
+    "defrost_operation",
+    "inv_freq",
+    "outdoor_temp",
+)
+
+
+def _head(
+    device: dict[str, Any], started: datetime, minutes: int, until_complete: bool
+) -> str:
     """Return the start of a log file up to the opening of `lines`."""
     head = json.dumps(
         {
             "format": LOG_FORMAT,
             "version": LOG_VERSION,
             "exported": started.isoformat(),
-            "recording": {"started": started.isoformat(), "minutes": minutes},
+            "recording": {
+                "started": started.isoformat(),
+                "minutes": minutes,
+                "until_complete": until_complete,
+            },
             "device": device,
         },
         ensure_ascii=False,
@@ -96,9 +118,13 @@ def _append(path: Path, text: str) -> None:
         file.write(text)
 
 
-def _finish(part: Path, target: Path) -> int:
-    """Close the lines of a part file, compress it to the target; return the size."""
-    _append(part, "\n]}\n")
+def _finish(part: Path, target: Path, goals: dict[str, Any] | None = None) -> int:
+    """Close the lines of a part file, compress it to the target; return the size.
+
+    The goals of a recording "until complete" follow the lines.
+    """
+    tail = "" if goals is None else ',"goals":' + json.dumps(goals)
+    _append(part, f"\n]{tail}}}\n")
     with part.open("rb") as source, gzip.open(target, "wb") as compressed:
         shutil.copyfileobj(source, compressed)
     part.unlink()
@@ -132,6 +158,7 @@ class _Active:
     wrote_line: bool = False
     closed: bool = False
     survey: dict[str, Any] | None = None
+    goals: RecordingGoals | None = None
     unsubs: list[CALLBACK_TYPE] = field(default_factory=list)
 
 
@@ -219,6 +246,8 @@ class Recordings:
                 "started": active.item["started"],
                 "ends": active.item["ends"],
                 "minutes": active.minutes,
+                "until_complete": active.goals is not None,
+                "goals": active.goals.status() if active.goals else None,
                 "lines": active.item["lines"],
                 "survey": active.survey,
             },
@@ -265,11 +294,17 @@ class Recordings:
 
     # ------------------------------------------------------------- record
 
-    async def async_start(self, minutes: int) -> None:
-        """Start a recording of the buses for `minutes`."""
+    async def async_start(self, minutes: int, *, until_complete: bool = False) -> None:
+        """Start a recording of the buses for `minutes`.
+
+        `until_complete` records until the goals are reached, at most
+        `UNTIL_COMPLETE_MINUTES`; `minutes` is then not used.
+        """
         if self.active is not None:
             raise RecordingError("active")
-        if minutes not in MINUTES:
+        if until_complete:
+            minutes = UNTIL_COMPLETE_MINUTES
+        elif minutes not in MINUTES:
             raise RecordingError("minutes")
         if len(self.items) >= MAX_RECORDINGS:
             raise RecordingError("too_many")
@@ -285,6 +320,7 @@ class Recordings:
             "started": started.isoformat(),
             "ends": (started + timedelta(minutes=minutes)).isoformat(),
             "minutes": minutes,
+            "until_complete": until_complete,
             "buses": buses,
             "lines": 0,
             "ended": None,
@@ -293,7 +329,11 @@ class Recordings:
         }
         self.items.append(item)
         active = self.active = _Active(
-            item=item, minutes=minutes, started=started, part=part
+            item=item,
+            minutes=minutes,
+            started=started,
+            part=part,
+            goals=RecordingGoals() if until_complete else None,
         )
         await self._store.async_save(self._data())
         active.unsubs.append(
@@ -364,6 +404,7 @@ class Recordings:
             device_info(self.entry, str(integration.version)),
             active.started,
             active.minutes,
+            active.goals is not None,
         )
         await self._async_flush(active)
 
@@ -377,11 +418,34 @@ class Recordings:
                 json.dumps(line, ensure_ascii=False, separators=(",", ":"))
             )
         active.item["lines"] += len(lines)
+        self._check_goals(active)
         self._notify_later()
+
+    @callback
+    def _check_goals(self, active: _Active) -> None:
+        """Follow the goals; end the recording once they are reached."""
+        goals = active.goals
+        if goals is None or self.active is not active:
+            return
+        runtime = self.entry.runtime_data
+        can = runtime.can
+        uart = runtime.uart
+        goals.update(
+            pump_state(
+                {key: can.state(key) for key in _CAN_KEYS} if can else None,
+                {key: uart.state(key) for key in _UART_KEYS} if uart else None,
+            ),
+            dt_util.utcnow().timestamp(),
+        )
+        if goals.finished(dt_util.utcnow().timestamp()):
+            self.hass.async_create_task(
+                self.async_stop(COMPLETE), f"{DOMAIN} recording complete"
+            )
 
     @callback
     def _on_flush(self, _now: Any) -> None:
         if (active := self.active) is not None:
+            self._check_goals(active)
             self.hass.async_create_task(
                 self._async_flush(active), f"{DOMAIN} recording flush"
             )
@@ -431,11 +495,15 @@ class Recordings:
                 device_info(self.entry, str(integration.version)),
                 active.started,
                 active.minutes,
+                active.goals is not None,
             )
         await self._async_flush(active, final=True)
         item = active.item
+        goals = active.goals.status() if active.goals else None
+        if goals is not None:
+            item["goals"] = goals
         item["size"] = await self.hass.async_add_executor_job(
-            _finish, active.part, self.file(item["id"])
+            _finish, active.part, self.file(item["id"]), goals
         )
         item["ended"] = dt_util.utcnow().replace(microsecond=0).isoformat()
         item["reason"] = reason

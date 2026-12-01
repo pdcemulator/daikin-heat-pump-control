@@ -153,6 +153,14 @@
     "recording_error_not_found": "L'enregistrement n'existe plus.",
     "recording_error_not_loaded": "Daikin Heat Pump Control n'est pas chargé.",
     "recording_error_failed": "Cela n'a pas fonctionné.",
-    "recording_error_minutes": "Cette durée n'est pas possible."
+    "recording_error_minutes": "Cette durée n'est pas possible.",
+    "recording_until_complete": "Chauffage + ECS + dégivrage (max. 24 h)",
+    "recording_goal_hot_water": "Production d'eau chaude",
+    "recording_goal_heating": "30 min de chauffage",
+    "recording_goal_heating_progress": "30 min de chauffage ({minutes} min)",
+    "recording_goal_defrost": "Dégivrage",
+    "recording_goal_defrost_not_needed": "Dégivrage (inutile, ≥ 7 °C)",
+    "recording_goal_complete": "complet – se termine dans 20 min",
+    "recording_reason_complete": "complet"
   }
 }

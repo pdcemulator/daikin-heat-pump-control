@@ -153,6 +153,14 @@
     "recording_error_not_found": "La registrazione non esiste più.",
     "recording_error_not_loaded": "Daikin Heat Pump Control non è caricato.",
     "recording_error_failed": "Non ha funzionato.",
-    "recording_error_minutes": "Questa durata non è possibile."
+    "recording_error_minutes": "Questa durata non è possibile.",
+    "recording_until_complete": "Riscaldamento + ACS + sbrinamento (max. 24 h)",
+    "recording_goal_hot_water": "Produzione di acqua calda",
+    "recording_goal_heating": "30 min di riscaldamento",
+    "recording_goal_heating_progress": "30 min di riscaldamento ({minutes} min)",
+    "recording_goal_defrost": "Sbrinamento",
+    "recording_goal_defrost_not_needed": "Sbrinamento (non necessario, ≥ 7 °C)",
+    "recording_goal_complete": "completo – termina tra 20 min",
+    "recording_reason_complete": "completo"
   }
 }

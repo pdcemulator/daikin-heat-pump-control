@@ -154,7 +154,15 @@ describe("recordings section", () => {
     const minutes = root(element).querySelector<HTMLSelectElement>(".minutes")!;
     expect(
       [...minutes.options].map((option) => option.textContent?.trim()),
-    ).toEqual(["1 min", "10 min", "30 min", "1 h", "2 h", "5 h"]);
+    ).toEqual([
+      "1 min",
+      "10 min",
+      "30 min",
+      "1 h",
+      "2 h",
+      "5 h",
+      "Heating + DHW + defrost (max. 24 h)",
+    ]);
     minutes.value = "1";
     minutes.dispatchEvent(new Event("change"));
     await click(element, ".toggle");
@@ -227,6 +235,60 @@ describe("recordings section", () => {
     hass.callWS = () => Promise.reject({});
     await click(element, ".toggle");
     expect(text(element, ".error")).toContain("did not work");
+  });
+
+  it("starts a recording until complete and shows its goals", async () => {
+    localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ open: true }));
+    const { element, hass } = await section();
+    const minutes = root(element).querySelector<HTMLSelectElement>(".minutes")!;
+    minutes.value = "complete";
+    minutes.dispatchEvent(new Event("change"));
+    await click(element, ".toggle");
+    expect(hass.calls.at(-1)).toEqual({
+      type: "daikin_heat_pump_control/debug/recording/start",
+      minutes: "complete",
+    });
+    expect(loadSection().minutes).toBe("complete");
+    await push(element, hass, {
+      ...RUNNING,
+      active: {
+        ...RUNNING.active!,
+        until_complete: true,
+        goals: {
+          hot_water: "done",
+          heating: "running",
+          heating_minutes: 12,
+          defrost: "not_needed",
+          outdoor: 9,
+          complete: false,
+        },
+      },
+    });
+    const goals = [...root(element).querySelectorAll(".goal")].map((goal) =>
+      goal.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(goals).toEqual([
+      "✔ Hot water run",
+      "● 30 min heating (12 min)",
+      "– Defrost (not needed, ≥ 7 °C)",
+    ]);
+    await push(element, hass, {
+      ...RUNNING,
+      active: {
+        ...RUNNING.active!,
+        goals: {
+          hot_water: "done",
+          heating: "done",
+          heating_minutes: 30,
+          defrost: "open",
+          outdoor: 2,
+          complete: true,
+        },
+      },
+    });
+    expect(text(element, ".goals")).toContain("◻ Defrost");
+    expect(text(element, ".goals")).toContain("✔ 30 min heating");
+    expect(text(element, ".goals")).toContain("complete – ends in 20 min");
   });
 
   it("tells when a recording has finished", async () => {

@@ -19,6 +19,8 @@ from .recording import MINUTES, RecordingError, Recordings
 from .runtime import DaikinConfigEntry
 
 ERR_NOT_LOADED: Final = "not_loaded"
+# The duration of a recording, or "complete": until hot water, heating and defrost.
+UNTIL_COMPLETE: Final = "complete"
 
 
 @callback
@@ -243,7 +245,7 @@ def ws_recordings_subscribe(
 @websocket_api.websocket_command(
     {
         probatio.Required("type"): f"{DOMAIN}/debug/recording/start",
-        probatio.Required("minutes"): probatio.In(MINUTES),
+        probatio.Required("minutes"): probatio.In([*MINUTES, UNTIL_COMPLETE]),
     }
 )
 @websocket_api.async_response
@@ -256,7 +258,11 @@ async def ws_recording_start(
     if (recordings := _recordings(hass, connection, msg["id"])) is None:
         return
     try:
-        await recordings.async_start(msg["minutes"])
+        minutes = msg["minutes"]
+        if minutes == UNTIL_COMPLETE:
+            await recordings.async_start(0, until_complete=True)
+        else:
+            await recordings.async_start(minutes)
     except RecordingError as err:
         connection.send_error(msg["id"], err.code, f"Recording not started: {err.code}")
         return
