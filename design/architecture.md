@@ -361,11 +361,10 @@ verwendet, wenn eingeschickte Logs sie belegen.
 - Kopf des Log-Exports (`device` neben `lines`): Version der Integration, je Bridge Firmware,
   ESPHome-Version, Busse; Innengerät (`indoor_unit`, `indoor_unit_name`); Außengerät; Protokoll-Option und
   erkanntes Protokoll; Master ja/nein; die Bestandsaufnahme (Zeitpunkt, Protokoll und je Register
-  das Ergebnis). Ihn liefert `debug/info` als `device`. Im Debugger steht er als Kopf über den
-  Zeilen der Liste (drei Textzeilen, nicht gefiltert, unabhängig von der Reihenfolge) und am Anfang
-  der Kopie; ohne Bestandsaufnahme steht dort, dass sie zu Beginn jeder Langzeitaufzeichnung läuft; endet eine
-  Aufzeichnung, liest das Panel den Kopf neu. Eine importierte Datei
-  zeigt ihren eigenen Kopf.
+  das Ergebnis). Ihn liefert `debug/info` als `device`. Der Debugger zeigt ihn nicht in der Liste;
+  er steht im Export und am Anfang der Kopie (drei Textzeilen; ohne Bestandsaufnahme der Hinweis,
+  dass sie zu Beginn jeder Langzeitaufzeichnung läuft). Endet eine Aufzeichnung, liest das Panel den
+  Kopf neu. Eine importierte Datei bringt ihren eigenen Kopf mit.
 - Auswertung (nicht Teil der Integration): eingeschickte Exporte liegen unter `data/devices/` im Repo
   (per `.gitignore` ausgeschlossen, also nicht veröffentlicht). `scripts/analyze_logs.py` liest alle
   `*.json` darunter (rekursiv) und schreibt einen Bericht in Markdown (stdout oder `--out`):
@@ -656,11 +655,11 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
 - Im Debug-Panel ein Knopf „Langzeitaufzeichnung“, der einen umrahmten Bereich auf- und zuklappt
   (Zustand im Browser gemerkt, `daikin_heat_pump_control.recordings`). Läuft eine Aufzeichnung,
   zeigt schon der Knopf „● H:MM:SS“.
-- Im Bereich: Dauer 1, 10 oder 30 min bzw. 1, 2 oder 5 h (Standard 10 min, gemerkt), ein Knopf
+- Im Bereich: Dauer 1, 10 oder 30 min, 1, 2 oder 5 h bzw. „Heizen + WW + Abtauen“ (Standard, gemerkt), ein Knopf
   „Aufzeichnung starten“ / „Aufzeichnung beenden“, Status (Beginn, Laufzeit, Zeilen, Ende,
   Fortschritt der Bestandsaufnahme), Hinweis bei einer Instanz ohne Master-Status (TX fehlt), Liste
-  der Aufzeichnungen (Beginn, Dauer, Zeilen, Größe, Grund des Endes; Herunterladen, Löschen mit
-  Rückfrage).
+  der Aufzeichnungen (Beginn, Dauer, Zeilen, Größe, Grund des Endes, Inhalt; Herunterladen, Löschen
+  mit Rückfrage).
 - Die Integration zeichnet auf (`recording.py`, `Recordings` je Eintrag): sie hört auf alle
   eingerichteten Busse des Debug-Logs (10.1), unabhängig von den Checkboxen und offenen Panels. Die
   Zeilen erscheinen nicht im Logfenster des Panels (unter dem Bereich). Höchstens eine Aufzeichnung
@@ -681,9 +680,16 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   aus CAN (Betriebsart, Verdichter, Außentemperatur), sonst aus UART (Betriebsart, 3-Wege-Ventil,
   Abtau-Bit, Verdichterdrehzahl, Außentemperatur). Der Status zeigt eine Checkliste; die Datei
   enthält `recording.until_complete` und am Ende `goals`.
-- Ende: nach der Dauer (`done`), per Knopf (`stopped`), beim Entladen des Eintrags oder Stopp von
-  Home Assistant (`restart`). Eine beim Einrichten gefundene offene Datei (Absturz) wird
-  abgeschlossen (`interrupted`, Ende = letzte Änderung der Datei).
+- Inhalt (`contents`, jede Aufzeichnung, `RecordingContents`): während der Aufzeichnung gezählt aus
+  denselben Zuständen – Minuten Heizen mit laufendem Verdichter, Durchläufe und Minuten Warmwasser
+  und Abtauen (ein beim Start laufender Durchlauf zählt mit; ein unbekannter Zustand behält den
+  letzten). Steht in der Liste und am Ende der Datei; `null`, solange kein Bus den Zustand kennt.
+  Ältere Aufzeichnungen ohne `contents` zeigen „–“.
+- Ende: nach der Dauer (`done`, Anzeige „vollständig“; bei „Heizen + WW + Abtauen“ „nach 24 h
+  unvollständig“), Ziele erreicht (`complete`), per Knopf (`stopped`, „abgebrochen“), beim Entladen
+  des Eintrags oder Stopp von Home Assistant (`restart`, „unterbrochen“). Eine beim
+  Einrichten gefundene offene Datei (Absturz) wird abgeschlossen (`interrupted`, ebenfalls
+  „unterbrochen“, Ende = letzte Änderung der Datei).
 - Höchstens 5 Aufzeichnungen; danach startet keine neue (`too_many`), bis eine gelöscht ist.
 - WebSocket (nur Admins): `debug/recordings/subscribe` (Zustand jetzt und bei Änderung, Zeilenzahl
   höchstens einmal je Sekunde), `debug/recording/start` (`minutes`: 1, 10, 30, 60, 120, 300), `debug/recording/stop`,

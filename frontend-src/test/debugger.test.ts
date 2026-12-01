@@ -516,14 +516,13 @@ describe("debugger panel", () => {
     expect(shownLines(element)).toHaveLength(1);
   });
 
-  it("shows the head, also in the copy, and the head of an imported file", async () => {
+  it("puts the head only into the copy, not into the list", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     const { element } = await panel(["uart"], DEVICE);
-    const head = [...root(element).querySelectorAll(".line.device")].map(
-      (line) => line.textContent,
+    expect(root(element).querySelector(".list")!.textContent).not.toContain(
+      "Indoor unit",
     );
-    expect(head).toEqual(formatDevice(DEVICE, "en"));
     await click(element, ".copy");
     expect(writeText).toHaveBeenCalledWith(
       formatDevice(DEVICE, "en").join("\n"),

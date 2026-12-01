@@ -136,7 +136,7 @@ export function isWarning(line: DebugLine): boolean {
   );
 }
 
-/** Lines of text of the head: models, selection, bridges and survey. */
+/** Lines of text of the head of a copy: models, selection, bridges and survey. */
 export function formatDevice(
   device: DebugDevice | undefined,
   language: string,
@@ -488,7 +488,7 @@ export class DaikinDebuggerPanel extends LitElement {
     return this.newestFirst ? shown.reverse() : shown;
   }
 
-  /** The head of the list: the devices of the file or of this instance. */
+  /** The head of the copy: the devices of the file or of this instance. */
   private get head(): string[] {
     return formatDevice(
       this.imported ? this.imported.device : this.device,
@@ -694,7 +694,6 @@ export class DaikinDebuggerPanel extends LitElement {
         }
       </div>
       <div class="list">
-        ${this.head.map((text) => html`<div class="line device">${text}</div>`)}
         ${
           shown.length === 0
             ? html`<div class="empty">${this.t("empty")}</div>`
@@ -790,10 +789,6 @@ export class DaikinDebuggerPanel extends LitElement {
     }
     .line {
       white-space: pre;
-    }
-    .line.device {
-      color: var(--primary-color);
-      white-space: pre-wrap;
     }
     .line.tx {
       color: var(--secondary-text-color);

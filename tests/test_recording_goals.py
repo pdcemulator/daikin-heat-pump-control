@@ -1,9 +1,10 @@
-"""Tests for the goals of a recording until complete."""
+"""Tests for the goals and the contents of a recording."""
 
 from custom_components.daikin_heat_pump_control.logic.recording_goals import (
     HEATING_S,
     TAIL_S,
     PumpState,
+    RecordingContents,
     RecordingGoals,
     pump_state,
 )
@@ -90,3 +91,24 @@ def test_defrost_only_below_7_degrees_and_the_tail() -> None:
     end = 30 + HEATING_S
     assert not goals.finished(end + TAIL_S - 1)
     assert goals.finished(end + TAIL_S)
+
+
+def test_contents_count_runs_and_time() -> None:
+    """Runs count when they start, also at the start; unknown keeps the state."""
+    contents = RecordingContents()
+    assert contents.status() is None
+    contents.update(PumpState(hot_water=True, heating=False, defrost=False), 0)
+    contents.update(PumpState(), 300)
+    contents.update(PumpState(hot_water=False, heating=True, compressor=True), 600)
+    contents.update(PumpState(heating=True, compressor=False), 1800)
+    contents.update(PumpState(heating=False, defrost=True), 2400)
+    contents.update(PumpState(defrost=False, heating=True, compressor=True), 2700)
+    contents.update(PumpState(hot_water=True, heating=False), 3000)
+    contents.update(PumpState(hot_water=False), 3120)
+    assert contents.status() == {
+        "heating_minutes": 25,
+        "hot_water": 2,
+        "hot_water_minutes": 12,
+        "defrost": 1,
+        "defrost_minutes": 5,
+    }

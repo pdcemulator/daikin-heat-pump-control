@@ -7,6 +7,10 @@ The defrost is only needed while the outside temperature is below
 counts when it starts during the recording; a run already going at the start
 does not. After the last goal the recording goes on for `TAIL_S`.
 
+Every recording counts what it contains (`RecordingContents`): the time of
+heating with the compressor running, and the runs and the time of hot water
+and defrost.
+
 The states come from CAN when it has the value, otherwise from UART.
 """
 
@@ -177,4 +181,63 @@ class RecordingGoals:
             "defrost": self._defrost_state,
             "outdoor": self._outdoor,
             "complete": self.complete_at is not None,
+        }
+
+
+class _Count:
+    """Runs and time of a state; an unknown state keeps the last known one."""
+
+    def __init__(self) -> None:
+        self.active = False
+        self.runs = 0
+        self.seconds = 0.0
+
+    def update(self, active: bool | None, elapsed: float) -> None:
+        if self.active:
+            self.seconds += elapsed
+        if active is None:
+            return
+        if active and not self.active:
+            self.runs += 1
+        self.active = active
+
+
+class RecordingContents:
+    """Count what a recording contains; times in seconds.
+
+    The time up to an update belongs to the state of the update before. A run
+    going on at the start counts.
+    """
+
+    def __init__(self) -> None:
+        """Initialize with nothing seen."""
+        self._heating = _Count()
+        self._hot_water = _Count()
+        self._defrost = _Count()
+        self._last: float | None = None
+        self._known = False
+
+    def update(self, state: PumpState, now: float) -> None:
+        """Take a new state."""
+        elapsed = 0.0 if self._last is None else max(0.0, now - self._last)
+        self._last = now
+        heating: bool | None = None
+        if state.heating is not None:
+            heating = state.heating and state.compressor is not False
+        self._heating.update(heating, elapsed)
+        self._hot_water.update(state.hot_water, elapsed)
+        self._defrost.update(state.defrost, elapsed)
+        if (heating, state.hot_water, state.defrost) != (None, None, None):
+            self._known = True
+
+    def status(self) -> dict[str, Any] | None:
+        """Return the contents, None while no bus told the state."""
+        if not self._known:
+            return None
+        return {
+            "heating_minutes": int(self._heating.seconds) // 60,
+            "hot_water": self._hot_water.runs,
+            "hot_water_minutes": int(self._hot_water.seconds) // 60,
+            "defrost": self._defrost.runs,
+            "defrost_minutes": int(self._defrost.seconds) // 60,
         }

@@ -7,6 +7,7 @@ import {
   formatElapsed,
   formatMinutes,
   formatSize,
+  formatSpan,
   loadSection,
   type DaikinDebuggerRecordings,
   type RecordingItem,
@@ -98,17 +99,20 @@ describe("formatting", () => {
     expect(formatSize(null)).toBe("–");
     expect(formatSize(2048)).toBe("2 kB");
     expect(formatSize(3 * 1024 * 1024)).toBe("3.0 MB");
+    expect(formatSpan(35)).toBe("35 min");
+    expect(formatSpan(120)).toBe("2 h");
+    expect(formatSpan(130)).toBe("2 h 10 min");
   });
 
   it("reads stored section settings", () => {
-    expect(loadSection()).toEqual({ open: false, minutes: 10 });
+    expect(loadSection()).toEqual({ open: false, minutes: "complete" });
     localStorage.setItem(
       RECORDINGS_KEY,
       JSON.stringify({ open: true, minutes: 10 }),
     );
     expect(loadSection()).toEqual({ open: true, minutes: 10 });
     localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ minutes: 3 }));
-    expect(loadSection().minutes).toBe(10);
+    expect(loadSection().minutes).toBe("complete");
     localStorage.setItem(RECORDINGS_KEY, "{broken");
     expect(loadSection().open).toBe(false);
     localStorage.setItem(RECORDINGS_KEY, "null");
@@ -149,7 +153,8 @@ describe("recordings section", () => {
     expect(row).toContain("0:30:05");
     expect(row).toContain("1,234");
     expect(row).toContain("2.0 MB");
-    expect(row).toContain("stopped");
+    expect(row).toContain("cancelled");
+    expect(text(element, "td.contents")).toBe("–");
 
     const minutes = root(element).querySelector<HTMLSelectElement>(".minutes")!;
     expect(
@@ -171,6 +176,39 @@ describe("recordings section", () => {
       minutes: 1,
     });
     expect(loadSection().minutes).toBe(1);
+  });
+
+  it("shows the contents and the reason of finished recordings", async () => {
+    localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ open: true }));
+    const { element, hass } = await section();
+    const contents = {
+      heating_minutes: 130,
+      hot_water: 1,
+      hot_water_minutes: 35,
+      defrost: 2,
+      defrost_minutes: 9,
+    };
+    await push(element, hass, {
+      ...IDLE,
+      recordings: [
+        { ...ITEM, reason: "done", contents },
+        { ...ITEM, id: "b", reason: "done", until_complete: true },
+        { ...ITEM, id: "c", reason: "complete", until_complete: true },
+        { ...ITEM, id: "d", reason: "restart" },
+        { ...ITEM, id: "e", reason: "interrupted" },
+      ],
+    });
+    const rows = [...root(element).querySelectorAll("tbody tr")].map(
+      (row) => row.textContent?.replace(/\s+/g, " ") ?? "",
+    );
+    expect(rows[0]).toContain("complete");
+    expect(text(element, "td.contents")).toBe(
+      "Heating 2 h 10 min · DHW 1× (35 min) · Defrost 2× (9 min)",
+    );
+    expect(rows[1]).toContain("incomplete after 24 h");
+    expect(rows[2]).toContain("goals reached");
+    expect(rows[3]).toContain("interrupted");
+    expect(rows[4]).toContain("interrupted");
   });
 
   it("shows a running recording and stops it", async () => {

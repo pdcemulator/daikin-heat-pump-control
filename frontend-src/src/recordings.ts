@@ -27,6 +27,23 @@ export function formatMinutes(minutes: number): string {
   return minutes < 60 ? `${minutes} min` : `${minutes / 60} h`;
 }
 
+/** What a recording contains: heating time, hot water and defrost runs. */
+export interface RecordingContents {
+  heating_minutes: number;
+  hot_water: number;
+  hot_water_minutes: number;
+  defrost: number;
+  defrost_minutes: number;
+}
+
+/** A time span in minutes: `35 min`, `2 h 10 min`. */
+export function formatSpan(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
 /** A finished recording (WebSocket `debug/recordings/subscribe`). */
 export interface RecordingItem {
   id: string;
@@ -40,6 +57,7 @@ export interface RecordingItem {
   size: number | null;
   until_complete?: boolean;
   goals?: RecordingGoals;
+  contents?: RecordingContents | null;
 }
 
 /** The running recording and the list of the finished ones. */
@@ -81,7 +99,7 @@ export function loadSection(storage: Storage = localStorage): SectionSettings {
     open: stored.open === true,
     minutes: RECORDING_MINUTES.includes(stored.minutes as RecordingMinutes)
       ? (stored.minutes as RecordingMinutes)
-      : 10,
+      : "complete",
   };
 }
 
@@ -299,6 +317,33 @@ export class DaikinDebuggerRecordings extends LitElement {
     </ul>`;
   }
 
+  private contents(item: RecordingItem): string {
+    const contents = item.contents;
+    if (!contents) return "–";
+    const fill = (key: string, count: number, minutes: number): string =>
+      this.t(key)
+        .replace("{count}", String(count))
+        .replace("{duration}", formatSpan(minutes));
+    return [
+      fill("contents_heating", 0, contents.heating_minutes),
+      fill(
+        "contents_hot_water",
+        contents.hot_water,
+        contents.hot_water_minutes,
+      ),
+      fill("contents_defrost", contents.defrost, contents.defrost_minutes),
+    ].join(" · ");
+  }
+
+  private reason(item: RecordingItem): string {
+    const reason = item.reason ?? "done";
+    return this.t(
+      reason === "done" && item.until_complete
+        ? "reason_done_incomplete"
+        : `reason_${reason}`,
+    );
+  }
+
   private renderList() {
     const state = this.recordings;
     const items = state?.recordings ?? [];
@@ -318,6 +363,7 @@ export class DaikinDebuggerRecordings extends LitElement {
                   <th>${this.t("col_lines")}</th>
                   <th>${this.t("col_size")}</th>
                   <th>${this.t("col_end")}</th>
+                  <th>${this.t("col_contents")}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -338,7 +384,8 @@ export class DaikinDebuggerRecordings extends LitElement {
                       </td>
                       <td>${item.lines.toLocaleString(this.language)}</td>
                       <td>${formatSize(item.size)}</td>
-                      <td>${this.t(`reason_${item.reason ?? "done"}`)}</td>
+                      <td>${this.reason(item)}</td>
+                      <td class="contents">${this.contents(item)}</td>
                       <td class="actions">
                         <button
                           type="button"

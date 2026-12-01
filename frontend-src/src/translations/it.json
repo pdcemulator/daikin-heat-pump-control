@@ -141,9 +141,9 @@
     "recording_col_lines": "Righe",
     "recording_col_size": "Dimensione",
     "recording_col_end": "Fine",
-    "recording_reason_done": "tempo scaduto",
-    "recording_reason_stopped": "terminata",
-    "recording_reason_restart": "riavvio",
+    "recording_reason_done": "completa",
+    "recording_reason_stopped": "annullata",
+    "recording_reason_restart": "interrotta",
     "recording_reason_interrupted": "interrotta",
     "recording_download": "Scarica",
     "recording_delete": "Elimina",
@@ -161,6 +161,11 @@
     "recording_goal_defrost": "Sbrinamento",
     "recording_goal_defrost_not_needed": "Sbrinamento (non necessario, ≥ 7 °C)",
     "recording_goal_complete": "completo – termina tra 20 min",
-    "recording_reason_complete": "completo"
+    "recording_reason_complete": "obiettivi raggiunti",
+    "recording_reason_done_incomplete": "incompleta dopo 24 h",
+    "recording_col_contents": "Contenuto",
+    "recording_contents_heating": "Riscaldamento {duration}",
+    "recording_contents_hot_water": "ACS {count}× ({duration})",
+    "recording_contents_defrost": "Sbrinamento {count}× ({duration})"
   }
 }

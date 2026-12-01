@@ -3,8 +3,9 @@
 A recording takes every log line of the buses for a chosen time (at most
 `MAX_MINUTES`) without a panel being open, or until the heat pump went through
 hot water, heating and defrost (`logic.recording_goals`, at most
-`UNTIL_COMPLETE_MINUTES`). It starts with a survey of the UART
-registers when this instance may run one. The lines go to a part file in
+`UNTIL_COMPLETE_MINUTES`). Each recording counts its heating, hot water and
+defrost (`contents`), kept in the list and at the end of the file. It starts
+with a survey of the UART registers when this instance may run one. The lines go to a part file in
 batches; when the recording ends, the part file becomes a compressed log file
 in the format of the export of the debug panel (head `device` and `lines`).
 
@@ -38,7 +39,12 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, Bus
 from .debug import Line, bus_log
 from .device import device_info
-from .logic.recording_goals import RecordingGoals, pump_state
+from .logic.recording_goals import (
+    PumpState,
+    RecordingContents,
+    RecordingGoals,
+    pump_state,
+)
 
 if TYPE_CHECKING:
     from .runtime import DaikinConfigEntry
@@ -118,13 +124,15 @@ def _append(path: Path, text: str) -> None:
         file.write(text)
 
 
-def _finish(part: Path, target: Path, goals: dict[str, Any] | None = None) -> int:
+def _finish(part: Path, target: Path, tail: dict[str, Any] | None = None) -> int:
     """Close the lines of a part file, compress it to the target; return the size.
 
-    The goals of a recording "until complete" follow the lines.
+    The entries of `tail` (contents, goals) follow the lines.
     """
-    tail = "" if goals is None else ',"goals":' + json.dumps(goals)
-    _append(part, f"\n]{tail}}}\n")
+    text = "".join(
+        f",{json.dumps(key)}:{json.dumps(value)}" for key, value in (tail or {}).items()
+    )
+    _append(part, f"\n]{text}}}\n")
     with part.open("rb") as source, gzip.open(target, "wb") as compressed:
         shutil.copyfileobj(source, compressed)
     part.unlink()
@@ -159,6 +167,7 @@ class _Active:
     closed: bool = False
     survey: dict[str, Any] | None = None
     goals: RecordingGoals | None = None
+    contents: RecordingContents = field(default_factory=RecordingContents)
     unsubs: list[CALLBACK_TYPE] = field(default_factory=list)
 
 
@@ -418,26 +427,28 @@ class Recordings:
                 json.dumps(line, ensure_ascii=False, separators=(",", ":"))
             )
         active.item["lines"] += len(lines)
-        self._check_goals(active)
+        self._follow_state(active)
         self._notify_later()
 
     @callback
-    def _check_goals(self, active: _Active) -> None:
-        """Follow the goals; end the recording once they are reached."""
-        goals = active.goals
-        if goals is None or self.active is not active:
+    def _follow_state(self, active: _Active) -> None:
+        """Count the contents and follow the goals; end once they are reached."""
+        if self.active is not active:
             return
         runtime = self.entry.runtime_data
         can = runtime.can
         uart = runtime.uart
-        goals.update(
-            pump_state(
-                {key: can.state(key) for key in _CAN_KEYS} if can else None,
-                {key: uart.state(key) for key in _UART_KEYS} if uart else None,
-            ),
-            dt_util.utcnow().timestamp(),
+        state = pump_state(
+            {key: can.state(key) for key in _CAN_KEYS} if can else None,
+            {key: uart.state(key) for key in _UART_KEYS} if uart else None,
         )
-        if goals.finished(dt_util.utcnow().timestamp()):
+        now = dt_util.utcnow().timestamp()
+        active.contents.update(state, now)
+        goals = active.goals
+        if goals is None:
+            return
+        goals.update(state, now)
+        if goals.finished(now):
             self.hass.async_create_task(
                 self.async_stop(COMPLETE), f"{DOMAIN} recording complete"
             )
@@ -445,7 +456,7 @@ class Recordings:
     @callback
     def _on_flush(self, _now: Any) -> None:
         if (active := self.active) is not None:
-            self._check_goals(active)
+            self._follow_state(active)
             self.hass.async_create_task(
                 self._async_flush(active), f"{DOMAIN} recording flush"
             )
@@ -499,11 +510,13 @@ class Recordings:
             )
         await self._async_flush(active, final=True)
         item = active.item
-        goals = active.goals.status() if active.goals else None
-        if goals is not None:
-            item["goals"] = goals
+        active.contents.update(PumpState(), dt_util.utcnow().timestamp())
+        tail: dict[str, Any] = {"contents": active.contents.status()}
+        item["contents"] = tail["contents"]
+        if active.goals is not None:
+            item["goals"] = tail["goals"] = active.goals.status()
         item["size"] = await self.hass.async_add_executor_job(
-            _finish, active.part, self.file(item["id"]), goals
+            _finish, active.part, self.file(item["id"]), tail
         )
         item["ended"] = dt_util.utcnow().replace(microsecond=0).isoformat()
         item["reason"] = reason

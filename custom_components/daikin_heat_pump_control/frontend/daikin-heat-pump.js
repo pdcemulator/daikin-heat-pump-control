@@ -29,7 +29,7 @@ var e = globalThis, t = e.ShadowRoot && (e.ShadyCSS === void 0 || e.ShadyCSS.nat
 	let t = "";
 	for (let n of e.cssRules) t += n.cssText;
 	return a(t);
-})(e) : e, { is: l, defineProperty: u, getOwnPropertyDescriptor: d, getOwnPropertyNames: f, getOwnPropertySymbols: ee, getPrototypeOf: te } = Object, ne = globalThis, re = ne.trustedTypes, ie = re ? re.emptyScript : "", ae = ne.reactiveElementPolyfillSupport, p = (e, t) => e, m = {
+})(e) : e, { is: l, defineProperty: u, getOwnPropertyDescriptor: ee, getOwnPropertyNames: d, getOwnPropertySymbols: te, getPrototypeOf: ne } = Object, f = globalThis, re = f.trustedTypes, ie = re ? re.emptyScript : "", ae = f.reactiveElementPolyfillSupport, p = (e, t) => e, m = {
 	toAttribute(e, t) {
 		switch (t) {
 			case Boolean:
@@ -66,7 +66,7 @@ var e = globalThis, t = e.ShadowRoot && (e.ShadyCSS === void 0 || e.ShadyCSS.nat
 	useDefault: !1,
 	hasChanged: oe
 };
-Symbol.metadata ??= Symbol("metadata"), ne.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
+Symbol.metadata ??= Symbol("metadata"), f.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
 var h = class extends HTMLElement {
 	static addInitializer(e) {
 		this._$Ei(), (this.l ??= []).push(e);
@@ -81,7 +81,7 @@ var h = class extends HTMLElement {
 		}
 	}
 	static getPropertyDescriptor(e, t, n) {
-		let { get: r, set: i } = d(this.prototype, e) ?? {
+		let { get: r, set: i } = ee(this.prototype, e) ?? {
 			get() {
 				return this[t];
 			},
@@ -104,13 +104,13 @@ var h = class extends HTMLElement {
 	}
 	static _$Ei() {
 		if (this.hasOwnProperty(p("elementProperties"))) return;
-		let e = te(this);
+		let e = ne(this);
 		e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
 	}
 	static finalize() {
 		if (this.hasOwnProperty(p("finalized"))) return;
 		if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(p("properties"))) {
-			let e = this.properties, t = [...f(e), ...ee(e)];
+			let e = this.properties, t = [...d(e), ...te(e)];
 			for (let n of t) this.createProperty(n, e[n]);
 		}
 		let e = this[Symbol.metadata];
@@ -251,7 +251,7 @@ var h = class extends HTMLElement {
 	updated(e) {}
 	firstUpdated(e) {}
 };
-h.elementStyles = [], h.shadowRootOptions = { mode: "open" }, h[p("elementProperties")] = /* @__PURE__ */ new Map(), h[p("finalized")] = /* @__PURE__ */ new Map(), ae?.({ ReactiveElement: h }), (ne.reactiveElementVersions ??= []).push("2.1.2");
+h.elementStyles = [], h.shadowRootOptions = { mode: "open" }, h[p("elementProperties")] = /* @__PURE__ */ new Map(), h[p("finalized")] = /* @__PURE__ */ new Map(), ae?.({ ReactiveElement: h }), (f.reactiveElementVersions ??= []).push("2.1.2");
 // node_modules/lit-html/lit-html.js
 var ce = globalThis, le = (e) => e, ue = ce.trustedTypes, de = ue ? ue.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, fe = "$lit$", g = `lit$${Math.random().toFixed(9).slice(2)}$`, pe = "?" + g, me = `<${pe}>`, _ = document, v = () => _.createComment(""), y = (e) => e === null || typeof e != "object" && typeof e != "function", he = Array.isArray, ge = (e) => he(e) || typeof e?.[Symbol.iterator] == "function", _e = "[ 	\n\f\r]", b = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ve = /-->/g, ye = />/g, x = RegExp(`>|${_e}(?:([^\\s"'>=/]+)(${_e}*=${_e}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), be = /'/g, xe = /"/g, Se = /^(?:script|style|textarea|title)$/i, S = ((e) => (t, ...n) => ({
 	_$litType$: e,
@@ -267,8 +267,8 @@ var Te = (e, t) => {
 	for (let t = 0; t < n; t++) {
 		let n = e[t], s, c, l = -1, u = 0;
 		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === b ? c[1] === "!--" ? o = ve : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = x) : (Se.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = x) : o = ye : o === x ? c[0] === ">" ? (o = i ?? b, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? x : c[3] === "\"" ? xe : be) : o === xe || o === be ? o = x : o === ve || o === ye ? o = b : (o = x, i = void 0);
-		let d = o === x && e[t + 1].startsWith("/>") ? " " : "";
-		a += o === b ? n + me : l >= 0 ? (r.push(s), n.slice(0, l) + fe + n.slice(l) + g + d) : n + g + (l === -2 ? t : d);
+		let ee = o === x && e[t + 1].startsWith("/>") ? " " : "";
+		a += o === b ? n + me : l >= 0 ? (r.push(s), n.slice(0, l) + fe + n.slice(l) + g + ee) : n + g + (l === -2 ? t : ee);
 	}
 	return [we(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
 }, Ee = class e {
@@ -875,9 +875,9 @@ var Xe = {
 		recording_col_lines: "Zeilen",
 		recording_col_size: "Größe",
 		recording_col_end: "Ende",
-		recording_reason_done: "Zeit abgelaufen",
-		recording_reason_stopped: "beendet",
-		recording_reason_restart: "Neustart",
+		recording_reason_done: "vollständig",
+		recording_reason_stopped: "abgebrochen",
+		recording_reason_restart: "unterbrochen",
 		recording_reason_interrupted: "unterbrochen",
 		recording_download: "Herunterladen",
 		recording_delete: "Löschen",
@@ -895,7 +895,12 @@ var Xe = {
 		recording_goal_defrost: "Abtauen",
 		recording_goal_defrost_not_needed: "Abtauen (nicht nötig, ≥ 7 °C)",
 		recording_goal_complete: "vollständig – endet in 20 min",
-		recording_reason_complete: "vollständig"
+		recording_reason_complete: "Ziele erreicht",
+		recording_reason_done_incomplete: "nach 24 h unvollständig",
+		recording_col_contents: "Inhalt",
+		recording_contents_heating: "Heizen {duration}",
+		recording_contents_hot_water: "WW {count}× ({duration})",
+		recording_contents_defrost: "Abtauen {count}× ({duration})"
 	}
 }, Ze = {
 	label: {
@@ -1040,9 +1045,9 @@ var Xe = {
 		recording_col_lines: "Lines",
 		recording_col_size: "Size",
 		recording_col_end: "End",
-		recording_reason_done: "time over",
-		recording_reason_stopped: "stopped",
-		recording_reason_restart: "restart",
+		recording_reason_done: "complete",
+		recording_reason_stopped: "cancelled",
+		recording_reason_restart: "interrupted",
 		recording_reason_interrupted: "interrupted",
 		recording_download: "Download",
 		recording_delete: "Delete",
@@ -1060,7 +1065,12 @@ var Xe = {
 		recording_goal_defrost: "Defrost",
 		recording_goal_defrost_not_needed: "Defrost (not needed, ≥ 7 °C)",
 		recording_goal_complete: "complete – ends in 20 min",
-		recording_reason_complete: "complete"
+		recording_reason_complete: "goals reached",
+		recording_reason_done_incomplete: "incomplete after 24 h",
+		recording_col_contents: "Contents",
+		recording_contents_heating: "Heating {duration}",
+		recording_contents_hot_water: "DHW {count}× ({duration})",
+		recording_contents_defrost: "Defrost {count}× ({duration})"
 	}
 }, Qe = {
 	de: Xe,
@@ -1208,9 +1218,9 @@ var Xe = {
 			recording_col_lines: "Lignes",
 			recording_col_size: "Taille",
 			recording_col_end: "Fin",
-			recording_reason_done: "durée écoulée",
-			recording_reason_stopped: "arrêté",
-			recording_reason_restart: "redémarrage",
+			recording_reason_done: "complet",
+			recording_reason_stopped: "annulé",
+			recording_reason_restart: "interrompu",
 			recording_reason_interrupted: "interrompu",
 			recording_download: "Télécharger",
 			recording_delete: "Supprimer",
@@ -1228,7 +1238,12 @@ var Xe = {
 			recording_goal_defrost: "Dégivrage",
 			recording_goal_defrost_not_needed: "Dégivrage (inutile, ≥ 7 °C)",
 			recording_goal_complete: "complet – se termine dans 20 min",
-			recording_reason_complete: "complet"
+			recording_reason_complete: "objectifs atteints",
+			recording_reason_done_incomplete: "incomplet après 24 h",
+			recording_col_contents: "Contenu",
+			recording_contents_heating: "Chauffage {duration}",
+			recording_contents_hot_water: "ECS {count}× ({duration})",
+			recording_contents_defrost: "Dégivrage {count}× ({duration})"
 		}
 	},
 	it: {
@@ -1374,9 +1389,9 @@ var Xe = {
 			recording_col_lines: "Righe",
 			recording_col_size: "Dimensione",
 			recording_col_end: "Fine",
-			recording_reason_done: "tempo scaduto",
-			recording_reason_stopped: "terminata",
-			recording_reason_restart: "riavvio",
+			recording_reason_done: "completa",
+			recording_reason_stopped: "annullata",
+			recording_reason_restart: "interrotta",
 			recording_reason_interrupted: "interrotta",
 			recording_download: "Scarica",
 			recording_delete: "Elimina",
@@ -1394,7 +1409,12 @@ var Xe = {
 			recording_goal_defrost: "Sbrinamento",
 			recording_goal_defrost_not_needed: "Sbrinamento (non necessario, ≥ 7 °C)",
 			recording_goal_complete: "completo – termina tra 20 min",
-			recording_reason_complete: "completo"
+			recording_reason_complete: "obiettivi raggiunti",
+			recording_reason_done_incomplete: "incompleta dopo 24 h",
+			recording_col_contents: "Contenuto",
+			recording_contents_heating: "Riscaldamento {duration}",
+			recording_contents_hot_water: "ACS {count}× ({duration})",
+			recording_contents_defrost: "Sbrinamento {count}× ({duration})"
 		}
 	}
 };
@@ -2031,10 +2051,10 @@ var B = { framed: !0 }, pt = [
 	updateText(e, t, n, r, i, a, o) {
 		let s = mt[r] ?? { digits: 1 }, c = ot(a, o, s), l = c.state;
 		r === wt && l === "normal" && o.state !== "no_error" && (l = "error");
-		let u = e.spec.info ? `${I(this.language, `info.${r}`)} ${c.text}` : c.text, d = s.prefix ? I(this.language, `prefix.${r}`) : void 0;
-		this.setText(n, u, d, l === "normal" ? e.separator : void 0);
-		let f = t.rect, ee = e.spec.alignLeft || f.getAttribute("data-align") === "left";
-		K(n, "x", String(ee ? W(f, "x") : W(f, "x") + W(f, "width") / 2)), K(n, "text-anchor", ee ? "start" : "middle"), K(n, "y", String(i + t.height / 2 + (e.spec.offset ?? 6))), K(n, "data-entity", o.entity_id), K(n, "cursor", "pointer"), K(n, "data-state", l), l === "normal" || !this.style.ownStates ? K(n, "fill", l === "normal" ? this.style.text ?? "currentColor" : l === "error" ? "red" : "orange") : _t(n, "fill");
+		let u = e.spec.info ? `${I(this.language, `info.${r}`)} ${c.text}` : c.text, ee = s.prefix ? I(this.language, `prefix.${r}`) : void 0;
+		this.setText(n, u, ee, l === "normal" ? e.separator : void 0);
+		let d = t.rect, te = e.spec.alignLeft || d.getAttribute("data-align") === "left";
+		K(n, "x", String(te ? W(d, "x") : W(d, "x") + W(d, "width") / 2)), K(n, "text-anchor", te ? "start" : "middle"), K(n, "y", String(i + t.height / 2 + (e.spec.offset ?? 6))), K(n, "data-entity", o.entity_id), K(n, "cursor", "pointer"), K(n, "data-state", l), l === "normal" || !this.style.ownStates ? K(n, "fill", l === "normal" ? this.style.text ?? "currentColor" : l === "error" ? "red" : "orange") : _t(n, "fill");
 	}
 	setText(e, t, n, r) {
 		let i = r === void 0 ? -1 : st(t), a = JSON.stringify([
@@ -2596,7 +2616,6 @@ var X = class extends O {
                 ${this.t("paused").replace("{count}", String(this.missed))}` : w}
       </div>
       <div class="list">
-        ${this.head.map((e) => S`<div class="line device">${e}</div>`)}
         ${e.length === 0 ? S`<div class="empty">${this.t("empty")}</div>` : e.map(({ line: e, text: t }) => S`<div class=${Wt(e)}>${t}</div>`)}
       </div>
     `;
@@ -2685,10 +2704,6 @@ var X = class extends O {
     .line {
       white-space: pre;
     }
-    .line.device {
-      color: var(--primary-color);
-      white-space: pre-wrap;
-    }
     .line.tx {
       color: var(--secondary-text-color);
     }
@@ -2715,8 +2730,12 @@ var Gt = [
 function Kt(e) {
 	return e < 60 ? `${e} min` : `${e / 60} h`;
 }
-var qt = "daikin_heat_pump_control.recordings";
-function Jt(e = localStorage) {
+function qt(e) {
+	let t = Math.floor(e / 60), n = e % 60;
+	return t === 0 ? `${n} min` : n === 0 ? `${t} h` : `${t} h ${n} min`;
+}
+var Jt = "daikin_heat_pump_control.recordings";
+function Yt(e = localStorage) {
 	let t = {};
 	try {
 		let n = JSON.parse(e.getItem("daikin_heat_pump_control.recordings") ?? "{}");
@@ -2724,25 +2743,25 @@ function Jt(e = localStorage) {
 	} catch {}
 	return {
 		open: t.open === !0,
-		minutes: Gt.includes(t.minutes) ? t.minutes : 10
+		minutes: Gt.includes(t.minutes) ? t.minutes : "complete"
 	};
 }
-function Yt(e) {
+function Xt(e) {
 	try {
-		localStorage.setItem(qt, JSON.stringify(e));
+		localStorage.setItem(Jt, JSON.stringify(e));
 	} catch {}
 }
-var Xt = (e) => String(e).padStart(2, "0");
-function Zt(e) {
-	let t = Math.max(0, Math.floor(e / 1e3));
-	return `${Math.floor(t / 3600)}:${Xt(Math.floor(t / 60) % 60)}:${Xt(t % 60)}`;
-}
+var Zt = (e) => String(e).padStart(2, "0");
 function Qt(e) {
+	let t = Math.max(0, Math.floor(e / 1e3));
+	return `${Math.floor(t / 3600)}:${Zt(Math.floor(t / 60) % 60)}:${Zt(t % 60)}`;
+}
+function $t(e) {
 	return e === null ? "–" : e < 1048576 ? `${(e / 1024).toFixed(0)} kB` : `${(e / 1024 / 1024).toFixed(1)} MB`;
 }
 var Z = class extends O {
 	constructor(...e) {
-		super(...e), this.master = !0, this.open = Jt().open, this.minutes = Jt().minutes, this.now = Date.now();
+		super(...e), this.master = !0, this.open = Yt().open, this.minutes = Yt().minutes, this.now = Date.now();
 	}
 	get language() {
 		return F(this.hass?.locale?.language ?? this.hass?.language);
@@ -2768,7 +2787,7 @@ var Z = class extends O {
 		}, { type: `${J}/debug/recordings/subscribe` }).catch(() => void 0));
 	}
 	saveSection() {
-		Yt({
+		Xt({
 			open: this.open,
 			minutes: this.minutes
 		});
@@ -2818,7 +2837,7 @@ var Z = class extends O {
 	}
 	get elapsed() {
 		let e = this.recordings?.active;
-		return e ? Zt(this.now - Date.parse(e.started)) : "";
+		return e ? Qt(this.now - Date.parse(e.started)) : "";
 	}
 	renderStatus() {
 		let e = this.recordings?.active;
@@ -2837,6 +2856,20 @@ var Z = class extends O {
       ${e.complete ? S`<li class="goal done">${this.t("goal_complete")}</li>` : w}
     </ul>`;
 	}
+	contents(e) {
+		let t = e.contents;
+		if (!t) return "–";
+		let n = (e, t, n) => this.t(e).replace("{count}", String(t)).replace("{duration}", qt(n));
+		return [
+			n("contents_heating", 0, t.heating_minutes),
+			n("contents_hot_water", t.hot_water, t.hot_water_minutes),
+			n("contents_defrost", t.defrost, t.defrost_minutes)
+		].join(" · ");
+	}
+	reason(e) {
+		let t = e.reason ?? "done";
+		return this.t(t === "done" && e.until_complete ? "reason_done_incomplete" : `reason_${t}`);
+	}
 	renderList() {
 		let e = this.recordings, t = e?.recordings ?? [];
 		return S`<div class="list-title">
@@ -2850,6 +2883,7 @@ var Z = class extends O {
                   <th>${this.t("col_lines")}</th>
                   <th>${this.t("col_size")}</th>
                   <th>${this.t("col_end")}</th>
+                  <th>${this.t("col_contents")}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -2857,11 +2891,12 @@ var Z = class extends O {
                 ${t.map((e) => S`<tr>
                       <td>${this.time(e.started)}</td>
                       <td>
-                        ${e.ended ? Zt(Date.parse(e.ended) - Date.parse(e.started)) : "–"}
+                        ${e.ended ? Qt(Date.parse(e.ended) - Date.parse(e.started)) : "–"}
                       </td>
                       <td>${e.lines.toLocaleString(this.language)}</td>
-                      <td>${Qt(e.size)}</td>
-                      <td>${this.t(`reason_${e.reason ?? "done"}`)}</td>
+                      <td>${$t(e.size)}</td>
+                      <td>${this.reason(e)}</td>
+                      <td class="contents">${this.contents(e)}</td>
                       <td class="actions">
                         <button
                           type="button"
@@ -3029,7 +3064,7 @@ var Z = class extends O {
 };
 N([k({ attribute: !1 })], Z.prototype, "hass", void 0), N([k({ type: Boolean })], Z.prototype, "master", void 0), N([A()], Z.prototype, "open", void 0), N([A()], Z.prototype, "minutes", void 0), N([A()], Z.prototype, "recordings", void 0), N([A()], Z.prototype, "now", void 0), N([A()], Z.prototype, "error", void 0);
 // src/panel.ts
-var $t = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z", Q = class extends O {
+var en = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z", Q = class extends O {
 	constructor(...e) {
 		super(...e), this.narrow = !1, this.appearance = {}, this.saveError = !1, this.loaded = !1;
 	}
@@ -3055,7 +3090,7 @@ var $t = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,
         ></ha-menu-button>
         <div class="title">${e("panel.title")}</div>
         ${this.hass?.user?.is_admin ? S`<ha-icon-button
-                .path=${$t}
+                .path=${en}
                 .label=${e("panel.settings")}
                 @click=${this.openSettings}
               ></ha-icon-button>` : ""}
@@ -3200,10 +3235,10 @@ var $ = (e, t) => {
 	customElements.get(e) || customElements.define(e, t);
 };
 $("daikin-heat-pump-view", Y), $(qe, P), $(Je, R), $("daikin-heat-pump-panel", Q), $("daikin-debugger-panel", X), $("daikin-debugger-recordings", Z);
-var en = window;
-if (en.customCards ??= [], !en.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
+var tn = window;
+if (tn.customCards ??= [], !tn.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
 	let e = F(document.documentElement.lang || navigator.language);
-	en.customCards.push({
+	tn.customCards.push({
 		type: qe,
 		name: I(e, "card.name"),
 		description: I(e, "card.description"),

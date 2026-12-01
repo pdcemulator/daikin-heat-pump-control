@@ -141,9 +141,9 @@
     "recording_col_lines": "Lines",
     "recording_col_size": "Size",
     "recording_col_end": "End",
-    "recording_reason_done": "time over",
-    "recording_reason_stopped": "stopped",
-    "recording_reason_restart": "restart",
+    "recording_reason_done": "complete",
+    "recording_reason_stopped": "cancelled",
+    "recording_reason_restart": "interrupted",
     "recording_reason_interrupted": "interrupted",
     "recording_download": "Download",
     "recording_delete": "Delete",
@@ -161,6 +161,11 @@
     "recording_goal_defrost": "Defrost",
     "recording_goal_defrost_not_needed": "Defrost (not needed, ≥ 7 °C)",
     "recording_goal_complete": "complete – ends in 20 min",
-    "recording_reason_complete": "complete"
+    "recording_reason_complete": "goals reached",
+    "recording_reason_done_incomplete": "incomplete after 24 h",
+    "recording_col_contents": "Contents",
+    "recording_contents_heating": "Heating {duration}",
+    "recording_contents_hot_water": "DHW {count}× ({duration})",
+    "recording_contents_defrost": "Defrost {count}× ({duration})"
   }
 }

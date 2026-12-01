@@ -410,3 +410,10 @@ async def test_record_until_complete(
     data = _read(folder / f"{item['id']}.json.gz")
     assert data["recording"]["until_complete"] is True
     assert data["goals"]["heating"] == "done"
+    contents = item["contents"]
+    assert contents["hot_water"] == 1
+    assert 9 <= contents["hot_water_minutes"] <= 10
+    assert 51 <= contents["heating_minutes"] <= 52
+    assert contents["defrost"] == 1
+    assert 4 <= contents["defrost_minutes"] <= 5
+    assert data["contents"] == contents
