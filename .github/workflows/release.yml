@@ -1,11 +1,13 @@
 name: Release
 
 # The Marketplace installs a release straight from the repository; nothing is
-# built or uploaded. A pushed tag is checked against the version in
+# built or uploaded. Started by hand ("Run workflow"), the workflow sets the
+# version in manifest.json on main, commits it, tags it and pushes both; the
+# version is the one given or the next one (year.month.n, n counts from 1
+# within the month). A pushed tag is checked against the version in
 # manifest.json, which Home Assistant shows as installed version, and a draft
 # release is created for it; its notes list the first line of every commit
-# since the previous version tag. For an existing tag the
-# workflow can be started by hand.
+# since the previous version tag.
 
 on:
   push:
@@ -14,15 +16,81 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
-      tag:
-        description: Existing tag to check and draft a release for
-        required: true
+      version:
+        description: Version, e.g. 2026.12.1; empty for the next one
+        required: false
+        default: ""
 
 jobs:
+  bump:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Choose the version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+          TZ: Europe/Berlin
+        run: |
+          python3 - <<'PY'
+          import datetime, os, re, subprocess, sys
+          tags = subprocess.run(
+              ["git", "tag", "--list"], capture_output=True, text=True, check=True
+          ).stdout.split()
+          version = os.environ["VERSION"].strip().removeprefix("v")
+          if not version:
+              today = datetime.date.today()
+              prefix = f"{today.year}.{today.month}."
+              numbers = [
+                  int(tag[len(prefix):])
+                  for tag in tags
+                  if tag.startswith(prefix) and tag[len(prefix):].isdigit()
+              ]
+              version = f"{prefix}{max(numbers, default=0) + 1}"
+          if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d+", version):
+              sys.exit(f"Version {version} is not year.month.n")
+          if version in tags:
+              sys.exit(f"Tag {version} exists already")
+          print(f"Version {version}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"tag={version}\n")
+          PY
+      - name: Set the version, commit, tag and push
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          path = "custom_components/daikin_heat_pump_control/manifest.json"
+          with open(path, encoding="utf-8") as file:
+              manifest = json.load(file)
+          manifest["version"] = os.environ["TAG"]
+          with open(path, "w", encoding="utf-8") as file:
+              json.dump(manifest, file, indent=2, ensure_ascii=False)
+              file.write("\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git commit -am "set version to $TAG"
+          fi
+          git tag "$TAG"
+          git push origin main "$TAG"
+
   version:
+    needs: bump
+    if: ${{ !cancelled() && needs.bump.result != 'failure' }}
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ needs.bump.outputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,14 +106,15 @@ jobs:
           print(f"Version {tag} ok")
           PY
 
+  # A tag pushed by the bump job starts no workflow, so the draft follows here.
   draft:
-    needs: version
-    if: github.event_name != 'release'
+    needs: [bump, version]
+    if: ${{ !cancelled() && needs.version.result == 'success' && github.event_name != 'release' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ needs.bump.outputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
