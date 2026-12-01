@@ -640,6 +640,7 @@ async def test_options_polling_intervals(
         "141575",
         "141575-01",
         "RHSX08P50D",
+        "EHSX08P50DA3",
         "EHSX16P50BB",
     ]
     result = await hass.config_entries.options.async_configure(

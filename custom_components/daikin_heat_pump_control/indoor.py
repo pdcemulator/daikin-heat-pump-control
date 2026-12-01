@@ -81,6 +81,13 @@ INDOOR_UNITS: Final[tuple[IndoorUnit, ...]] = (
         tank_litres=477,
     ),
     IndoorUnit(
+        model="EHSX08P50DA3",
+        brand="Daikin",
+        type="8 kW",
+        generation="Altherma 3 R ECH₂O",
+        tank_litres=477,
+    ),
+    IndoorUnit(
         model="EHSX16P50BB",
         brand="Daikin",
         type="16 kW",
