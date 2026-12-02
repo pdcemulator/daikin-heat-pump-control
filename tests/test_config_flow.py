@@ -636,6 +636,7 @@ async def test_options_polling_intervals(
     assert [option["value"] for option in indoor] == [
         "141535",
         "141532",
+        "141533",
         "141574-01",
         "141575",
         "141575-01",
