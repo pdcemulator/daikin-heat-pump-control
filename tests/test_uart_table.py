@@ -205,11 +205,28 @@ def test_profiles() -> None:
     for unit in OUTDOOR_UNIT_PROFILES.values():
         for protocol in Protocol:
             unit_values(unit, protocol)
-    erga = unit_values(OUTDOOR_UNIT_PROFILES["ERGA08EAV3"], Protocol.I)
+    erga = unit_values(OUTDOOR_UNIT_PROFILES["ERGA06EAV3"], Protocol.I)
     assert "refrigerant_pressure" not in erga
     assert "heat_sink_temp" not in erga
+    assert erga["inv_prim_current"].status is Status.UNCONFIRMED
+    recorded = OUTDOOR_UNIT_PROFILES["ERGA08EAV3"]
+    assert recorded.pressure_side is PressureSide.HIGH
+    erga08 = unit_values(recorded, Protocol.I)
+    assert erga08["refrigerant_pressure"].layout.register == 0x62
+    assert erga08["saturation_temp"].layout.register == 0x62
+    assert erga08["inv_prim_current"].status is Status.CONFIRMED
+    assert erga08["inv_sec_current"].status is Status.CONFIRMED
+    assert erga08["voltage"].status is Status.UNCONFIRMED
     # Without a log the side of the pressure sensor is unknown: no pressure.
-    for model in ("RRLQ004CAV3", "ERGA08DAV3", "RRGA08DAV3", "RRLQ008BAV3"):
+    for model in (
+        "RRLQ004CAV3",
+        "ERGA04EAV3",
+        "ERGA06EAV3",
+        "ERGA08EAV3H",
+        "ERGA08DAV3",
+        "RRGA08DAV3",
+        "RRLQ008BAV3",
+    ):
         unit = OUTDOOR_UNIT_PROFILES[model]
         assert unit.pressure_side is None
         assert "refrigerant_pressure" not in unit_values(unit, Protocol.I)

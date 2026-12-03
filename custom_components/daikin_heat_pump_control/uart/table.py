@@ -665,8 +665,8 @@ _W1_RECORDED: Final = {
 _UNCONFIRMED: Final = {**_INDOOR, **_UNCONFIRMED_OUTDOOR}
 
 # Altherma 3 R E series (ERGA...EAV3): real frames of 0x10, 0x20, 0x30,
-# 0x60-0x62. The refrigerant pressure is in 0x62 (not offered: the side of
-# its sensor is not known); 0x20 has no pressure and no heat sink
+# 0x60-0x62. The refrigerant pressure is in 0x62 (offered only where the side
+# of its sensor is known); 0x20 has no pressure and no heat sink
 # temperature, 0x30 no 4-way valve.
 _ERGA_E: Final = {
     **_INDOOR,
@@ -678,6 +678,14 @@ _ERGA_E: Final = {
     Feature.COMPRESSOR: Status.CONFIRMED,
     Feature.WATER: Status.CONFIRMED,
     Feature.PRESSURE_0X62: Status.CONFIRMED,
+}
+
+# Long recording of ERGA08EAV3 through heating, hot water and defrost: the
+# currents of 0x21 are 0 A with the compressor stopped and rise with its
+# frequency; the voltage is only right while the compressor runs.
+_ERGA_E_RECORDED: Final = {
+    **_ERGA_E,
+    Feature.CURRENTS: Status.CONFIRMED,
 }
 
 
@@ -730,7 +738,16 @@ OUTDOOR_UNIT_PROFILES: Final[dict[str, OutdoorUnit]] = {
         ),
         *(
             _unit(model, _ERGA_E, series=ALTHERMA_3_R, refrigerant=Refrigerant.R32)
-            for model in ("ERGA04EAV3", "ERGA06EAV3", "ERGA08EAV3", "ERGA08EAV3H")
+            for model in ("ERGA04EAV3", "ERGA06EAV3", "ERGA08EAV3H")
+        ),
+        # The pressure sensor follows the flow temperature while heating and
+        # making hot water: high pressure side.
+        _unit(
+            "ERGA08EAV3",
+            _ERGA_E_RECORDED,
+            series=ALTHERMA_3_R,
+            refrigerant=Refrigerant.R32,
+            pressure_side=PressureSide.HIGH,
         ),
         _unit(
             "ERGA08DAV3",
