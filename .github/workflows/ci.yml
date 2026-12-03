@@ -82,6 +82,8 @@ jobs:
         run: npm run lint
       - name: Test
         run: npm test
+      - name: Layouts match the generator
+        run: npm run layouts:check
       - name: Build
         run: npm run build
       - name: Build is checked in

@@ -78,8 +78,12 @@ BUS_VALUES: Final[tuple[BusValue, ...]] = (
     BusValue(id="hot_gas_temperature", uart="temp_after_compr"),
     BusValue(id="discharge_superheat", uart="discharge_superheat"),
     BusValue(id="subcooling", uart="subcooling"),
-    BusValue(id="saturation_temperature", uart="saturation_temp"),
-    BusValue(id="refrigerant_pressure", uart="refrigerant_pressure"),
+    # Pressure and saturation per side of the refrigerant circuit; unknown while
+    # the side of the pressure sensor does not apply.
+    BusValue(id="condensing_temperature", uart="condensing_temp"),
+    BusValue(id="refrigerant_high_pressure", uart="refrigerant_high_pressure"),
+    BusValue(id="evaporating_temperature", uart="evaporating_temp"),
+    BusValue(id="refrigerant_low_pressure", uart="refrigerant_low_pressure"),
     BusValue(id="fan_speed", uart="fan_speed"),
     BusValue(id="compressor_speed", uart="inv_freq"),
 )

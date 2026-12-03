@@ -11,7 +11,9 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "layouts": "node layout-generator/build.js",
+    "layouts:check": "node layout-generator/build.js --check"
   },
   "dependencies": {
     "lit": "3.3.3"

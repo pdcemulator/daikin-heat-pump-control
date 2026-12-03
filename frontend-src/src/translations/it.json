@@ -3,14 +3,9 @@
     "temperature_outside": "TA",
     "ta2": "TA2",
     "expansion_valve": "EEV",
-    "liquid": "Condensato",
     "circulation_pump": "Pompa circ.",
     "flow_rate": "Portata",
     "return_flow": "Ritorno",
-    "evaporator": "Evaporatore",
-    "hot_gas": "Gas caldo",
-    "condensing": "Condensazione",
-    "hot_gas_condenser": "Gas caldo",
     "spread": "ΔT",
     "flow": "Mandata",
     "flow_setpoint": "Impostata",
@@ -32,9 +27,17 @@
     "room_temperature": "Ambiente:",
     "room_setpoint": "Ambiente impostata:"
   },
-  "prefix": {
-    "subcooling": "SR",
-    "discharge_superheat": "SS"
+  "row": {
+    "liquid_temperature": "Condensato",
+    "subcooling": "Sottoraffr.",
+    "hot_gas_temperature": "Gas caldo",
+    "discharge_superheat": "Surriscald.",
+    "hot_gas_condenser": "Gas caldo",
+    "evaporator_temperature": "Scambiatore",
+    "evaporating_temperature": "Evaporazione",
+    "condensing_temperature": "Condensazione",
+    "refrigerant_high_pressure": "Alta pressione",
+    "refrigerant_low_pressure": "Bassa pressione"
   },
   "state": {
     "unavailable": "N/D",

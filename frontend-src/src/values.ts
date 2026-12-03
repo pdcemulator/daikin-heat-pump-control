@@ -22,8 +22,8 @@ export interface ValueSpec {
   digits: number;
   /** Show "---" instead of "not available" (values of some operating states). */
   dashUnknown?: boolean;
-  /** A short prefix in label style before the value. */
-  prefix?: boolean;
+  /** Hide the row while the value is unknown (values of one side of the refrigerant circuit). */
+  hideUnknown?: boolean;
 }
 
 const BOX = { framed: true } as const;
@@ -62,6 +62,7 @@ export const DEFAULT_OFFSET = 6;
 const ONE = { digits: 1 } as const;
 const WHOLE = { digits: 0 } as const;
 const STATE_DEPENDENT = { digits: 1, dashUnknown: true } as const;
+const CIRCUIT_SIDE = { digits: 1, hideUnknown: true } as const;
 
 /** Values shown as text, by value ID. */
 export const VALUES: Readonly<Record<string, ValueSpec>> = {
@@ -69,16 +70,18 @@ export const VALUES: Readonly<Record<string, ValueSpec>> = {
   ta2: ONE,
   expansion_valve: WHOLE,
   liquid_temperature: ONE,
-  subcooling: { ...STATE_DEPENDENT, prefix: true },
+  subcooling: STATE_DEPENDENT,
   circulation_pump: WHOLE,
   flow_rate: WHOLE,
   tr: ONE,
   evaporator_temperature: ONE,
   hot_gas_temperature: ONE,
-  discharge_superheat: { ...STATE_DEPENDENT, prefix: true },
-  saturation_temperature: STATE_DEPENDENT,
+  discharge_superheat: STATE_DEPENDENT,
+  evaporating_temperature: CIRCUIT_SIDE,
+  refrigerant_low_pressure: CIRCUIT_SIDE,
   hot_gas_condenser: ONE,
-  refrigerant_pressure: STATE_DEPENDENT,
+  condensing_temperature: CIRCUIT_SIDE,
+  refrigerant_high_pressure: CIRCUIT_SIDE,
   temperature_spread: ONE,
   tv: ONE,
   target_supply_temperature: ONE,

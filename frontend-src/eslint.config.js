@@ -14,6 +14,11 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
   {
+    // The layout generator runs in Node.
+    files: ["layout-generator/**/*.js"],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
     // Tests know which elements exist.
     files: ["test/**/*.ts"],
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },

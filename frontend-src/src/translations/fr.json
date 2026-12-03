@@ -3,14 +3,9 @@
     "temperature_outside": "TA",
     "ta2": "TA2",
     "expansion_valve": "EEV",
-    "liquid": "Liquide",
     "circulation_pump": "Circulateur",
     "flow_rate": "Débit",
     "return_flow": "Retour",
-    "evaporator": "Évaporateur",
-    "hot_gas": "Gaz chaud",
-    "condensing": "Condensation",
-    "hot_gas_condenser": "Gaz chaud",
     "spread": "Écart",
     "flow": "Départ",
     "flow_setpoint": "Consigne",
@@ -32,9 +27,17 @@
     "room_temperature": "Pièce :",
     "room_setpoint": "Consigne pièce :"
   },
-  "prefix": {
-    "subcooling": "SR",
-    "discharge_superheat": "SC"
+  "row": {
+    "liquid_temperature": "Liquide",
+    "subcooling": "Sous-refroid.",
+    "hot_gas_temperature": "Gaz chaud",
+    "discharge_superheat": "Surchauffe",
+    "hot_gas_condenser": "Gaz chaud",
+    "evaporator_temperature": "Échangeur",
+    "evaporating_temperature": "Évaporation",
+    "condensing_temperature": "Condensation",
+    "refrigerant_high_pressure": "Haute pression",
+    "refrigerant_low_pressure": "Basse pression"
   },
   "state": {
     "unavailable": "N/D",

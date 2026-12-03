@@ -1,6 +1,7 @@
 """Frontend module, card and sidebar panel."""
 
 from functools import partial
+import hashlib
 from pathlib import Path
 from typing import Any, Final
 
@@ -77,15 +78,34 @@ def panel_title(language: str) -> str:
     )
 
 
+def _content_hash() -> str:
+    """Return a short hash over all frontend files."""
+    digest = hashlib.sha256()
+    for path in sorted(FRONTEND_DIR.iterdir()):
+        if path.is_file():
+            digest.update(path.name.encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+async def async_module_url(hass: HomeAssistant) -> str:
+    """Return the URL of the module.
+
+    The files are served with long cache headers, and the module loads the
+    layouts with its own query string. The query holds a hash of the files, so
+    a browser loads changed layouts even when the version stays the same.
+    """
+    integration = await async_get_integration(hass, DOMAIN)
+    content = await hass.async_add_executor_job(_content_hash)
+    return f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={integration.version}-{content}"
+
+
 async def async_setup_frontend(hass: HomeAssistant) -> None:
     """Serve the frontend files and load the module on every page."""
-    integration = await async_get_integration(hass, DOMAIN)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(FRONTEND_URL, str(FRONTEND_DIR), cache_headers=True)]
     )
-    frontend.add_extra_js_url(
-        hass, f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={integration.version}"
-    )
+    frontend.add_extra_js_url(hass, await async_module_url(hass))
 
 
 async def async_register_panel(hass: HomeAssistant, entry: DaikinConfigEntry) -> None:
@@ -93,8 +113,7 @@ async def async_register_panel(hass: HomeAssistant, entry: DaikinConfigEntry) ->
 
     The dashboard panel is on by default, the debug panel (admins only) off.
     """
-    integration = await async_get_integration(hass, DOMAIN)
-    module_url = f"{FRONTEND_URL}/{FRONTEND_MODULE}?v={integration.version}"
+    module_url = await async_module_url(hass)
     config: dict[str, Any] = {"entry_id": entry.entry_id}
     panels: list[tuple[str, str, str, str, bool]] = []
     if entry.options.get(CONF_SHOW_PANEL, True):

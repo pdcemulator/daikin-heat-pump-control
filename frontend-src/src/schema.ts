@@ -16,8 +16,6 @@ import {
 } from "./values";
 
 const NS = "http://www.w3.org/2000/svg";
-// Width of a space at the label size; the gap after a value prefix is three.
-const PREFIX_SPACE = 8.75;
 
 interface RunRule {
   id: string;
@@ -33,9 +31,13 @@ interface TempRule {
 
 interface Row {
   value: string | null;
+  /** Value shown instead while the refrigerant circuit runs backwards. */
+  reversed: string | null;
   rect: SVGRectElement;
   height: number;
   text?: SVGTextElement;
+  /** Name of the value in the word column. */
+  word?: SVGTextElement;
   divider?: SVGLineElement;
 }
 
@@ -61,6 +63,17 @@ interface Group {
   slots: number[];
   rows: Row[];
   separator?: number;
+  /** x of the word column (rows name their values on the left). */
+  words?: number;
+  /** Space between the word column and the values. */
+  wordGap?: number;
+  /** The box keeps its right edge when it fits its width to its rows. */
+  anchorRight: boolean;
+  /** Left edge and width of the box in the layout. */
+  left: number;
+  width: number;
+  /** Texts the width was last fitted to. */
+  fitted?: string;
   hasLabel: boolean;
   leaders: SVGPathElement[];
   bottomLeaders: Leader[];
@@ -127,6 +140,33 @@ const parseJson = <T>(svg: Element, name: string): Record<string, T> => {
   }
 };
 
+const parseRule = (svg: Element, name: string): RunRule | undefined => {
+  try {
+    const rule = JSON.parse(svg.getAttribute(name) ?? "null") as RunRule | null;
+    return rule ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+// "on" when the rule holds, "off" when not, "unknown" without a known state.
+const ruleState = (
+  rule: RunRule,
+  stateOf: (id: string) => { state: string } | undefined,
+): "on" | "off" | "unknown" => {
+  const state = stateOf(rule.id)?.state;
+  if (state === undefined || state === "unknown" || state === "unavailable")
+    return "unknown";
+  const values = Array.isArray(rule.value) ? rule.value : [rule.value];
+  const hit =
+    rule.mode === "gt0"
+      ? parseFloat(state) > 0
+      : rule.mode === "eq"
+        ? values.includes(state)
+        : state === "on";
+  return hit ? "on" : "off";
+};
+
 const parseLine = (d: string): number[] =>
   (d.match(/-?[\d.]+/g) ?? []).map(Number);
 
@@ -136,6 +176,8 @@ export class Schema {
   private readonly groups: Group[] = [];
   private readonly runMap: Record<string, RunRule>;
   private readonly tempVars: Record<string, TempRule>;
+  // The refrigerant circuit runs backwards (defrost, cooling) while this holds.
+  private readonly reverse: RunRule | undefined;
 
   constructor(
     source: string,
@@ -155,6 +197,7 @@ export class Schema {
     this.style = this.layoutStyle(appearance);
     this.runMap = parseJson<RunRule>(this.svg, "data-run-map");
     this.tempVars = parseJson<TempRule>(this.svg, "data-temp-vars");
+    this.reverse = parseRule(this.svg, "data-reverse");
     for (const spec of GROUPS) {
       const element = this.find(spec.id) as SVGGElement | null;
       if (element) this.groups.push(this.buildGroup(spec, element));
@@ -228,6 +271,11 @@ export class Schema {
       slots: rowRects.map((rect) => num(rect, "y")),
       rows: [],
       hasLabel: label !== null,
+      anchorRight: element.getAttribute("data-anchor") === "right",
+      left: Math.min(...rects.map((rect) => num(rect, "x"))),
+      width:
+        Math.max(...rects.map((rect) => num(rect, "x") + num(rect, "width"))) -
+        Math.min(...rects.map((rect) => num(rect, "x"))),
       leaders: [
         ...this.svg.querySelectorAll<SVGPathElement>(
           `path[data-box="${spec.id}"]`,
@@ -237,6 +285,10 @@ export class Schema {
     };
     const separator = parseFloat(element.getAttribute("data-sep") ?? "");
     if (Number.isFinite(separator)) group.separator = separator;
+    const words = parseFloat(element.getAttribute("data-words") ?? "");
+    if (Number.isFinite(words)) group.words = words;
+    const gap = parseFloat(element.getAttribute("data-word-gap") ?? "");
+    if (Number.isFinite(gap)) group.wordGap = gap;
 
     if (spec.framed && rounded) {
       const left = Math.min(...rects.map((rect) => num(rect, "x")));
@@ -277,6 +329,7 @@ export class Schema {
     rowRects.forEach((rect, index) => {
       const row: Row = {
         value: rect.getAttribute("data-value"),
+        reversed: rect.getAttribute("data-value-reversed"),
         rect,
         height: num(rect, "height"),
       };
@@ -302,6 +355,13 @@ export class Schema {
         row.text = this.createText(rect, spec.fontSize ?? DEFAULT_FONT_SIZE);
         row.text.id = `${rect.id}_text`;
         element.appendChild(row.text);
+        if (group.words !== undefined) {
+          row.word = this.createText(rect, LABEL_FONT_SIZE);
+          row.word.id = `${rect.id}_word`;
+          row.word.setAttribute("fill", this.style.label ?? "#808080");
+          row.word.setAttribute("x", String(group.words));
+          element.appendChild(row.word);
+        }
       }
       group.rows.push(row);
     });
@@ -353,8 +413,10 @@ export class Schema {
       const entityId = entityOf(id);
       return entityId ? hass.states[entityId] : undefined;
     };
+    const reversed =
+      this.reverse !== undefined && ruleState(this.reverse, stateOf) === "on";
     for (const group of this.groups)
-      this.updateGroup(group, hass, data, stateOf);
+      this.updateGroup(group, hass, data, stateOf, reversed);
     this.updateRunMap(stateOf);
     this.updateTempVars(stateOf);
     this.updateValves(stateOf);
@@ -375,12 +437,17 @@ export class Schema {
     hass: HomeAssistant,
     data: DashboardData,
     stateOf: (id: string) => HassEntity | undefined,
+    reversed: boolean,
   ): void {
     let visible: Shown[] = [];
     for (const row of group.rows) {
-      const entity = row.value !== null ? stateOf(row.value) : undefined;
-      if (row.value !== null && entity)
-        visible.push({ row, value: row.value, entity });
+      const value = reversed && row.reversed ? row.reversed : row.value;
+      const entity = value !== null ? stateOf(value) : undefined;
+      const hidden =
+        entity?.state === "unknown" &&
+        VALUES[value ?? ""]?.hideUnknown === true;
+      if (value !== null && entity && !hidden)
+        visible.push({ row, value, entity });
     }
     if (group.spec.info) {
       const order = data.info;
@@ -394,6 +461,7 @@ export class Schema {
       const shown = visible.some((item) => item.row === row);
       show(row.rect, shown);
       show(row.text, shown);
+      show(row.word, shown);
       show(row.divider, shown);
     }
     if (visible.length === 0) return;
@@ -409,8 +477,19 @@ export class Schema {
       }
       if (row.text)
         this.updateText(group, row, row.text, value, y, hass, entity);
+      if (row.word) {
+        const word = localize(this.language, `row.${value}`);
+        if (row.word.textContent !== word) row.word.textContent = word;
+        // centred on the same line as the value
+        setAttr(
+          row.word,
+          "y",
+          String(y + row.height / 2 + (group.spec.offset ?? DEFAULT_OFFSET)),
+        );
+      }
       bottom = y + row.height;
     });
+    this.fitWords(group, visible);
     if (group.frame) {
       setAttr(group.frame, "height", String(bottom - group.top));
       for (const leader of group.bottomLeaders) {
@@ -420,6 +499,67 @@ export class Schema {
           "d",
           `M${x.toFixed(2)} ${y.toFixed(2)} L${leader.end}`,
         );
+      }
+    }
+  }
+
+  /**
+   * A box with a word column takes the width of what it shows: the widest
+   * visible word, the gap and the widest visible value, in the language of the
+   * user. Without text measurement the box keeps the width of the layout.
+   */
+  private fitWords(group: Group, visible: Shown[]): void {
+    if (group.words === undefined || group.wordGap === undefined) return;
+    // measuring makes the browser lay out the page: only for changed texts
+    const texts = JSON.stringify(
+      visible.map(({ row }) => [row.word?.textContent, row.text?.textContent]),
+    );
+    if (group.fitted === texts) return;
+    const measure = (element: Element | null | undefined): number => {
+      const text = element as SVGTextContentElement | null | undefined;
+      return typeof text?.getComputedTextLength === "function"
+        ? text.getComputedTextLength()
+        : 0;
+    };
+    let word = 0;
+    let head = 0;
+    let tail = 0;
+    for (const { row } of visible) {
+      word = Math.max(word, measure(row.word));
+      const parts = row.text?.children ?? [];
+      if (parts.length === 2) {
+        head = Math.max(head, measure(parts[0]));
+        tail = Math.max(tail, measure(parts[1]));
+      } else {
+        tail = Math.max(tail, measure(row.text));
+      }
+    }
+    if (word === 0) return;
+    group.fitted = texts;
+    const margin = group.words - group.left;
+    const width = Math.ceil(
+      margin + word + group.wordGap + head + tail + margin,
+    );
+    const left = group.left + (group.anchorRight ? group.width - width : 0);
+    const separator = String(left + margin + word + group.wordGap + head);
+    if (group.frame) {
+      setAttr(group.frame, "x", String(left));
+      setAttr(group.frame, "width", String(width));
+    }
+    for (const row of group.rows) {
+      setAttr(row.rect, "x", String(left));
+      setAttr(row.rect, "width", String(width));
+      if (row.divider) {
+        setAttr(row.divider, "x1", String(left));
+        setAttr(row.divider, "x2", String(left + width));
+      }
+      if (row.word) setAttr(row.word, "x", String(left + margin));
+      if (!row.text) continue;
+      const parts = [...row.text.children];
+      if (parts.length === 2) {
+        for (const part of parts) setAttr(part, "x", separator);
+      } else {
+        setAttr(row.text, "x", separator);
       }
     }
   }
@@ -446,15 +586,13 @@ export class Schema {
     const content = group.spec.info
       ? `${localize(this.language, `info.${value}`)} ${formatted.text}`
       : formatted.text;
-    const prefix = spec.prefix
-      ? localize(this.language, `prefix.${value}`)
-      : undefined;
-    this.setText(
-      text,
-      content,
-      prefix,
-      state === "normal" ? group.separator : undefined,
-    );
+    const separator = state === "normal" ? group.separator : undefined;
+    this.setText(text, content, separator);
+    // In a box with a word column the values start at the decimal column.
+    const atSeparator =
+      group.words !== undefined &&
+      group.separator !== undefined &&
+      (separator === undefined || separatorIndex(content) < 0);
 
     const rect = row.rect;
     const left =
@@ -462,9 +600,15 @@ export class Schema {
     setAttr(
       text,
       "x",
-      String(left ? num(rect, "x") : num(rect, "x") + num(rect, "width") / 2),
+      String(
+        atSeparator
+          ? group.separator
+          : left
+            ? num(rect, "x")
+            : num(rect, "x") + num(rect, "width") / 2,
+      ),
     );
-    setAttr(text, "text-anchor", left ? "start" : "middle");
+    setAttr(text, "text-anchor", left || atSeparator ? "start" : "middle");
     setAttr(
       text,
       "y",
@@ -490,56 +634,37 @@ export class Schema {
   }
 
   /**
-   * Text of a value; a prefix is drawn like a label. With a separator position
-   * (`data-sep`) the part before the decimal separator ends there and the rest
-   * starts there, so the rows of a box line up.
+   * Text of a value. With a separator position (`data-sep`) the part before
+   * the decimal separator ends there and the rest starts there, so the rows of
+   * a box line up.
    */
   private setText(
     text: SVGTextElement,
     content: string,
-    prefix: string | undefined,
     separator: number | undefined,
   ): void {
     const index = separator !== undefined ? separatorIndex(content) : -1;
-    const key = JSON.stringify([content, prefix, index, separator]);
+    const key = JSON.stringify([content, index, separator]);
     if (written.get(text) === key) return;
     written.set(text, key);
     text.textContent = "";
-    if (!prefix && index < 0) {
+    if (index < 0) {
       text.textContent = content;
       return;
     }
-    const span = (
-      parent: Element,
-      value: string,
-      attributes: Record<string, string> = {},
-    ) => {
+    const span = (value: string, attributes: Record<string, string>) => {
       const tspan = create("tspan", attributes);
       tspan.textContent = value;
-      parent.appendChild(tspan);
-      return tspan;
+      text.appendChild(tspan);
     };
-    const head =
-      index >= 0
-        ? span(text, "", { x: String(separator), "text-anchor": "end" })
-        : text;
-    if (prefix) {
-      span(head, prefix, {
-        "font-size": String(LABEL_FONT_SIZE),
-        fill: this.style.label ?? "#808080",
-      });
-    }
-    span(
-      head,
-      index >= 0 ? content.slice(0, index) : content,
-      prefix ? { dx: String(3 * PREFIX_SPACE) } : {},
-    );
-    if (index >= 0) {
-      span(text, content.slice(index), {
-        x: String(separator),
-        "text-anchor": "start",
-      });
-    }
+    span(content.slice(0, index), {
+      x: String(separator),
+      "text-anchor": "end",
+    });
+    span(content.slice(index), {
+      x: String(separator),
+      "text-anchor": "start",
+    });
   }
 
   // Elements named in data-run-map get data-state on/off/unknown; the CSS of
@@ -547,24 +672,7 @@ export class Schema {
   private updateRunMap(stateOf: (id: string) => HassEntity | undefined): void {
     for (const [elementId, rule] of Object.entries(this.runMap)) {
       const element = this.find(elementId);
-      if (!element) continue;
-      const state = stateOf(rule.id)?.state;
-      let result = "unknown";
-      if (
-        state !== undefined &&
-        state !== "unknown" &&
-        state !== "unavailable"
-      ) {
-        const values = Array.isArray(rule.value) ? rule.value : [rule.value];
-        const hit =
-          rule.mode === "gt0"
-            ? parseFloat(state) > 0
-            : rule.mode === "eq"
-              ? values.includes(state)
-              : state === "on";
-        result = hit ? "on" : "off";
-      }
-      setAttr(element, "data-state", result);
+      if (element) setAttr(element, "data-state", ruleState(rule, stateOf));
     }
   }
 

@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from pytest_homeassistant.typing import WebSocketGenerator
 
+from custom_components.daikin_heat_pump_control import panel
 from custom_components.daikin_heat_pump_control.coordinator import entity_defaults
 from custom_components.daikin_heat_pump_control.dashboard import (
     BUS_VALUES,
@@ -37,13 +38,16 @@ DEBUG_PANEL = "daikin-debugger"
 
 def _svg_value_ids(text: str) -> set[str]:
     """Return the value IDs an SVG layout refers to."""
-    found = set(re.findall(r'data-(?:value|more-info)="([^"]+)"', text))
+    found = set(re.findall(r'data-(?:value|value-reversed|more-info)="([^"]+)"', text))
     for name in ("data-run-map", "data-temp-vars"):
         match = re.search(rf"{name}='([^']*)'", text)
         assert match, name
         for rule in json.loads(match.group(1)).values():
             ids = rule["id"]
             found.update(ids if isinstance(ids, list) else [ids])
+    match = re.search(r"data-reverse='([^']*)'", text)
+    assert match
+    found.add(json.loads(match.group(1))["id"])
     return found
 
 
@@ -348,6 +352,19 @@ async def test_panel_config_admin_only(
     assert (await client.receive_json())["success"]
     await client.send_json_auto_id({"type": "daikin_heat_pump_control/entities"})
     assert (await client.receive_json())["success"]
+
+
+def test_module_url_follows_the_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A changed layout changes the query of the module and so of the layouts."""
+    monkeypatch.setattr(panel, "FRONTEND_DIR", tmp_path)
+    (tmp_path / "daikin-heat-pump.js").write_text("module")
+    (tmp_path / "daikin_glass_light.svg").write_text("<svg/>")
+    before = panel._content_hash()
+    assert before == panel._content_hash()
+    (tmp_path / "daikin_glass_light.svg").write_text("<svg data-words='1'/>")
+    assert panel._content_hash() != before
 
 
 async def test_frontend_and_panel(hass: HomeAssistant, can_esp: SimulatedEsp) -> None:

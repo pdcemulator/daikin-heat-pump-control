@@ -43,8 +43,8 @@ describe.each(LAYOUT_NAMES)("layout %s", (name) => {
   });
 });
 
-describe("info and prefix texts", () => {
-  it("exist for the info box and the prefixed values", () => {
+describe("info and row texts", () => {
+  it("exist for the info box and the rows of word boxes", () => {
     const info = GROUPS.find((g) => g.info)!;
     const rows = [
       ...parse("light").querySelectorAll(`[id="${info.id}"] [data-value]`),
@@ -53,9 +53,15 @@ describe("info and prefix texts", () => {
       const key = `info.${row.getAttribute("data-value")}`;
       expect(localize("de", key), key).not.toBe(key);
     }
-    for (const [id, spec] of Object.entries(VALUES)) {
-      if (spec.prefix)
-        expect(localize("en", `prefix.${id}`)).not.toBe(`prefix.${id}`);
+    const named = parse("light").querySelectorAll("[data-words] [data-value]");
+    expect(named.length).toBeGreaterThan(0);
+    for (const row of named) {
+      for (const name of ["data-value", "data-value-reversed"]) {
+        const id = row.getAttribute(name);
+        if (!id) continue;
+        for (const lang of ["de", "en", "fr", "it"])
+          expect(localize(lang, `row.${id}`), id).not.toBe(`row.${id}`);
+      }
     }
   });
 });
@@ -152,11 +158,21 @@ describe("schema", () => {
     expect(leader.getAttribute("d")!.endsWith("L897 619")).toBe(true);
   });
 
-  it("shows unknown state dependent values as dashes with their prefix", () => {
+  it("names the values of a word box and shows unknown ones as dashes", () => {
     const schema = render();
     const text = byId(schema, "subcooling_value_text");
-    expect(text.textContent).toBe("UK---");
+    expect(text.textContent).toBe("---");
     expect(text.getAttribute("data-state")).toBe("normal");
+    expect(byId(schema, "subcooling_value_word").textContent).toBe(
+      "Unterkühlung",
+    );
+    // without a decimal separator the text starts at the decimal column
+    expect(text.getAttribute("text-anchor")).toBe("start");
+    expect(text.getAttribute("x")).toBe(
+      byId(schema, "Kondensat").getAttribute("data-sep"),
+    );
+    const liquid = byId(schema, "kondensat_value_text");
+    expect(liquid.children).toHaveLength(2);
   });
 
   it("orders the info box and marks errors", () => {
@@ -240,6 +256,142 @@ describe("schema", () => {
     expect(text.textContent).toBe("n. v.");
     expect(text.getAttribute("data-state")).toBe("unavailable");
     expect(text.hasAttribute("fill")).toBe(false);
+  });
+
+  it("moves the values of a circuit side to the other heat exchanger while reversed", () => {
+    const sides = {
+      condensing_temperature: "sensor.tc",
+      refrigerant_high_pressure: "sensor.hp",
+      evaporating_temperature: "sensor.te",
+      refrigerant_low_pressure: "sensor.lp",
+      evaporator_temperature: "sensor.exch",
+      four_way_valve: "sensor.valve",
+    };
+    const show = (valve: string) => {
+      const schema = new Schema(layoutSource("light"), {}, "de");
+      const states = [
+        entity("sensor.tc", "35", { unit_of_measurement: "°C" }),
+        entity("sensor.hp", "unknown", { unit_of_measurement: "bar" }),
+        entity("sensor.te", "-4", { unit_of_measurement: "°C" }),
+        entity("sensor.lp", "6.6", { unit_of_measurement: "bar" }),
+        entity("sensor.exch", "-2", { unit_of_measurement: "°C" }),
+        entity("sensor.valve", valve),
+      ];
+      schema.update(
+        mockHass(states, {}, { language: "de" }),
+        dashboard(sides, []),
+      );
+      const text = (id: string) => {
+        const element = byId(schema, `${id}_text`);
+        const word = byId(schema, `${id}_word`);
+        if (hidden(element)) {
+          expect(hidden(word)).toBe(true);
+          return null;
+        }
+        return `${word.textContent} ${element.textContent}`;
+      };
+      return {
+        plate: [text("condensing_value"), text("high_pressure_value")],
+        coil: [
+          text("evaporator_value"),
+          text("evaporating_value"),
+          text("low_pressure_value"),
+        ],
+        plateBox: hidden(byId(schema, "Kondensation")),
+      };
+    };
+    const heating = show("heating");
+    // an unknown value of a circuit side is left out, not shown as dashes
+    expect(heating.plate).toEqual(["Kondensation 35,0 °C", null]);
+    expect(heating.coil).toEqual([
+      "Wärmetauscher -2,0 °C",
+      "Verdampfung -4,0 °C",
+      "Niederdruck 6,6 bar",
+    ]);
+    const reversed = show("cooling");
+    expect(reversed.plate).toEqual([
+      "Verdampfung -4,0 °C",
+      "Niederdruck 6,6 bar",
+    ]);
+    expect(reversed.coil).toEqual([
+      "Wärmetauscher -2,0 °C",
+      "Kondensation 35,0 °C",
+      null,
+    ]);
+    expect(reversed.plateBox).toBe(false);
+  });
+
+  it("fits a word box to the shown rows", () => {
+    // happy-dom does not lay out text: 10 per character
+    let proto = Object.getPrototypeOf(
+      document.createElementNS("http://www.w3.org/2000/svg", "text"),
+    ) as { getComputedTextLength?: () => number } | null;
+    while (proto && !Object.hasOwn(proto, "getComputedTextLength"))
+      proto = Object.getPrototypeOf(proto) as typeof proto;
+    if (!proto) throw new Error("no text measurement to replace");
+    const original = proto.getComputedTextLength;
+    proto.getComputedTextLength = function (this: SVGElement) {
+      return (this.textContent ?? "").length * 10;
+    };
+    try {
+      const layout = parse("light");
+      const full = (id: string) =>
+        Number(layout.querySelector(`[id="${id}"]`)!.getAttribute("width"));
+      const schema = new Schema(layoutSource("light"), {}, "de");
+      const states = [
+        entity("sensor.exch", "-2", { unit_of_measurement: "°C" }),
+        entity("sensor.hgc", "95", { unit_of_measurement: "°C" }),
+      ];
+      schema.update(
+        mockHass(states, {}, { language: "de" }),
+        dashboard(
+          {
+            evaporator_temperature: "sensor.exch",
+            hot_gas_condenser: "sensor.hgc",
+          },
+          [],
+        ),
+      );
+      const group = byId(schema, "Verdampfer");
+      const margin = Number(group.getAttribute("data-words"));
+      const gap = Number(group.getAttribute("data-word-gap"));
+      // "Wärmetauscher", "-2" and ",0 °C"
+      const width = Math.ceil(margin + 130 + gap + 20 + 50 + margin);
+      const rect = byId(schema, "evaporator_value");
+      expect(Number(rect.getAttribute("width"))).toBe(width);
+      expect(width).toBeLessThan(full("evaporator_value"));
+      expect(Number(rect.getAttribute("x"))).toBe(0);
+      expect(
+        byId(schema, "evaporator_value_text").children[0]!.getAttribute("x"),
+      ).toBe(String(margin + 130 + gap + 20));
+      // anchored right: the right edge stays
+      const hot = byId(schema, "hot_gas_condenser_value");
+      const right =
+        Number(hot.getAttribute("x")) + Number(hot.getAttribute("width"));
+      expect(right).toBeCloseTo(full("hot_gas_condenser_value"));
+      expect(Number(hot.getAttribute("x"))).toBeGreaterThan(0);
+    } finally {
+      proto.getComputedTextLength = original;
+    }
+  });
+
+  it("hides the box of a circuit side without known values", () => {
+    const schema = new Schema(layoutSource("light"), {}, "de");
+    const states = [
+      entity("sensor.tc", "unknown", { unit_of_measurement: "°C" }),
+      entity("sensor.hp", "unknown", { unit_of_measurement: "bar" }),
+    ];
+    schema.update(
+      mockHass(states, {}, { language: "de" }),
+      dashboard(
+        {
+          condensing_temperature: "sensor.tc",
+          refrigerant_high_pressure: "sensor.hp",
+        },
+        [],
+      ),
+    );
+    expect(hidden(byId(schema, "Kondensation"))).toBe(true);
   });
 
   it("rejects other documents", () => {

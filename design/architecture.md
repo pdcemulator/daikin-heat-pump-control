@@ -630,7 +630,8 @@ Umsetzung (Teil 5):
   | `error_code` / `operating_mode` | `error_code` / `operating_mode` | – |
   | `mode_of_operating` | `mode_of_operating` | `mode_of_operating` |
   | `liquid_temperature` | `tliq` | `t_liq` |
-  | `expansion_valve`, `four_way_valve`, `pressure_equalization`, `evaporator_temperature`, `hot_gas_temperature`, `discharge_superheat`, `subcooling`, `saturation_temperature`, `refrigerant_pressure`, `fan_speed`, `compressor_speed` | – | `exv`, `4_way_valve`, `press_eq`, `exch_temp`, `temp_after_compr`, `discharge_superheat`, `subcooling`, `saturation_temp`, `refrigerant_pressure`, `fan_speed`, `inv_freq` |
+  | `expansion_valve`, `four_way_valve`, `pressure_equalization`, `evaporator_temperature`, `hot_gas_temperature`, `discharge_superheat`, `subcooling`, `fan_speed`, `compressor_speed` | – | `exv`, `4_way_valve`, `press_eq`, `exch_temp`, `temp_after_compr`, `discharge_superheat`, `subcooling`, `fan_speed`, `inv_freq` |
+  | `condensing_temperature`, `refrigerant_high_pressure`, `evaporating_temperature`, `refrigerant_low_pressure` | – | `condensing_temp`, `refrigerant_high_pressure`, `evaporating_temp`, `refrigerant_low_pressure` (Rollen aus 6.2) |
 
   Externe Werte: `cop`, `electric_power`, `room_temperature`, `room_setpoint`, `hot_gas_condenser`,
   `backup_heater_power`. Info-Box zur Auswahl: `error_code`, `operating_mode`, `mode_of_operating`,
@@ -652,6 +653,31 @@ Umsetzung (Teil 5):
   `data-temp-vars` nennen Wert-IDs, das 4-Wege-Ventil vergleicht mit `heating`/`cooling`. Die zweite
   Zeile von Vorlauf, Vorlauf-BH und Rücklauf trägt `tv_uart`/`tvbh_uart`/`tr_uart`; fehlende Werte
   werden ausgeblendet. Ein Test prüft: jede Wert-ID kommt in jedem SVG vor und umgekehrt.
+- Kästen mit Wort-Spalte (Kältekreis): ohne Kopfzeile; jede Zeile nennt links ihren Wert (Übersetzung
+  `row.<Wert-ID>` des gerade gezeigten Werts), die Werte stehen am Dezimaltrennzeichen untereinander;
+  ein Text ohne Trennzeichen („---“, „n. v.“) beginnt dort. Im SVG `data-words` (x der Wort-Spalte),
+  `data-word-gap` und `data-sep` an der Gruppe. Das Layout ist für das längste Wort aller Sprachen
+  breit genug; die Karte misst im Browser die sichtbaren Zeilen in der Sprache des Nutzers und macht
+  den Kasten so schmal wie Wort + Lücke + Wert (`data-anchor="right"`: der rechte Rand bleibt). Kästen: Kondensat (Kondensat, Unterkühlung), Heißgas (Heißgas,
+  Überhitzung), Heißgas am Kondensator, Außen-Wärmetauscher („Verdampfer“: Wärmetauscher =
+  `evaporator_temperature`, Verdampfung, Niederdruck) und Plattenwärmetauscher („Kondensation“:
+  Kondensation, Hochdruck). Bezeichnungen nach den Rotex-Handbüchern (Variante B der Mockups).
+- Kältekreis-Seiten: Kondensation und Hochdruck gehören zum Plattenwärmetauscher, Verdampfung und
+  Niederdruck zum Außen-Wärmetauscher (nur die Rollenwerte aus 6.2). Eine Zeile, deren Wert unbekannt
+  ist, wird ausgeblendet, ohne bekannten Wert der ganze Kasten. Läuft der Kreis umgekehrt (Abtauen,
+  Kühlen), tauschen die beiden Kästen diese Werte. Im SVG: `data-reverse` am `<svg>` (Regel wie in
+  `data-run-map`, hier 4-Wege-Ventil = `cooling`), an den Rechtecken `data-value-reversed`. Welche
+  Werte es gibt, folgt allein aus den Entities (Außengerät mit belegter Druckseite, 6.2); das
+  Frontend kennt keine Geräte.
+- Layout-Generator `frontend-src/layout-generator/` (Node, ESM): `boxes.js` (Tabelle aller Kästen:
+  Position, Zeilen mit Wert-ID, Beispieltext für die Breite, Verbindungslinien), `schema.js`
+  (Zeichnung, CSS, `data-run-map`/`data-temp-vars`/`data-reverse`), `themes.js` (Farben je Layout).
+  Die Breite eines Kastens mit Wort-Spalte passt zum längsten Namen in allen Sprachen (aus
+  `src/translations/*.json`, Roboto-Breiten in `roboto_widths.json`).
+  `npm run layouts` schreibt `frontend-src/layouts/daikin_glass_*.svg`; `npm run layouts:check`
+  (CI) prüft, dass die eingecheckten Layouts dem Generator entsprechen; `node
+  layout-generator/build.js --preview <Ordner>` schreibt Layouts mit Beispieltexten zum Ansehen.
+  Die Layouts werden nur über den Generator geändert.
 - Darstellung (Card und Panel gleich): Layout `auto` (Standard; hell/dunkel nach `hass.themes.darkMode`),
   `light`, `dark`, `petrol`; `animations` (Standard an; `false` hält alle Animationen an, das Layout
   pausiert sie über `svg[data-animations="off"]`); `background {show, color [r,g,b], opacity 0–100}`, `box {fill, fill_opacity,
@@ -665,8 +691,10 @@ Umsetzung (Teil 5):
   Darstellung des Panels gilt für alle Nutzer und liegt im Store
   `daikin_heat_pump_control.<entry_id>.panel` (wird mit dem Eintrag entfernt).
 - Bereitstellung: statischer Pfad `/daikin_heat_pump_control/frontend` (in `async_setup`, einmal je
-  HA-Start), `add_extra_js_url` mit `frontend/daikin-heat-pump.js?v=<Manifest-Version>`; die SVGs werden
-  neben dem Modul mit derselben Version geladen.
+  HA-Start), `add_extra_js_url` mit `frontend/daikin-heat-pump.js?v=<Manifest-Version>-<Hash>` (Hash über
+  alle Dateien in `frontend/`, beim HA-Start berechnet); die SVGs werden neben dem Modul mit derselben
+  Query geladen. So lädt der Browser geänderte Layouts trotz langer Cache-Header, auch ohne neue
+  Version.
 - Options-Flow: Einstieg ist ein Menü mit „Bus und Abfrage“ (bisheriges Formular) und „Dashboard“
   (`show_panel`, je externer Wert ein Entity-Selector mit Domain/Geräteklasse, Info-Box als
   `SelectSelector` mit `multiple` im Dropdown-Modus; Reihenfolge = Reihenfolge der Auswahl, weil
