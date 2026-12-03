@@ -448,7 +448,13 @@ async def test_extra_registers(
         "custom_components.daikin_heat_pump_control.uart_coordinator.RegisterSurvey",
         partial(RegisterSurvey, registers=(0x60, 0x61, 0x62, 0x63, 0x64)),
     ):
-        entry = await _setup(hass, can=both_esp, uart=both_esp, options=OPTIONS)
+        # 0x62 is in the protocol for this unit but not confirmed.
+        entry = await _setup(
+            hass,
+            can=both_esp,
+            uart=both_esp,
+            options={**OPTIONS, "outdoor_unit": "RRLQ004CAV3"},
+        )
         await run_bus(hass, freezer, 1, step=0.1)
         recordings = _recordings(entry)
         await recordings.async_start(10)

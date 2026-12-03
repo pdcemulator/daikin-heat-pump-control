@@ -605,6 +605,9 @@
       "circulation_pump": {
         "name": "Pompe de circulation"
       },
+      "condensing_temp": {
+        "name": "Température de condensation"
+      },
       "controller_software": {
         "name": "Logiciel du régulateur"
       },
@@ -616,9 +619,6 @@
       },
       "dhw_temp": {
         "name": "Température eau chaude"
-      },
-      "discharge_pressure": {
-        "name": "Haute pression"
       },
       "discharge_superheat": {
         "name": "Surchauffe au refoulement"
@@ -709,6 +709,9 @@
       },
       "esphome_version": {
         "name": "Version ESPHome"
+      },
+      "evaporating_temp": {
+        "name": "Température d'évaporation"
       },
       "exch_temp": {
         "name": "Température de l'échangeur à ailettes"
@@ -807,6 +810,12 @@
       },
       "qdhw": {
         "name": "Énergie ECS"
+      },
+      "refrigerant_high_pressure": {
+        "name": "Haute pression du réfrigérant"
+      },
+      "refrigerant_low_pressure": {
+        "name": "Basse pression du réfrigérant"
       },
       "refrigerant_pressure": {
         "name": "Pression du réfrigérant"

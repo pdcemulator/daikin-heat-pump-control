@@ -23,6 +23,12 @@ from .debug import (
     value_entry,
 )
 from .logic.derived import DERIVED, Derived
+from .logic.pressure_roles import (
+    INPUTS as ROLE_INPUTS,
+    PRESSURE,
+    ROLE_KEYS,
+    PressureRoles,
+)
 from .logic.refrigerant import (
     CIRCUIT_TRIGGERS,
     DISCHARGE,
@@ -53,6 +59,7 @@ from .uart.table import (
     ActiveValue,
     OutdoorUnit,
     Platform,
+    PressureSide,
     StateValue,
     Status,
     decode,
@@ -88,16 +95,30 @@ class Computed:
     key: str
     inputs: tuple[str, ...]
     raw: bool = False
+    # Sides of the pressure sensor (outdoor unit profile) the value needs.
+    sides: frozenset[PressureSide] | None = None
+
+    def offered(self, unit: OutdoorUnit) -> bool:
+        """Return True if the outdoor unit has what the value needs."""
+        return self.sides is None or unit.pressure_side in self.sides
 
 
-# Computed entities and the table values they need.
+_HIGH: Final = frozenset({PressureSide.HIGH})
+_ANY_SIDE: Final = frozenset(PressureSide)
+
+# Computed entities and the table values they need. Subcooling and discharge
+# superheat need the high pressure at the indoor heat exchanger while heating.
 COMPUTED: Final[tuple[Computed, ...]] = (
     Computed(key="thermal_power", inputs=("tv", "tr", "flow_rate")),
     Computed(key="thermal_power_raw", inputs=("tv", "tr", "flow_rate"), raw=True),
     Computed(key="temperature_spread", inputs=("tv", "tr")),
     Computed(key="temperature_spread_raw", inputs=("tv", "tr"), raw=True),
-    Computed(key=SUBCOOLING, inputs=(SATURATION, LIQUID)),
-    Computed(key=SUPERHEAT, inputs=(SATURATION, DISCHARGE)),
+    Computed(key=SUBCOOLING, inputs=(SATURATION, LIQUID), sides=_HIGH),
+    Computed(key=SUPERHEAT, inputs=(SATURATION, DISCHARGE), sides=_HIGH),
+    *(
+        Computed(key=key, inputs=(PRESSURE, SATURATION), sides=_ANY_SIDE)
+        for key in ROLE_KEYS
+    ),
 )
 _DERIVED: Final[dict[str, Derived]] = {
     derived.smoothed: derived
@@ -133,7 +154,7 @@ def uart_entities(unit: OutdoorUnit, protocol: Protocol | None) -> dict[str, boo
     values = unit_values(unit, protocol)
     entities = {key: value.status is Status.CONFIRMED for key, value in values.items()}
     for computed in COMPUTED:
-        if all(key in values for key in computed.inputs):
+        if computed.offered(unit) and all(key in values for key in computed.inputs):
             entities[computed.key] = not computed.raw and all(
                 entities[key] for key in computed.inputs
             )
@@ -149,6 +170,8 @@ def needed_values(values: dict[str, ActiveValue], active: Iterable[str]) -> set[
             needed.update(computed.inputs)
             if computed.key in (SUBCOOLING, SUPERHEAT):
                 needed.update(CIRCUIT_INPUTS)
+            if computed.key in ROLE_KEYS:
+                needed.update(ROLE_INPUTS)
     return {key for key in needed if key in values}
 
 
@@ -255,8 +278,19 @@ class UartCoordinator:
             if derived.smoothed is not None and derived.smoothed in active
         }
         self._circuit: RefrigerantCircuit | None = None
-        if active & {SUBCOOLING, SUPERHEAT} and SATURATION in self._polled:
+        if (
+            active & {SUBCOOLING, SUPERHEAT}
+            and SATURATION in self._polled
+            and unit.pressure_side is PressureSide.HIGH
+        ):
             self._circuit = RefrigerantCircuit(self._polled)
+        self._roles: PressureRoles | None = None
+        if (
+            active & set(ROLE_KEYS)
+            and PRESSURE in self._polled
+            and unit.pressure_side is not None
+        ):
+            self._roles = PressureRoles(unit.pressure_side)
         self._states: dict[str, UartState] = {}
         self._raw: dict[str, str] = {}
         self._short_payload_logged: set[str] = set()
@@ -355,6 +389,8 @@ class UartCoordinator:
             smoother.reset()
         if self._circuit is not None:
             self._circuit.reset()
+        if self._roles is not None:
+            self._roles.reset()
 
     # ------------------------------------------------------------ exchange
 
@@ -540,6 +576,9 @@ class UartCoordinator:
         if self._lines is not None:
             self._log_frame(self._lines, timestamp, frame, values, short)
         self._update_circuit(decoded, changed)
+        if self._roles is not None and decoded:
+            for key, value in self._roles.update(self._states).as_states().items():
+                self._set(key, value, changed)
 
     def _handle_extra(self, timestamp: int, frame: Frame) -> None:
         """Log an answer of an extra register; no entity changes."""

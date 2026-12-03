@@ -605,6 +605,9 @@
       "circulation_pump": {
         "name": "Umwälzpumpe"
       },
+      "condensing_temp": {
+        "name": "Kondensationstemperatur"
+      },
       "controller_software": {
         "name": "Softwarestand Regler"
       },
@@ -616,9 +619,6 @@
       },
       "dhw_temp": {
         "name": "Warmwassertemperatur"
-      },
-      "discharge_pressure": {
-        "name": "Hochdruck"
       },
       "discharge_superheat": {
         "name": "Überhitzung Heißgas"
@@ -709,6 +709,9 @@
       },
       "esphome_version": {
         "name": "ESPHome-Version"
+      },
+      "evaporating_temp": {
+        "name": "Verdampfungstemperatur"
       },
       "exch_temp": {
         "name": "Temperatur Lamellenwärmetauscher"
@@ -807,6 +810,12 @@
       },
       "qdhw": {
         "name": "Energie Warmwasser"
+      },
+      "refrigerant_high_pressure": {
+        "name": "Kältemittel-Hochdruck"
+      },
+      "refrigerant_low_pressure": {
+        "name": "Kältemittel-Niederdruck"
       },
       "refrigerant_pressure": {
         "name": "Kältemitteldruck"

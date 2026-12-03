@@ -62,7 +62,9 @@ class Feature(StrEnum):
     """Group of values that an indoor/outdoor unit combination has or not."""
 
     EQUIPMENT = "equipment"  # 0x00
-    OUTDOOR_STATE = "outdoor_state"  # 0x10
+    OUTDOOR_STATE = "outdoor_state"  # 0x10 bytes 0-1
+    TARGET_EVAPORATION = "target_evaporation"  # 0x10 bytes 6-7
+    TARGET_CONDENSATION = "target_condensation"  # 0x10 bytes 8-9
     OUTDOOR_TEMPERATURES = "outdoor_temperatures"  # 0x20 bytes 0-11
     HEAT_SINK = "heat_sink"  # 0x20 bytes 12-13
     PRESSURE_0X20 = "pressure_0x20"  # 0x20 bytes 14-15
@@ -74,7 +76,6 @@ class Feature(StrEnum):
     INDOOR_TEMPERATURES = "indoor_temperatures"  # 0x61
     WATER = "water"  # 0x62 bytes 8-10
     PRESSURE_0X62 = "pressure_0x62"  # 0x62 bytes 15-16 as refrigerant pressure
-    DISCHARGE_PRESSURE = "discharge_pressure"  # 0x62 bytes 15-16
     S_VALUES = "s_values"  # S registers 0x53-0x55
 
 
@@ -85,6 +86,16 @@ class Status(StrEnum):
     UNCONFIRMED = "unconfirmed"  # in the protocol, not seen: entity disabled
     ABSENT = "absent"  # not there: no entity
 
+
+class PressureSide(StrEnum):
+    """Side of the refrigerant circuit the pressure sensor is on while heating."""
+
+    HIGH = "high"
+    LOW = "low"
+
+
+# Features with the pressure sensor: only offered when its side is known.
+PRESSURE_FEATURES: Final = frozenset({Feature.PRESSURE_0X20, Feature.PRESSURE_0X62})
 
 type StateValue = float | bool | str | None
 
@@ -148,6 +159,8 @@ class OutdoorUnit:
     features: Mapping[Feature, Status] = field(default_factory=dict)
     # Product line as on the type plate, without the refrigerant.
     series: str = ""
+    # Side of the pressure sensor while heating; None while no log shows it.
+    pressure_side: PressureSide | None = None
 
     def status(self, feature: Feature) -> Status:
         """Return whether the unit has a feature."""
@@ -357,13 +370,13 @@ def _saturation(register: int, offset: int, feature: Feature) -> UartValue:
     )
 
 
-def _target_temperature(key: str, offset: int) -> UartValue:
+def _target_temperature(key: str, offset: int, feature: Feature) -> UartValue:
     return _temperature(
         key,
         Layout(
             register=0x10,
             offset=offset,
-            feature=Feature.OUTDOOR_STATE,
+            feature=feature,
             size=2,
             converter=Converter.TARGET_TEMPERATURE,
         ),
@@ -420,8 +433,8 @@ UART_VALUES: Final[tuple[UartValue, ...]] = (
         device_class=RUNNING,
     ),
     _binary("startup_control", _bit(0x10, 1, 0x20, Feature.OUTDOOR_STATE)),
-    _target_temperature("tgt_evap_temp", 6),
-    _target_temperature("tgt_cond_temp", 8),
+    _target_temperature("tgt_evap_temp", 6, Feature.TARGET_EVAPORATION),
+    _target_temperature("tgt_cond_temp", 8, Feature.TARGET_CONDENSATION),
     # 0x20: temperatures and pressure of the outdoor unit
     _temperature("outdoor_temp", _s16(0x20, 0, Feature.OUTDOOR_TEMPERATURES)),
     _temperature("temp_after_compr", _s16(0x20, 4, Feature.OUTDOOR_TEMPERATURES)),
@@ -586,7 +599,6 @@ UART_VALUES: Final[tuple[UartValue, ...]] = (
     ),
     _pressure("refrigerant_pressure", _s16(0x62, 15, Feature.PRESSURE_0X62)),
     _saturation(0x62, 15, Feature.PRESSURE_0X62),
-    _pressure("discharge_pressure", _s16(0x62, 15, Feature.DISCHARGE_PRESSURE)),
 )
 
 
@@ -602,6 +614,8 @@ _UNCONFIRMED_OUTDOOR: Final = dict.fromkeys(
     (
         Feature.EQUIPMENT,
         Feature.OUTDOOR_STATE,
+        Feature.TARGET_EVAPORATION,
+        Feature.TARGET_CONDENSATION,
         Feature.OUTDOOR_TEMPERATURES,
         Feature.HEAT_SINK,
         Feature.PRESSURE_0X20,
@@ -610,13 +624,11 @@ _UNCONFIRMED_OUTDOOR: Final = dict.fromkeys(
         Feature.COMPRESSOR,
         Feature.FOUR_WAY_VALVE,
         Feature.WATER,
-        Feature.DISCHARGE_PRESSURE,
     ),
     Status.UNCONFIRMED,
 )
 
-# RRLQ...CAV3 on a Rotex HPSU: all outdoor registers seen in real frames;
-# 0x21 was only seen without the voltage, 0x62 not at all.
+# RRLQ...CAV3 on a Rotex HPSU: the outdoor registers seen in real frames.
 _CAV3: Final = {
     **_INDOOR,
     **_UNCONFIRMED_OUTDOOR,
@@ -630,19 +642,32 @@ _CAV3: Final = {
     Feature.FOUR_WAY_VALVE: Status.CONFIRMED,
 }
 
-# An HPSU Compact with RRLQ006CAV3 does not answer 0x62.
-_CAV3_WITHOUT_0X62: Final = {
+# Long recordings of RRLQ006CAV3 and RRLQ008CAV3 through heating, hot water
+# and defrost: 0x21 has no voltage, 0x62 answers NAK, the target
+# temperatures of 0x10 have no clear meaning (bytes 8-9 always zero).
+_CAV3_RECORDED: Final = {
     **_CAV3,
+    Feature.VOLTAGE: Status.ABSENT,
     Feature.WATER: Status.ABSENT,
-    Feature.DISCHARGE_PRESSURE: Status.ABSENT,
+    Feature.TARGET_EVAPORATION: Status.ABSENT,
+    Feature.TARGET_CONDENSATION: Status.ABSENT,
+}
+
+# Long recordings of ERLQ016CAW1 and RRLQ011CAW1: like the CAV3 units, but
+# 0x10 bytes 8-9 hold the target condensing temperature and bytes 6-7
+# always 0x8000.
+_W1_RECORDED: Final = {
+    **_CAV3_RECORDED,
+    Feature.TARGET_CONDENSATION: Status.CONFIRMED,
 }
 
 # Same registers as the CAV3 units, not seen in real frames.
 _UNCONFIRMED: Final = {**_INDOOR, **_UNCONFIRMED_OUTDOOR}
 
 # Altherma 3 R E series (ERGA...EAV3): real frames of 0x10, 0x20, 0x30,
-# 0x60-0x62. The refrigerant pressure is in 0x62; 0x20 has no pressure and
-# no heat sink temperature, 0x30 no 4-way valve.
+# 0x60-0x62. The refrigerant pressure is in 0x62 (not offered: the side of
+# its sensor is not known); 0x20 has no pressure and no heat sink
+# temperature, 0x30 no 4-way valve.
 _ERGA_E: Final = {
     **_INDOOR,
     Feature.EQUIPMENT: Status.UNCONFIRMED,
@@ -668,6 +693,7 @@ def _unit(
     series: str = ROTEX,
     refrigerant: Refrigerant = Refrigerant.R410A,
     fan_factor: float = 10.0,
+    pressure_side: PressureSide | None = None,
 ) -> OutdoorUnit:
     return OutdoorUnit(
         model=model,
@@ -675,6 +701,7 @@ def _unit(
         fan_factor=fan_factor,
         features=features,
         series=series,
+        pressure_side=pressure_side,
     )
 
 
@@ -682,16 +709,24 @@ OUTDOOR_UNIT_PROFILES: Final[dict[str, OutdoorUnit]] = {
     unit.model: unit
     for unit in (
         _unit("RRLQ004CAV3", _CAV3),
-        _unit("RRLQ006CAV3", _CAV3_WITHOUT_0X62),
-        _unit("RRLQ008CAV3", _CAV3),
-        _unit("RRLQ011CAW1", _UNCONFIRMED, fan_factor=100.0),
-        # With an EHSX16P50BB: all outdoor registers but 0x62 seen in real
-        # frames through heating, hot water and defrost; 0x62 answers NAK.
+        # The pressure sensor follows the flow temperature while heating:
+        # high pressure side.
+        _unit("RRLQ006CAV3", _CAV3_RECORDED, pressure_side=PressureSide.HIGH),
+        _unit("RRLQ008CAV3", _CAV3_RECORDED, pressure_side=PressureSide.HIGH),
+        # The pressure stays the same while heating and making hot water and
+        # its saturation matches the outdoor heat exchanger: low pressure side.
+        _unit(
+            "RRLQ011CAW1",
+            _W1_RECORDED,
+            fan_factor=100.0,
+            pressure_side=PressureSide.LOW,
+        ),
         _unit(
             "ERLQ016CAW1",
-            _CAV3_WITHOUT_0X62,
+            _W1_RECORDED,
             series=ALTHERMA_LT,
             fan_factor=100.0,
+            pressure_side=PressureSide.LOW,
         ),
         *(
             _unit(model, _ERGA_E, series=ALTHERMA_3_R, refrigerant=Refrigerant.R32)
@@ -737,6 +772,8 @@ def unit_values(unit: OutdoorUnit, protocol: Protocol) -> dict[str, ActiveValue]
             continue
         status = unit.status(layout.feature)
         if status is Status.ABSENT:
+            continue
+        if layout.feature in PRESSURE_FEATURES and unit.pressure_side is None:
             continue
         if value.key in values:
             raise ValueError(f"{unit.model} has two variants of {value.key}")

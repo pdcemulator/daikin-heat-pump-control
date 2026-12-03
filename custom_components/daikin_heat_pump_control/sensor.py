@@ -16,6 +16,7 @@ from homeassistant.const import (
     EntityCategory,
     UnitOfInformation,
     UnitOfPower,
+    UnitOfPressure,
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant
@@ -284,6 +285,28 @@ def _power(key: str) -> SensorEntityDescription:
     )
 
 
+def _role_pressure(key: str) -> SensorEntityDescription:
+    return SensorEntityDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.PRESSURE,
+        native_unit_of_measurement=UnitOfPressure.BAR,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    )
+
+
+def _role_temperature(key: str) -> SensorEntityDescription:
+    return SensorEntityDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    )
+
+
 COMPUTED_SENSORS: tuple[SensorEntityDescription, ...] = (
     _power("thermal_power"),
     _power("thermal_power_raw"),
@@ -330,6 +353,10 @@ UART_COMPUTED_SENSORS: dict[str, SensorEntityDescription] = {
         _delta("temperature_spread_raw"),
         _delta("subcooling"),
         _delta("discharge_superheat"),
+        _role_pressure("refrigerant_high_pressure"),
+        _role_temperature("condensing_temp"),
+        _role_pressure("refrigerant_low_pressure"),
+        _role_temperature("evaporating_temp"),
     )
 }
 

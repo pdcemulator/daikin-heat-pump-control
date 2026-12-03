@@ -605,6 +605,9 @@
       "circulation_pump": {
         "name": "Pompa di circolazione"
       },
+      "condensing_temp": {
+        "name": "Temperatura di condensazione"
+      },
       "controller_software": {
         "name": "Software del regolatore"
       },
@@ -616,9 +619,6 @@
       },
       "dhw_temp": {
         "name": "Temperatura acqua calda"
-      },
-      "discharge_pressure": {
-        "name": "Alta pressione"
       },
       "discharge_superheat": {
         "name": "Surriscaldamento mandata"
@@ -709,6 +709,9 @@
       },
       "esphome_version": {
         "name": "Versione ESPHome"
+      },
+      "evaporating_temp": {
+        "name": "Temperatura di evaporazione"
       },
       "exch_temp": {
         "name": "Temperatura scambiatore lamellare"
@@ -807,6 +810,12 @@
       },
       "qdhw": {
         "name": "Energia ACS"
+      },
+      "refrigerant_high_pressure": {
+        "name": "Alta pressione refrigerante"
+      },
+      "refrigerant_low_pressure": {
+        "name": "Bassa pressione refrigerante"
       },
       "refrigerant_pressure": {
         "name": "Pressione refrigerante"

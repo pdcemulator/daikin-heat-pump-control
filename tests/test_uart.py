@@ -1,5 +1,6 @@
 """Tests for the UART values against the simulated indoor unit."""
 
+from dataclasses import replace
 from typing import Any
 from unittest.mock import patch
 
@@ -10,6 +11,10 @@ from syrupy.assertion import SnapshotAssertion
 
 from custom_components.daikin_heat_pump_control.const import Bus
 from custom_components.daikin_heat_pump_control.debug import bus_log
+from custom_components.daikin_heat_pump_control.uart.table import (
+    OUTDOOR_UNIT_PROFILES,
+    PressureSide,
+)
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -80,6 +85,12 @@ async def _setup(
 def _erga(heat_pump: HeatPump) -> None:
     heat_pump.uart_registers.clear()
     load_indoor(heat_pump, ERGA_FRAMES)
+
+
+def _erga_with_pressure_side() -> Any:
+    """Give the ERGA E a pressure side, as a log of such a unit would."""
+    unit = replace(OUTDOOR_UNIT_PROFILES["ERGA06EAV3"], pressure_side=PressureSide.HIGH)
+    return patch.dict(OUTDOOR_UNIT_PROFILES, {"ERGA06EAV3": unit})
 
 
 def _requests(heat_pump: HeatPump, register: int) -> int:
@@ -161,10 +172,17 @@ async def test_erga_e(
     heat_pump: HeatPump,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """ERGA E: pressure from 0x62 (R32), flow rate and thermal power."""
+    """ERGA E: pressure from 0x62 (R32) with a known side, flow rate, thermal power."""
     _erga(heat_pump)
-    await _setup(hass, uart_esp, "ERGA06EAV3")
-    await _run(hass, freezer, FULL_POLL)
+    entry = await _setup(hass, uart_esp, "ERGA06EAV3")
+    await _run(hass, freezer, 7)
+    assert hass.states.get("sensor.daikin_uart_refrigerant_pressure") is None
+    assert hass.states.get(SATURATION) is None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    with _erga_with_pressure_side():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        await _run(hass, freezer, FULL_POLL)
     assert _state(hass, "sensor.daikin_uart_refrigerant_pressure") == "18.0"
     assert _state(hass, SATURATION) == "29.5"
     assert _state(hass, "sensor.daikin_uart_flow_rate") == "888.0"
@@ -184,8 +202,9 @@ async def test_erga_e_subcooling(
 ) -> None:
     """Without 4-way valve, defrost and mode decide whether the circuit heats."""
     _erga(heat_pump)
-    await _setup(hass, uart_esp, "ERGA06EAV3")
-    await _run(hass, freezer, 7)
+    with _erga_with_pressure_side():
+        await _setup(hass, uart_esp, "ERGA06EAV3")
+        await _run(hass, freezer, 7)
     assert _requests(heat_pump, 0x62) >= 2
     assert _state(hass, SUBCOOLING) == STATE_UNKNOWN
     heat_pump.set_uart_frame(with_bytes(ERGA_0X62, {15: b"\xb9\x00"}))  # 18.5 bar
@@ -258,6 +277,73 @@ async def test_hpsu_subcooling(
     await _run(hass, freezer, 6)
     assert _state(hass, "sensor.daikin_uart_compressor_speed") == "0.0"
     assert _state(hass, SUPERHEAT) == STATE_UNKNOWN
+
+
+HIGH_PRESSURE = "sensor.daikin_uart_refrigerant_high_pressure"
+CONDENSING = "sensor.daikin_uart_condensing_temperature"
+LOW_PRESSURE = "sensor.daikin_uart_refrigerant_low_pressure"
+EVAPORATING = "sensor.daikin_uart_evaporating_temperature"
+PRESSURE = "sensor.daikin_uart_refrigerant_pressure"
+
+
+def _roles(hass: HomeAssistant) -> tuple[str, str, str, str]:
+    return (
+        _state(hass, HIGH_PRESSURE),
+        _state(hass, CONDENSING),
+        _state(hass, LOW_PRESSURE),
+        _state(hass, EVAPORATING),
+    )
+
+
+async def test_pressure_roles_high_side(
+    hass: HomeAssistant,
+    uart_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Sensor on the high pressure side while heating, low while defrosting."""
+    await _setup(hass, uart_esp)
+    await _run(hass, freezer, 7)
+    assert _state(hass, PRESSURE) == "19.1"
+    # The first outdoor frame after the start still shows the time before.
+    assert _roles(hass) == (STATE_UNKNOWN,) * 4
+
+    heat_pump.set_uart_frame(hpsu_0x20(discharge=62.0, pressure=18.0))
+    await _run(hass, freezer, 6)
+    assert _roles(hass) == ("18.0", "30.2", STATE_UNKNOWN, STATE_UNKNOWN)
+
+    heat_pump.set_uart_frame(HPSU_0X30_DEFROST)
+    await _run(hass, freezer, 6)
+    assert _roles(hass) == (STATE_UNKNOWN,) * 4
+    heat_pump.set_uart_frame(hpsu_0x20(discharge=55.0, pressure=5.0))
+    await _run(hass, freezer, 6)
+    assert _state(hass, PRESSURE) == "5.0"
+    assert _roles(hass)[:2] == (STATE_UNKNOWN, STATE_UNKNOWN)
+    assert _roles(hass)[2] == "5.0"
+    assert _roles(hass)[3] != STATE_UNKNOWN
+
+    heat_pump.set_uart_frame(HPSU_0X30_STANDSTILL)
+    await _run(hass, freezer, 6)
+    assert _roles(hass) == (STATE_UNKNOWN,) * 4
+    assert _state(hass, PRESSURE) == "5.0"
+
+
+async def test_pressure_roles_low_side(
+    hass: HomeAssistant,
+    uart_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A W1 unit: sensor on the low pressure side while heating; no subcooling."""
+    await _setup(hass, uart_esp, "ERLQ016CAW1")
+    await _run(hass, freezer, 7)
+    heat_pump.set_uart_frame(hpsu_0x20(discharge=56.0, pressure=6.6))
+    await _run(hass, freezer, 6)
+    assert _roles(hass)[:2] == (STATE_UNKNOWN, STATE_UNKNOWN)
+    assert _roles(hass)[2] == "6.6"
+    assert hass.states.get(SUBCOOLING) is None
+    assert hass.states.get(SUPERHEAT) is None
+    assert hass.states.get("sensor.daikin_uart_voltage") is None
 
 
 async def test_s_protocol(
@@ -502,7 +588,7 @@ async def test_short_payload(
     entry = daikin_entry(
         hass,
         uart=uart_esp,
-        options={"outdoor_unit": "RRLQ008CAV3", "uart_protocol": "i"},
+        options={"outdoor_unit": "RRLQ004CAV3", "uart_protocol": "i"},
     )
     entity_registry.async_get_or_create(
         "sensor",

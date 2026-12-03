@@ -1,5 +1,6 @@
 """Tests for the UART value table, the profiles and the saturation tables."""
 
+from dataclasses import replace
 import itertools
 import re
 
@@ -18,6 +19,8 @@ from custom_components.daikin_heat_pump_control.uart.saturation import (
 from custom_components.daikin_heat_pump_control.uart.table import (
     OUTDOOR_UNIT_PROFILES,
     UART_VALUES,
+    OutdoorUnit,
+    PressureSide,
     Status,
     decode,
     outdoor_unit,
@@ -51,9 +54,9 @@ TRANSLATION_KEY = re.compile(r"^(?!.+[_-]{2})(?![_-])[a-z0-9-_]+(?<![_-])$")
 
 
 def _decode_all(
-    model: str, protocol: Protocol, frames: tuple[bytes, ...]
+    model: str | OutdoorUnit, protocol: Protocol, frames: tuple[bytes, ...]
 ) -> dict[str, object]:
-    unit = OUTDOOR_UNIT_PROFILES[model]
+    unit = OUTDOOR_UNIT_PROFILES[model] if isinstance(model, str) else model
     values = unit_values(unit, protocol)
     states: dict[str, object] = {}
     for frame in frames:
@@ -84,8 +87,6 @@ def test_hpsu_frames() -> None:
         "press_eq": False,
         "defrost_operation": False,
         "startup_control": False,
-        "tgt_evap_temp": 34.3,
-        "tgt_cond_temp": 0.0,
         "outdoor_temp": -3.5,
         "temp_after_compr": 59.5,
         "exch_temp": -6.5,
@@ -114,9 +115,11 @@ def test_hpsu_frames() -> None:
         "tr": 26.7,
         "dhw_temp": 48.0,
     }
-    # 0x21 has no voltage: five payload bytes only.
-    voltage = unit_values(OUTDOOR_UNIT_PROFILES["RRLQ008CAV3"], Protocol.I)["voltage"]
-    assert not voltage.layout.fits(HPSU_0X21[3:-1])
+    # 0x21 has no voltage: five payload bytes only; the profile has none.
+    assert len(HPSU_0X21[3:-1]) == 5
+    assert "voltage" not in unit_values(
+        OUTDOOR_UNIT_PROFILES["RRLQ008CAV3"], Protocol.I
+    )
 
 
 def test_other_hpsu_states() -> None:
@@ -141,17 +144,22 @@ def test_other_hpsu_states() -> None:
 
 
 def test_erga_e_frames() -> None:
-    """ERGA E: pressure from 0x62 with R32, flow rate in L/h."""
+    """ERGA E: flow rate in L/h; the pressure in 0x62 only with a known side."""
     states = _decode_all("ERGA06EAV3", Protocol.I, ERGA_FRAMES)
-    assert states["refrigerant_pressure"] == 18.0
-    assert states["saturation_temp"] == 29.5
+    assert "refrigerant_pressure" not in states
+    with_side = replace(
+        OUTDOOR_UNIT_PROFILES["ERGA06EAV3"], pressure_side=PressureSide.HIGH
+    )
+    pressure = _decode_all(with_side, Protocol.I, ERGA_FRAMES)
+    assert pressure["refrigerant_pressure"] == 18.0
+    assert pressure["saturation_temp"] == 29.5
     # 14.8 l/min
     assert states["flow_rate"] == 888.0
     assert states["circulation_pump"] is False
     assert states["temp_after_compr"] == 43.0
     assert states["t_liq"] == 29.2
     assert states["inv_freq"] == 22 * 60
-    for key in ("heat_sink_temp", "4_way_valve", "discharge_pressure"):
+    for key in ("heat_sink_temp", "4_way_valve"):
         assert key not in states
 
 
@@ -173,12 +181,13 @@ def test_special_conversions() -> None:
     """Target temperatures, unknown modes, fan factor."""
     unit = OUTDOOR_UNIT_PROFILES["RRLQ011CAW1"]
     values = unit_values(unit, Protocol.I)
-    target = values["tgt_evap_temp"]
-    data = payload(16, {6: (479).to_bytes(2, "little")})
+    assert "tgt_evap_temp" not in values
+    target = values["tgt_cond_temp"]
+    data = payload(16, {8: (479).to_bytes(2, "little")})
     assert decode(target.value, target.layout, data, unit) == 18.7
-    data = payload(16, {6: b"\x00\x80"})
+    data = payload(16, {8: b"\x00\x80"})
     assert decode(target.value, target.layout, data, unit) == 0.0
-    data = payload(16, {6: (-479 & 0xFFFF).to_bytes(2, "little")})
+    data = payload(16, {8: (-479 & 0xFFFF).to_bytes(2, "little")})
     assert decode(target.value, target.layout, data, unit) == -18.7
     fan = values["fan_speed"]
     assert decode(fan.value, fan.layout, payload(12, {1: b"\x51"}), unit) == 8100.0
@@ -197,8 +206,17 @@ def test_profiles() -> None:
         for protocol in Protocol:
             unit_values(unit, protocol)
     erga = unit_values(OUTDOOR_UNIT_PROFILES["ERGA08EAV3"], Protocol.I)
-    assert erga["refrigerant_pressure"].layout.register == 0x62
+    assert "refrigerant_pressure" not in erga
     assert "heat_sink_temp" not in erga
+    # Without a log the side of the pressure sensor is unknown: no pressure.
+    for model in ("RRLQ004CAV3", "ERGA08DAV3", "RRGA08DAV3", "RRLQ008BAV3"):
+        unit = OUTDOOR_UNIT_PROFILES[model]
+        assert unit.pressure_side is None
+        assert "refrigerant_pressure" not in unit_values(unit, Protocol.I)
+    assert OUTDOOR_UNIT_PROFILES["RRLQ006CAV3"].pressure_side is PressureSide.HIGH
+    assert OUTDOOR_UNIT_PROFILES["RRLQ008CAV3"].pressure_side is PressureSide.HIGH
+    assert OUTDOOR_UNIT_PROFILES["ERLQ016CAW1"].pressure_side is PressureSide.LOW
+    assert OUTDOOR_UNIT_PROFILES["RRLQ011CAW1"].pressure_side is PressureSide.LOW
     cav3 = unit_values(OUTDOOR_UNIT_PROFILES["RRLQ006CAV3"], Protocol.I)
     assert not [value for value in cav3.values() if value.layout.register == 0x62]
     assert cav3["refrigerant_pressure"].layout.register == 0x20
@@ -210,10 +228,12 @@ def test_profiles() -> None:
     }
     unknown = outdoor_unit("XYZ")
     assert unknown.model == "XYZ"
-    assert {value.status for value in unit_values(unknown, Protocol.I).values()} == {
+    unknown_values = unit_values(unknown, Protocol.I)
+    assert {value.status for value in unknown_values.values()} == {
         Status.CONFIRMED,
         Status.UNCONFIRMED,
     }
+    assert "refrigerant_pressure" not in unknown_values
     assert outdoor_unit(None).model == "unknown"
     assert unknown.label == "R410A · XYZ"
     assert unknown.supply is None
@@ -229,24 +249,36 @@ def test_entities_per_profile() -> None:
     cav3 = uart_entities(OUTDOOR_UNIT_PROFILES["RRLQ008CAV3"], Protocol.I)
     assert cav3["tv"] is True
     assert cav3["refrigerant_pressure"] is True
-    assert cav3["voltage"] is False
-    assert cav3["flow_rate"] is False
-    assert cav3["thermal_power"] is False
-    assert cav3["subcooling"] is True
+    assert cav3["saturation_temp"] is True
+    for key in (
+        "refrigerant_high_pressure",
+        "condensing_temp",
+        "refrigerant_low_pressure",
+        "evaporating_temp",
+        "subcooling",
+        "discharge_superheat",
+    ):
+        assert cav3[key] is True
+    for key in (
+        "voltage",
+        "flow_rate",
+        "thermal_power",
+        "tgt_evap_temp",
+        "tgt_cond_temp",
+    ):
+        assert key not in cav3
     assert cav3["temperature_spread"] is True
     assert cav3["temperature_spread_raw"] is False
     assert "dhw_priority" not in cav3
-    no_0x62 = uart_entities(OUTDOOR_UNIT_PROFILES["RRLQ006CAV3"], Protocol.I)
-    assert "flow_rate" not in no_0x62
-    assert "thermal_power" not in no_0x62
     erga = uart_entities(OUTDOOR_UNIT_PROFILES["ERGA06EAV3"], Protocol.I)
     assert erga["thermal_power"] is True
     assert erga["thermal_power_raw"] is False
-    assert erga["subcooling"] is True
+    assert "subcooling" not in erga
+    assert "refrigerant_high_pressure" not in erga
     assert erga["inv_prim_current"] is False
-    w1 = uart_entities(OUTDOOR_UNIT_PROFILES["RRLQ011CAW1"], Protocol.I)
-    assert w1["subcooling"] is False
-    assert w1["tv"] is True
+    unconfirmed = uart_entities(OUTDOOR_UNIT_PROFILES["RRLQ004CAV3"], Protocol.I)
+    assert unconfirmed["tgt_evap_temp"] is False
+    assert "refrigerant_pressure" not in unconfirmed
     s_unit = uart_entities(OUTDOOR_UNIT_PROFILES["RRLQ008BAV3"], Protocol.S)
     assert set(s_unit) == {
         "mode_of_operating",
@@ -265,19 +297,37 @@ def test_indoor_protocol() -> None:
     """Only indoor units with logs have a protocol."""
     assert indoor_protocol("141532") == "i"
     assert indoor_protocol("EHSX16P50BB") == "i"
-    assert indoor_protocol("141575-01") is None
+    assert indoor_protocol("141575-01") == "i"
+    assert indoor_protocol("141533") == "i"
+    assert indoor_protocol("141575") is None
     assert indoor_protocol("999999") is None
     assert indoor_protocol(None) is None
 
 
-def test_erlq016caw1_profile() -> None:
-    """The outdoor registers of the ERLQ016CAW1 are confirmed; 0x62 is not there."""
-    entities = uart_entities(OUTDOOR_UNIT_PROFILES["ERLQ016CAW1"], Protocol.I)
-    assert entities["fan_speed"] is True
-    assert entities["refrigerant_pressure"] is True
-    assert entities["inv_prim_current"] is True
-    assert entities["voltage"] is False
-    assert "flow_rate" not in entities
+@pytest.mark.parametrize("model", ["ERLQ016CAW1", "RRLQ011CAW1"])
+def test_w1_profiles(model: str) -> None:
+    """W1 units: outdoor registers confirmed, low pressure sensor, no subcooling."""
+    entities = uart_entities(OUTDOOR_UNIT_PROFILES[model], Protocol.I)
+    for key in (
+        "fan_speed",
+        "inv_prim_current",
+        "refrigerant_pressure",
+        "saturation_temp",
+        "refrigerant_low_pressure",
+        "evaporating_temp",
+        "refrigerant_high_pressure",
+        "condensing_temp",
+        "tgt_cond_temp",
+    ):
+        assert entities[key] is True
+    for key in (
+        "voltage",
+        "flow_rate",
+        "tgt_evap_temp",
+        "subcooling",
+        "discharge_superheat",
+    ):
+        assert key not in entities
 
 
 def test_resolve_protocol() -> None:

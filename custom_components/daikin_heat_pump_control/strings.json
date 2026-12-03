@@ -605,6 +605,9 @@
       "circulation_pump": {
         "name": "Circulation pump"
       },
+      "condensing_temp": {
+        "name": "Condensing temperature"
+      },
       "controller_software": {
         "name": "Controller software"
       },
@@ -616,9 +619,6 @@
       },
       "dhw_temp": {
         "name": "Hot water temperature"
-      },
-      "discharge_pressure": {
-        "name": "High pressure"
       },
       "discharge_superheat": {
         "name": "Discharge superheat"
@@ -709,6 +709,9 @@
       },
       "esphome_version": {
         "name": "ESPHome version"
+      },
+      "evaporating_temp": {
+        "name": "Evaporating temperature"
       },
       "exch_temp": {
         "name": "Fin heat exchanger temperature"
@@ -807,6 +810,12 @@
       },
       "qdhw": {
         "name": "Hot water energy"
+      },
+      "refrigerant_high_pressure": {
+        "name": "Refrigerant high pressure"
+      },
+      "refrigerant_low_pressure": {
+        "name": "Refrigerant low pressure"
       },
       "refrigerant_pressure": {
         "name": "Refrigerant pressure"

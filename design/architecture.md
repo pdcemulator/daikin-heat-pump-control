@@ -326,9 +326,16 @@ testbar.
   RRLQ006CAV3, Druck in 0x20 und 4-Wege-Ventil auf ERGA E). Weitere Geräte brauchen nur einen
   Tabelleneintrag. Werte des Innengeräts (0x60, 0x61, S-Register) sind für alle Außengeräte belegt.
   Thermische Leistung roh/geglättet gibt es nur, wenn das Profil den Durchfluss hat (aktiv wie dieser).
-  `discharge_pressure` (dieselben Bytes wie der Kältemitteldruck aus 0x62) entfällt dort, wo der
-  Kältemitteldruck schon aus 0x62 kommt (ERGA E).
-- Einheiten: Kältemittel-/Hochdruck bar. Durchfluss: 0x62 Byte 9–10
+  Kältemitteldruck und alles daraus nur bei Geräten, deren Druckseite belegt ist (siehe unten);
+  `discharge_pressure` (0x62, Seite unbelegt) entfällt. Die Zielwerte aus 0x10 sind zwei eigene
+  Wertegruppen (Byte 6–7 `tgt_evap_temp`, Byte 8–9 `tgt_cond_temp`): bei den W1-Geräten
+  (ERLQ016CAW1, RRLQ011CAW1) ist Byte 8–9 als Ziel-Kondensationstemperatur belegt, Byte 6–7 immer
+  `0x8000` (fehlt); bei den aufgezeichneten CAV3 (RRLQ006CAV3, RRLQ008CAV3) und ERGA E ist die
+  Bedeutung unklar (Byte 6–7 ~17–37 °C, Byte 8–9 immer 0), beide fehlen. Bei allen aufgezeichneten
+  Außengeräten hat 0x21 keine Spannung (5 Bytes) und RRLQ006CAV3, RRLQ008CAV3, ERLQ016CAW1,
+  RRLQ011CAW1 antworten auf 0x62 mit NAK. Weitere Werte aus 0x20 (Bytes 2, 6, 10 bei W1) erst,
+  wenn mehr Logs ihre Bedeutung belegen.
+- Einheiten: Kältemitteldruck bar. Durchfluss: 0x62 Byte 9–10
   liefert l/min ×10 (Register-Beschreibungen der Daikin-Geräte; echter ERGA-E-Frame 14,8 l/min ≈ CAN
   868 L/h an derselben Anlage); die Integration rechnet in L/h um (×60), gleiche Einheit wie der
   CAN-Durchfluss, die Leistungsformel bleibt dieselbe. Das Display der HPSU zeigt den RoCon-Wert
@@ -353,8 +360,32 @@ testbar.
   Im Protokoll S hat ein Zusatzregister die in der Bestandsaufnahme gemessene Antwortlänge (der
   Parser kennt sonst nur die Längen der Tabellenregister); ohne gültige gemessene Länge wird es nicht
   abgefragt.
-- Berechnet: thermische Leistung roh/geglättet, Spreizung roh/geglättet, Unterkühlung und
-  Heißgas-Überhitzung (nur im Heizbetrieb mit laufendem Verdichter, je neuem Außengeräte-Frame).
+- Kältemitteldruck (0x20 Byte 14–15) und seine Rollen:
+  - Der Sensor sitzt an einer festen Stelle des Kältekreises. Je Außengerät hält das Profil fest,
+    auf welcher Seite er beim Heizen liegt (`pressure_side_heating`: `high` oder `low`); nur durch
+    Logs belegt (RRLQ006CAV3, RRLQ008CAV3: `high`; ERLQ016CAW1, RRLQ011CAW1: `low`). Ohne belegte
+    Seite gibt es keine Druck-Entities und nichts daraus.
+  - Beim Abtauen und Kühlen (4-Wege-Ventil umgeschaltet) tauscht die Stelle ihre Rolle; bei
+    stehendem Verdichter gleichen sich die Drücke an (keine Rolle).
+  - Entities (alle standardmäßig aktiv, wo die Seite belegt ist):
+    | Schlüssel | Name | Wert |
+    |---|---|---|
+    | `refrigerant_pressure` | Kältemitteldruck | immer der Sensor |
+    | `saturation_temp` | Sättigungstemperatur | immer, aus dem Sensor |
+    | `refrigerant_high_pressure` | Kältemittel-Hochdruck | der Sensor, solange er auf der Hochdruckseite liegt, sonst unbekannt |
+    | `condensing_temp` | Kondensationstemperatur | Sättigung dazu, sonst unbekannt |
+    | `refrigerant_low_pressure` | Kältemittel-Niederdruck | der Sensor, solange er auf der Niederdruckseite liegt, sonst unbekannt |
+    | `evaporating_temp` | Verdampfungstemperatur | Sättigung dazu, sonst unbekannt |
+  - Rolle: Verdichter läuft (`inv_freq` > 0), kein Druckausgleich (`press_eq` aus), Zustand aus
+    4-Wege-Ventil bzw. Abtau-Bit (Heizen/Warmwasser = normal, Abtauen/Kühlen = umgekehrt). Fehlt
+    einer der Werte, ist die Rolle unbekannt. Nach jedem Wechsel (Verdichter, 4-Wege-Ventil,
+    Abtau-Bit) gilt die neue Rolle erst ab dem ersten neuen Außengeräte-Frame (das Außengerät
+    aktualisiert alle ~15 s bei CAV3, ~26 s bei W1, dazwischen wiederholt das Innengerät den alten
+    Frame); bis dahin unbekannt. Keine feste Wartezeit: die umgekehrte Phase dauert nur 1–5 min.
+- Berechnet: thermische Leistung roh/geglättet, Spreizung roh/geglättet; Unterkühlung und
+  Heißgas-Überhitzung nur bei `pressure_side_heating: high`, im Heizbetrieb bzw. Warmwasser mit
+  laufendem Verdichter, je neuem Außengeräte-Frame (der Flüssigkeitsfühler sitzt am
+  Innen-Wärmetauscher, der nur dann Kondensator ist); sonst unbekannt. Bei `low` gibt es sie nicht.
 
 ### 6.2.1 Bestandsaufnahme der UART-Register und Gerätedaten
 
@@ -947,6 +978,7 @@ Tests und Frontend-Build.
 | Inhalt einer Aufzeichnung | Heizen, WW und Abtauen während der Aufnahme gezählt (`contents`); „TX / Master“ ja/nein; beides in Liste und Datei (10.2) |
 | Zusatzregister | in der Langzeitaufzeichnung alle UART-Register mit gültiger Antwort der Bestandsaufnahme, die nicht regulär laufen, 1/min im selben Planer, dekodiert soweit bekannt; nur UART, keine Bestandsaufnahme beim CAN (6.2, 10.2) |
 | CAN-Senden im Debugger | nur Leseanfragen, nur Entwicklungsinstanz (HA-Version mit `dev`), über die Warteschlange des Planers (10.3) |
+| Kältemitteldruck | Druckseite je Außengerät nur aus Logs; neutral (Druck, Sättigung) immer, Rollen (Hoch-/Niederdruck, Kondensation/Verdampfung) nur solange gültig, sonst unbekannt; neue Rolle ab dem ersten neuen Außengeräte-Frame; ohne belegte Seite kein Druck (6.2) |
 | Softwarestand Regler | per CAN `FA 01 99`/`01 9A`/`02 4B` am Regler, stündlich, Diagnose-Entity, Kopf der Aufzeichnung (6.1) |
 
 ## 14. Umsetzung in Teilen (je Teil eine Session)

@@ -888,8 +888,6 @@
         'supply_setpoint',
         't_liq',
         'temp_after_compr',
-        'tgt_cond_temp',
-        'tgt_evap_temp',
         'thermostat',
         'tr',
         'tv',

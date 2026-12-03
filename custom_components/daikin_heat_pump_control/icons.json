@@ -263,6 +263,9 @@
       "circulation_pump": {
         "default": "mdi:pump"
       },
+      "condensing_temp": {
+        "default": "mdi:thermometer-high"
+      },
       "controller_software": {
         "default": "mdi:chip"
       },
@@ -275,9 +278,6 @@
       "dhw_temp": {
         "default": "mdi:water-boiler"
       },
-      "discharge_pressure": {
-        "default": "mdi:gauge-full"
-      },
       "discharge_superheat": {
         "default": "mdi:thermometer-plus"
       },
@@ -289,6 +289,9 @@
       },
       "esphome_version": {
         "default": "mdi:chip"
+      },
+      "evaporating_temp": {
+        "default": "mdi:thermometer-low"
       },
       "exch_temp": {
         "default": "mdi:radiator"
@@ -362,6 +365,12 @@
       },
       "outdoor_temp": {
         "default": "mdi:sun-thermometer-outline"
+      },
+      "refrigerant_high_pressure": {
+        "default": "mdi:gauge-full"
+      },
+      "refrigerant_low_pressure": {
+        "default": "mdi:gauge-low"
       },
       "refrigerant_pressure": {
         "default": "mdi:gauge"

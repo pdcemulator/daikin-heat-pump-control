@@ -521,14 +521,14 @@ async def test_options(hass: HomeAssistant, uart_esp: SimulatedEsp) -> None:
         {
             "uart": {"uart_protocol": "s"},
             "instances": {},
-            "devices": {"outdoor_unit": "ERGA04EAV3", "indoor_unit": "141575-01"},
+            "devices": {"outdoor_unit": "ERGA04EAV3", "indoor_unit": "141575"},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert entry.options == {
         "outdoor_unit": "ERGA04EAV3",
-        "indoor_unit": "141575-01",
+        "indoor_unit": "141575",
         "uart_protocol": "s",
         "preferred_master": False,
     }
