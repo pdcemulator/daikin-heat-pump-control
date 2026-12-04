@@ -66,6 +66,7 @@ INDOOR_UNITS: Final[tuple[IndoorUnit, ...]] = (
         type="308 H/C DB",
         generation="HPSU compact V5",
         tank_litres=294,
+        protocol="i",
     ),
     IndoorUnit(
         model="141575",

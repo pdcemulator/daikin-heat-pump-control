@@ -405,7 +405,8 @@ verwendet, wenn eingeschickte Logs sie belegen.
     (`RHSX08P50D`, `EHSX16P50BB`); beschriftet mit Marke, Generation, Ausführung, Speicher und
     Schlüssel. Aufgenommen werden nur Geräte, deren Typenschild vorliegt; Generationen laut den
     Rotex-Handbüchern. Je Gerät optional das UART-Protokoll (`i`/`s`), sobald Logs des Geräts es
-    belegen (heute `141532` = I); es bestimmt das Protokoll (6.2). Sonst steuert das Innengerät
+    belegen (heute I: `141532`, `141533`, `141574-01`, `141575-01`, `EHSX16P50BB`); es bestimmt das
+    Protokoll (6.2). Sonst steuert das Innengerät
     nichts; es steht in Diagnose und Log-Kopf (mit Beschriftung, `indoor_unit_protocol`).
   - Außengerät `outdoor_unit` (die Auswahl, nach der sich das UART-Profil richtet): mit UART Pflicht,
     ohne UART leer erlaubt und nur angezeigt.

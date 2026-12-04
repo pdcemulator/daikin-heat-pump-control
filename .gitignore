@@ -14,5 +14,6 @@ esphome/secrets.yaml
 .venv/
 AGENTS.md
 design/review-later.md
+data/
 data/devices/
 data/uart-findings.md
