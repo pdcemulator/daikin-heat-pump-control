@@ -203,5 +203,10 @@
   },
   "short": {
     "hot_water": "Hot water"
+  },
+  "action": {
+    "dhw_run": "Make hot water",
+    "dhw_run_started": "Hot water is being made",
+    "dhw_run_failed": "Make hot water failed"
   }
 }

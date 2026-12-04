@@ -29,11 +29,11 @@ var e = globalThis, t = e.ShadowRoot && (e.ShadyCSS === void 0 || e.ShadyCSS.nat
 	let t = "";
 	for (let n of e.cssRules) t += n.cssText;
 	return a(t);
-})(e) : e, { is: l, defineProperty: u, getOwnPropertyDescriptor: d, getOwnPropertyNames: f, getOwnPropertySymbols: ee, getPrototypeOf: te } = Object, ne = globalThis, re = ne.trustedTypes, ie = re ? re.emptyScript : "", ae = ne.reactiveElementPolyfillSupport, p = (e, t) => e, m = {
+})(e) : e, { is: l, defineProperty: u, getOwnPropertyDescriptor: d, getOwnPropertyNames: ee, getOwnPropertySymbols: f, getPrototypeOf: te } = Object, p = globalThis, ne = p.trustedTypes, re = ne ? ne.emptyScript : "", ie = p.reactiveElementPolyfillSupport, m = (e, t) => e, h = {
 	toAttribute(e, t) {
 		switch (t) {
 			case Boolean:
-				e = e ? ie : null;
+				e = e ? re : null;
 				break;
 			case Object:
 			case Array: e = e == null ? e : JSON.stringify(e);
@@ -58,23 +58,23 @@ var e = globalThis, t = e.ShadowRoot && (e.ShadyCSS === void 0 || e.ShadyCSS.nat
 		}
 		return n;
 	}
-}, oe = (e, t) => !l(e, t), se = {
+}, ae = (e, t) => !l(e, t), oe = {
 	attribute: !0,
 	type: String,
-	converter: m,
+	converter: h,
 	reflect: !1,
 	useDefault: !1,
-	hasChanged: oe
+	hasChanged: ae
 };
-Symbol.metadata ??= Symbol("metadata"), ne.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
-var h = class extends HTMLElement {
+Symbol.metadata ??= Symbol("metadata"), p.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
+var g = class extends HTMLElement {
 	static addInitializer(e) {
 		this._$Ei(), (this.l ??= []).push(e);
 	}
 	static get observedAttributes() {
 		return this.finalize(), this._$Eh && [...this._$Eh.keys()];
 	}
-	static createProperty(e, t = se) {
+	static createProperty(e, t = oe) {
 		if (t.state && (t.attribute = !1), this._$Ei(), this.prototype.hasOwnProperty(e) && ((t = Object.create(t)).wrapped = !0), this.elementProperties.set(e, t), !t.noAccessor) {
 			let n = Symbol(), r = this.getPropertyDescriptor(e, n, t);
 			r !== void 0 && u(this.prototype, e, r);
@@ -100,17 +100,17 @@ var h = class extends HTMLElement {
 		};
 	}
 	static getPropertyOptions(e) {
-		return this.elementProperties.get(e) ?? se;
+		return this.elementProperties.get(e) ?? oe;
 	}
 	static _$Ei() {
-		if (this.hasOwnProperty(p("elementProperties"))) return;
+		if (this.hasOwnProperty(m("elementProperties"))) return;
 		let e = te(this);
 		e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
 	}
 	static finalize() {
-		if (this.hasOwnProperty(p("finalized"))) return;
-		if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(p("properties"))) {
-			let e = this.properties, t = [...f(e), ...ee(e)];
+		if (this.hasOwnProperty(m("finalized"))) return;
+		if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(m("properties"))) {
+			let e = this.properties, t = [...ee(e), ...f(e)];
 			for (let n of t) this.createProperty(n, e[n]);
 		}
 		let e = this[Symbol.metadata];
@@ -171,14 +171,14 @@ var h = class extends HTMLElement {
 	_$ET(e, t) {
 		let n = this.constructor.elementProperties.get(e), r = this.constructor._$Eu(e, n);
 		if (r !== void 0 && !0 === n.reflect) {
-			let i = (n.converter?.toAttribute === void 0 ? m : n.converter).toAttribute(t, n.type);
+			let i = (n.converter?.toAttribute === void 0 ? h : n.converter).toAttribute(t, n.type);
 			this._$Em = e, i == null ? this.removeAttribute(r) : this.setAttribute(r, i), this._$Em = null;
 		}
 	}
 	_$AK(e, t) {
 		let n = this.constructor, r = n._$Eh.get(e);
 		if (r !== void 0 && this._$Em !== r) {
-			let e = n.getPropertyOptions(r), i = typeof e.converter == "function" ? { fromAttribute: e.converter } : e.converter?.fromAttribute === void 0 ? m : e.converter;
+			let e = n.getPropertyOptions(r), i = typeof e.converter == "function" ? { fromAttribute: e.converter } : e.converter?.fromAttribute === void 0 ? h : e.converter;
 			this._$Em = r;
 			let a = i.fromAttribute(t, e.type);
 			this[r] = a ?? this._$Ej?.get(r) ?? a, this._$Em = null;
@@ -187,7 +187,7 @@ var h = class extends HTMLElement {
 	requestUpdate(e, t, n, r = !1, i) {
 		if (e !== void 0) {
 			let a = this.constructor;
-			if (!1 === r && (i = this[e]), n ??= a.getPropertyOptions(e), !((n.hasChanged ?? oe)(i, t) || n.useDefault && n.reflect && i === this._$Ej?.get(e) && !this.hasAttribute(a._$Eu(e, n)))) return;
+			if (!1 === r && (i = this[e]), n ??= a.getPropertyOptions(e), !((n.hasChanged ?? ae)(i, t) || n.useDefault && n.reflect && i === this._$Ej?.get(e) && !this.hasAttribute(a._$Eu(e, n)))) return;
 			this.C(e, t, n);
 		}
 		!1 === this.isUpdatePending && (this._$ES = this._$EP());
@@ -251,9 +251,9 @@ var h = class extends HTMLElement {
 	updated(e) {}
 	firstUpdated(e) {}
 };
-h.elementStyles = [], h.shadowRootOptions = { mode: "open" }, h[p("elementProperties")] = /* @__PURE__ */ new Map(), h[p("finalized")] = /* @__PURE__ */ new Map(), ae?.({ ReactiveElement: h }), (ne.reactiveElementVersions ??= []).push("2.1.2");
+g.elementStyles = [], g.shadowRootOptions = { mode: "open" }, g[m("elementProperties")] = /* @__PURE__ */ new Map(), g[m("finalized")] = /* @__PURE__ */ new Map(), ie?.({ ReactiveElement: g }), (p.reactiveElementVersions ??= []).push("2.1.2");
 // node_modules/lit-html/lit-html.js
-var ce = globalThis, le = (e) => e, g = ce.trustedTypes, ue = g ? g.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, de = "$lit$", _ = `lit$${Math.random().toFixed(9).slice(2)}$`, fe = "?" + _, pe = `<${fe}>`, v = document, y = () => v.createComment(""), b = (e) => e === null || typeof e != "object" && typeof e != "function", me = Array.isArray, he = (e) => me(e) || typeof e?.[Symbol.iterator] == "function", ge = "[ 	\n\f\r]", x = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, _e = /-->/g, ve = />/g, S = RegExp(`>|${ge}(?:([^\\s"'>=/]+)(${ge}*=${ge}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), ye = /'/g, be = /"/g, xe = /^(?:script|style|textarea|title)$/i, C = ((e) => (t, ...n) => ({
+var se = globalThis, ce = (e) => e, le = se.trustedTypes, ue = le ? le.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, de = "$lit$", _ = `lit$${Math.random().toFixed(9).slice(2)}$`, fe = "?" + _, pe = `<${fe}>`, v = document, y = () => v.createComment(""), b = (e) => e === null || typeof e != "object" && typeof e != "function", me = Array.isArray, he = (e) => me(e) || typeof e?.[Symbol.iterator] == "function", ge = "[ 	\n\f\r]", x = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, _e = /-->/g, ve = />/g, S = RegExp(`>|${ge}(?:([^\\s"'>=/]+)(${ge}*=${ge}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), ye = /'/g, be = /"/g, xe = /^(?:script|style|textarea|title)$/i, C = ((e) => (t, ...n) => ({
 	_$litType$: e,
 	strings: t,
 	values: n
@@ -298,7 +298,7 @@ var we = (e, t) => {
 				if (xe.test(i.tagName)) {
 					let e = i.textContent.split(_), t = e.length - 1;
 					if (t > 0) {
-						i.textContent = g ? g.emptyScript : "";
+						i.textContent = le ? le.emptyScript : "";
 						for (let n = 0; n < t; n++) i.append(e[n], y()), E.nextNode(), c.push({
 							type: 2,
 							index: ++a
@@ -408,8 +408,8 @@ var Ee = class {
 	}
 	_$AR(e = this._$AA.nextSibling, t) {
 		for (this._$AP?.(!1, !0, t); e !== this._$AB;) {
-			let t = le(e).nextSibling;
-			le(e).remove(), e = t;
+			let t = ce(e).nextSibling;
+			ce(e).remove(), e = t;
 		}
 	}
 	setConnected(e) {
@@ -474,7 +474,7 @@ var Ee = class {
 		D(this, e);
 	}
 };
-(0, ce.litHtmlPolyfillSupport)?.(Te, De), (ce.litHtmlVersions ??= []).push("3.3.3");
+(0, se.litHtmlPolyfillSupport)?.(Te, De), (se.litHtmlVersions ??= []).push("3.3.3");
 var Me = (e, t, n) => {
 	let r = n?.renderBefore ?? t, i = r._$litPart$;
 	if (i === void 0) {
@@ -482,7 +482,7 @@ var Me = (e, t, n) => {
 		r._$litPart$ = i = new De(t.insertBefore(y(), e), e, void 0, n ?? {});
 	}
 	return i._$AI(e), i;
-}, Ne = globalThis, k = class extends h {
+}, Ne = globalThis, k = class extends g {
 	constructor() {
 		super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
 	}
@@ -509,9 +509,9 @@ k._$litElement$ = !0, k.finalized = !0, Ne.litElementHydrateSupport?.({ LitEleme
 var Pe = {
 	attribute: !0,
 	type: String,
-	converter: m,
+	converter: h,
 	reflect: !1,
-	hasChanged: oe
+	hasChanged: ae
 }, Fe = (e = Pe, t, n) => {
 	let { kind: r, metadata: i } = n, a = globalThis.litPropertyMetadata.get(i);
 	if (a === void 0 && globalThis.litPropertyMetadata.set(i, a = /* @__PURE__ */ new Map()), r === "setter" && ((e = Object.create(e)).wrapped = !0), a.set(n.name, e), r === "accessor") {
@@ -935,7 +935,12 @@ var Ye = {
 		device_controller: "Regler",
 		recording_extra: "+ {count} Zusatzregister (1/min)"
 	},
-	short: { hot_water: "Warmwasser" }
+	short: { hot_water: "Warmwasser" },
+	action: {
+		dhw_run: "Warmwasser bereiten",
+		dhw_run_started: "Warmwasser wird bereitet",
+		dhw_run_failed: "Warmwasser bereiten fehlgeschlagen"
+	}
 }, Xe = {
 	label: {
 		temperature_outside: "TA",
@@ -1139,7 +1144,12 @@ var Ye = {
 		device_controller: "Controller",
 		recording_extra: "+ {count} extra registers (1/min)"
 	},
-	short: { hot_water: "Hot water" }
+	short: { hot_water: "Hot water" },
+	action: {
+		dhw_run: "Make hot water",
+		dhw_run_started: "Hot water is being made",
+		dhw_run_failed: "Make hot water failed"
+	}
 }, Ze = {
 	de: Ye,
 	en: Xe,
@@ -1346,7 +1356,12 @@ var Ye = {
 			device_controller: "Régulateur",
 			recording_extra: "+ {count} registres supplémentaires (1/min)"
 		},
-		short: { hot_water: "Eau chaude" }
+		short: { hot_water: "Eau chaude" },
+		action: {
+			dhw_run: "Préparer l'eau chaude",
+			dhw_run_started: "Eau chaude en préparation",
+			dhw_run_failed: "Échec de la préparation de l'eau chaude"
+		}
 	},
 	it: {
 		label: {
@@ -1551,7 +1566,12 @@ var Ye = {
 			device_controller: "Regolatore",
 			recording_extra: "+ {count} registri aggiuntivi (1/min)"
 		},
-		short: { hot_water: "Acqua calda" }
+		short: { hot_water: "Acqua calda" },
+		action: {
+			dhw_run: "Prepara acqua calda",
+			dhw_run_started: "Preparazione dell'acqua calda avviata",
+			dhw_run_failed: "Preparazione dell'acqua calda non riuscita"
+		}
 	}
 };
 function I(e) {
@@ -1660,7 +1680,7 @@ async function tt() {
 		entities: []
 	}))?.constructor.getConfigElement?.();
 }
-var z = class extends k {
+var nt = class extends k {
 	constructor(...e) {
 		super(...e), this.config = {}, this.formReady = !1;
 	}
@@ -1731,29 +1751,29 @@ var z = class extends k {
   `;
 	}
 };
-P([A({ attribute: !1 })], z.prototype, "hass", void 0), P([A({ attribute: !1 })], z.prototype, "config", void 0), P([j()], z.prototype, "formReady", void 0);
+P([A({ attribute: !1 })], nt.prototype, "hass", void 0), P([A({ attribute: !1 })], nt.prototype, "config", void 0), P([j()], nt.prototype, "formReady", void 0);
 // src/format.ts
-var nt = /* @__PURE__ */ new Set([
+var rt = /* @__PURE__ */ new Set([
 	"sensor",
 	"number",
 	"input_number"
-]), rt = (e) => e === "unknown" || e === "unavailable";
-function it(e) {
-	if (!e || rt(e.state) || e.state.trim() === "") return;
+]), it = (e) => e === "unknown" || e === "unavailable";
+function at(e) {
+	if (!e || it(e.state) || e.state.trim() === "") return;
 	let t = Number(e.state);
 	return Number.isFinite(t) ? t : void 0;
 }
-function at(e, t, n) {
+function ot(e, t, n) {
 	let r = e.locale?.language ?? e.language;
-	if (rt(t.state)) return n.dashUnknown ? {
+	if (it(t.state)) return n.dashUnknown ? {
 		text: "---",
 		state: "normal"
 	} : {
 		text: L(r, "state.unavailable"),
 		state: "unavailable"
 	};
-	let i = t.entity_id.split(".")[0] ?? "", a = it(t);
-	if (a !== void 0 && nt.has(i)) {
+	let i = t.entity_id.split(".")[0] ?? "", a = at(t);
+	if (a !== void 0 && rt.has(i)) {
 		let e = new Intl.NumberFormat(r, {
 			minimumFractionDigits: n.digits,
 			maximumFractionDigits: n.digits
@@ -1772,11 +1792,11 @@ function at(e, t, n) {
 		state: "normal"
 	};
 }
-function ot(e) {
+function st(e) {
 	return e.search(/[,.]\d/);
 }
 // src/matrix.ts
-var st = [
+var ct = [
 	1,
 	0,
 	0,
@@ -1784,7 +1804,7 @@ var st = [
 	0,
 	0
 ];
-function B(e, t) {
+function z(e, t) {
 	return [
 		e[0] * t[0] + e[2] * t[1],
 		e[1] * t[0] + e[3] * t[1],
@@ -1794,7 +1814,7 @@ function B(e, t) {
 		e[1] * t[4] + e[3] * t[5] + e[5]
 	];
 }
-function ct(e) {
+function lt(e) {
 	let t = e[0] * e[3] - e[1] * e[2];
 	return [
 		e[3] / t,
@@ -1805,14 +1825,14 @@ function ct(e) {
 		(e[1] * e[4] - e[0] * e[5]) / t
 	];
 }
-function lt(e, t, n) {
+function ut(e, t, n) {
 	return [e[0] * t + e[2] * n + e[4], e[1] * t + e[3] * n + e[5]];
 }
-function ut(e) {
-	let t = st;
+function dt(e) {
+	let t = ct;
 	if (!e) return t;
 	for (let [, n, r] of e.matchAll(/(\w+)\s*\(([^)]*)\)/g)) {
-		let e = (r ?? "").split(/[\s,]+/).filter((e) => e !== "").map(Number), i = st;
+		let e = (r ?? "").split(/[\s,]+/).filter((e) => e !== "").map(Number), i = ct;
 		switch (n) {
 			case "translate":
 				i = [
@@ -1836,7 +1856,7 @@ function ut(e) {
 				break;
 			case "rotate": {
 				let t = (e[0] ?? 0) * Math.PI / 180, n = Math.cos(t), r = Math.sin(t), [a = 0, o = 0] = [e[1], e[2]];
-				i = B(B([
+				i = z(z([
 					1,
 					0,
 					0,
@@ -1862,100 +1882,100 @@ function ut(e) {
 			}
 			case "matrix": e.length === 6 && (i = e);
 		}
-		t = B(t, i);
+		t = z(t, i);
 	}
 	return t;
 }
-function dt(e, t) {
+function ft(e, t) {
 	let n = [];
 	for (let r = e; r && r !== t;) n.unshift(r), r = r.parentElement;
-	return n.reduce((e, t) => B(e, ut(t.getAttribute("transform"))), st);
+	return n.reduce((e, t) => z(e, dt(t.getAttribute("transform"))), ct);
 }
 // src/values.ts
-var V = { framed: !0 }, ft = [
+var B = { framed: !0 }, pt = [
 	{
 		id: "TA",
-		...V
+		...B
 	},
 	{
 		id: "TA2",
-		...V
+		...B
 	},
 	{
 		id: "EEV",
-		...V
+		...B
 	},
 	{
 		id: "Kondensat",
-		...V
+		...B
 	},
 	{
 		id: "Umwaelzpumpe",
-		...V
+		...B
 	},
 	{
 		id: "Durchfluss",
-		...V
+		...B
 	},
 	{
 		id: "Ruecklauf",
-		...V
+		...B
 	},
 	{
 		id: "Verdampfer",
-		...V
+		...B
 	},
 	{
 		id: "hot_gas",
-		...V
+		...B
 	},
 	{
 		id: "Kondensation",
-		...V
+		...B
 	},
 	{
 		id: "hot_gas_condenser",
-		...V
+		...B
 	},
 	{
 		id: "Spreizung",
-		...V
+		...B
 	},
 	{
 		id: "Vorlauf",
-		...V
+		...B
 	},
 	{
 		id: "Vorlauf-Soll",
-		...V
+		...B
 	},
 	{
 		id: "Druck",
-		...V
+		...B
 	},
 	{
 		id: "Vorlauf-BH",
-		...V
+		...B
 	},
 	{
 		id: "Luefter",
-		...V
+		...B
 	},
 	{
 		id: "Verdichter",
-		...V
+		...B
 	},
 	{
 		id: "Speicher",
-		...V
+		...B
 	},
 	{
 		id: "Speicher-Soll",
-		...V
+		...B
 	},
 	{
 		id: "buh",
-		...V
+		...B
 	},
 	{
 		id: "DHW-Valve",
@@ -1967,67 +1987,71 @@ var V = { framed: !0 }, ft = [
 	},
 	{
 		id: "Info",
-		...V,
+		...B,
 		fontSize: 40,
 		alignLeft: !0,
 		info: !0
 	}
-], H = { digits: 1 }, U = { digits: 0 }, pt = {
+], V = { digits: 1 }, H = { digits: 0 }, mt = {
 	digits: 1,
 	dashUnknown: !0
-}, mt = {
+}, ht = {
 	digits: 1,
 	hideUnknown: !0
-}, ht = {
-	temperature_outside: H,
-	ta2: H,
-	expansion_valve: U,
-	liquid_temperature: H,
-	subcooling: pt,
-	circulation_pump: U,
-	flow_rate: U,
-	tr: H,
-	evaporator_temperature: H,
-	hot_gas_temperature: H,
-	discharge_superheat: pt,
-	evaporating_temperature: mt,
-	refrigerant_low_pressure: mt,
-	hot_gas_condenser: H,
-	condensing_temperature: mt,
-	refrigerant_high_pressure: mt,
-	temperature_spread: H,
-	tv: H,
-	target_supply_temperature: H,
-	water_pressure: H,
-	tvbh: H,
-	tv_uart: H,
-	tr_uart: H,
-	tvbh_uart: H,
-	fan_speed: U,
-	compressor_speed: U,
-	hot_water_temperature: H,
-	hot_water_setpoint: H,
-	backup_heater_power: U,
-	dhw_mixer_position: U,
-	bypass_valve: U,
-	error_code: H,
-	operating_mode: H,
+}, gt = {
+	temperature_outside: V,
+	ta2: V,
+	expansion_valve: H,
+	liquid_temperature: V,
+	subcooling: mt,
+	circulation_pump: H,
+	flow_rate: H,
+	tr: V,
+	evaporator_temperature: V,
+	hot_gas_temperature: V,
+	discharge_superheat: mt,
+	evaporating_temperature: ht,
+	refrigerant_low_pressure: ht,
+	hot_gas_condenser: V,
+	condensing_temperature: ht,
+	refrigerant_high_pressure: ht,
+	temperature_spread: V,
+	tv: V,
+	target_supply_temperature: V,
+	water_pressure: V,
+	tvbh: V,
+	tv_uart: V,
+	tr_uart: V,
+	tvbh_uart: V,
+	fan_speed: H,
+	compressor_speed: H,
+	hot_water_temperature: V,
+	hot_water_setpoint: V,
+	backup_heater_power: H,
+	dhw_mixer_position: H,
+	bypass_valve: H,
+	error_code: V,
+	operating_mode: V,
 	mode_of_operating: {
-		...H,
+		...V,
 		short: { hot_water: "hot_water" }
 	},
-	thermal_power: H,
-	electric_power: H,
-	cop: H,
-	room_temperature: H,
-	room_setpoint: H
-}, gt = "http://www.w3.org/2000/svg", W = (e, t) => parseFloat(e.getAttribute(t) ?? "0") || 0, _t = (e, t = {}) => {
-	let n = document.createElementNS(gt, e);
+	thermal_power: V,
+	electric_power: V,
+	cop: V,
+	room_temperature: V,
+	room_setpoint: V,
+	dhw_run: {
+		digits: 0,
+		press: !0
+	}
+}, _t = "http://www.w3.org/2000/svg", U = (e, t) => parseFloat(e.getAttribute(t) ?? "0") || 0, vt = (e, t = {}) => {
+	let n = document.createElementNS(_t, e);
 	for (let [e, r] of Object.entries(t)) n.setAttribute(e, r);
 	return n;
-}, G = (e, t, n) => {
+}, W = (e, t, n) => {
 	e.getAttribute(t) !== n && e.setAttribute(t, n);
-}, vt = (e, t) => {
+}, G = (e, t) => {
 	e.hasAttribute(t) && e.removeAttribute(t);
 }, yt = (e, t, n) => {
 	e.style.getPropertyValue(t) !== n && e.style.setProperty(t, n);
@@ -2058,7 +2082,7 @@ var V = { framed: !0 }, ft = [
 		let r = new DOMParser().parseFromString(e, "image/svg+xml").documentElement;
 		if (r.tagName.toLowerCase() !== "svg") throw Error("Not an SVG layout");
 		this.svg = document.importNode(r, !0), this.svg.setAttribute("preserveAspectRatio", "xMidYMid meet"), this.svg.setAttribute("data-animations", t.animations === !1 ? "off" : "on"), this.style = this.layoutStyle(t), this.runMap = St(this.svg, "data-run-map"), this.tempVars = St(this.svg, "data-temp-vars"), this.reverse = Ct(this.svg, "data-reverse");
-		for (let e of ft) {
+		for (let e of pt) {
 			let t = this.find(e.id);
 			t && this.groups.push(this.buildGroup(e, t));
 		}
@@ -2090,16 +2114,16 @@ var V = { framed: !0 }, ft = [
 		e.setAttribute("fill", t), e.setAttribute("stroke", this.style.stroke ?? "#000000"), e.setAttribute("stroke-width", this.style.strokeWidth ?? "2px"), this.style.radius !== void 0 && (e.setAttribute("rx", this.style.radius), e.setAttribute("ry", this.style.radius));
 	}
 	buildGroup(e, t) {
-		let n = [...t.querySelectorAll("rect")], r = t.querySelector("rect[data-label]"), i = n.filter((e) => e.hasAttribute("data-value") || /_val(ue)?$/.test(e.id)).sort((e, t) => W(e, "y") - W(t, "y")), a = Math.min(...n.map((e) => W(e, "y"))), o = parseFloat(this.style.radius ?? "0") > 0, s = this.style.fill ?? "none", c = {
+		let n = [...t.querySelectorAll("rect")], r = t.querySelector("rect[data-label]"), i = n.filter((e) => e.hasAttribute("data-value") || /_val(ue)?$/.test(e.id)).sort((e, t) => U(e, "y") - U(t, "y")), a = Math.min(...n.map((e) => U(e, "y"))), o = parseFloat(this.style.radius ?? "0") > 0, s = this.style.fill ?? "none", c = {
 			spec: e,
 			element: t,
 			top: a,
-			slots: i.map((e) => W(e, "y")),
+			slots: i.map((e) => U(e, "y")),
 			rows: [],
 			hasLabel: r !== null,
 			anchorRight: t.getAttribute("data-anchor") === "right",
-			left: Math.min(...n.map((e) => W(e, "x"))),
-			width: Math.max(...n.map((e) => W(e, "x") + W(e, "width"))) - Math.min(...n.map((e) => W(e, "x"))),
+			left: Math.min(...n.map((e) => U(e, "x"))),
+			width: Math.max(...n.map((e) => U(e, "x") + U(e, "width"))) - Math.min(...n.map((e) => U(e, "x"))),
 			leaders: [...this.svg.querySelectorAll(`path[data-box="${e.id}"]`)],
 			bottomLeaders: []
 		}, l = parseFloat(t.getAttribute("data-sep") ?? "");
@@ -2108,7 +2132,7 @@ var V = { framed: !0 }, ft = [
 		Number.isFinite(u) && (c.words = u);
 		let d = parseFloat(t.getAttribute("data-word-gap") ?? "");
 		if (Number.isFinite(d) && (c.wordGap = d), e.framed && o) {
-			let r = Math.min(...n.map((e) => W(e, "x"))), i = Math.max(...n.map((e) => W(e, "x") + W(e, "width"))), o = Math.max(...n.map((e) => W(e, "y") + W(e, "height"))), l = _t("rect", {
+			let r = Math.min(...n.map((e) => U(e, "x"))), i = Math.max(...n.map((e) => U(e, "x") + U(e, "width"))), o = Math.max(...n.map((e) => U(e, "y") + U(e, "height"))), l = vt("rect", {
 				id: `${e.id}_rect`,
 				x: String(r),
 				y: String(a),
@@ -2119,18 +2143,18 @@ var V = { framed: !0 }, ft = [
 		}
 		if (r) {
 			let e = this.createText(r, 35);
-			e.setAttribute("fill", this.style.label ?? "#808080"), e.setAttribute("x", String(W(r, "x") + W(r, "width") / 2)), e.setAttribute("y", String(W(r, "y") + W(r, "height") / 2 + 3)), e.setAttribute("text-anchor", "middle"), e.textContent = L(this.language, `label.${r.getAttribute("data-label") ?? ""}`), t.appendChild(e), c.frame ? r.remove() : this.boxStyle(r, s);
+			e.setAttribute("fill", this.style.label ?? "#808080"), e.setAttribute("x", String(U(r, "x") + U(r, "width") / 2)), e.setAttribute("y", String(U(r, "y") + U(r, "height") / 2 + 3)), e.setAttribute("text-anchor", "middle"), e.textContent = L(this.language, `label.${r.getAttribute("data-label") ?? ""}`), t.appendChild(e), c.frame ? r.remove() : this.boxStyle(r, s);
 		}
 		return i.forEach((n, i) => {
 			let a = {
 				value: n.getAttribute("data-value"),
 				reversed: n.getAttribute("data-value-reversed"),
 				rect: n,
-				height: W(n, "height")
+				height: U(n, "height")
 			};
-			e.framed && (c.frame ? (n.setAttribute("fill", "none"), n.setAttribute("stroke", "none"), (r || e.info || i > 0) && (a.divider = _t("line", {
-				x1: String(W(n, "x")),
-				x2: String(W(n, "x") + W(n, "width")),
+			e.framed && (c.frame ? (n.setAttribute("fill", "none"), n.setAttribute("stroke", "none"), (r || e.info || i > 0) && (a.divider = vt("line", {
+				x1: String(U(n, "x")),
+				x2: String(U(n, "x") + U(n, "width")),
 				stroke: this.style.stroke ?? "#000000",
 				"stroke-width": "1.5",
 				"stroke-opacity": "0.6"
@@ -2138,7 +2162,7 @@ var V = { framed: !0 }, ft = [
 		}), c.bottomLeaders = this.bottomLeaders(c), c;
 	}
 	bottomLeaders(e) {
-		let t = [...e.element.querySelectorAll("path[data-edge=\"bottom\"]")], n = e.leaders.filter((e) => e.getAttribute("data-edge") === "bottom"), r = dt(e.element, this.svg);
+		let t = [...e.element.querySelectorAll("path[data-edge=\"bottom\"]")], n = e.leaders.filter((e) => e.getAttribute("data-edge") === "bottom"), r = ft(e.element, this.svg);
 		return [...t, ...n].map((e) => {
 			let [n = 0, i = 0, a = 0, o = 0] = Tt(e.getAttribute("d") ?? ""), s = t.includes(e) ? [
 				1,
@@ -2147,17 +2171,17 @@ var V = { framed: !0 }, ft = [
 				1,
 				0,
 				0
-			] : B(ct(dt(e, this.svg)), r);
+			] : z(lt(ft(e, this.svg)), r);
 			return {
 				path: e,
-				start: lt(ct(s), n, i),
+				start: ut(lt(s), n, i),
 				end: `${a} ${o}`,
 				toPath: s
 			};
 		});
 	}
 	createText(e, t) {
-		let n = _t("text", {
+		let n = vt("text", {
 			"dominant-baseline": "middle",
 			"stroke-width": "1",
 			"font-size": String(t)
@@ -2173,13 +2197,13 @@ var V = { framed: !0 }, ft = [
 		this.updateRunMap(r), this.updateTempVars(r), this.updateValves(r);
 		for (let t of this.svg.querySelectorAll("[data-more-info]")) {
 			let r = n(t.getAttribute("data-more-info") ?? "");
-			r && e.states[r] ? (G(t, "data-entity", r), G(t, "cursor", "pointer")) : (vt(t, "data-entity"), vt(t, "cursor"));
+			r && e.states[r] ? (W(t, "data-entity", r), W(t, "cursor", "pointer")) : (G(t, "data-entity"), G(t, "cursor"));
 		}
 	}
 	updateGroup(e, t, n, r, i) {
 		let a = [];
 		for (let t of e.rows) {
-			let e = i && t.reversed ? t.reversed : t.value, n = e === null ? void 0 : r(e), o = n?.state === "unknown" && ht[e ?? ""]?.hideUnknown === !0;
+			let e = i && t.reversed ? t.reversed : t.value, n = e === null ? void 0 : r(e), o = n?.state === "unknown" && gt[e ?? ""]?.hideUnknown === !0;
 			e !== null && n && !o && a.push({
 				row: t,
 				value: e,
@@ -2187,8 +2211,8 @@ var V = { framed: !0 }, ft = [
 			});
 		}
 		if (e.spec.info) {
-			let e = n.info;
-			a = a.filter((t) => e.includes(t.value)).sort((t, n) => e.indexOf(t.value) - e.indexOf(n.value));
+			let e = n.info, t = (t) => gt[t]?.press ? e.length : e.indexOf(t);
+			a = a.filter((e) => t(e.value) >= 0).sort((e, n) => t(e.value) - t(n.value));
 		}
 		K(e.element, a.length > 0);
 		for (let t of e.leaders) K(t, a.length > 0);
@@ -2199,17 +2223,17 @@ var V = { framed: !0 }, ft = [
 		if (a.length === 0) return;
 		let o = e.top;
 		if (a.forEach(({ row: n, value: r, entity: i }, a) => {
-			let s = e.slots[a] ?? W(n.rect, "y");
-			if (G(n.rect, "y", String(s)), n.divider && (G(n.divider, "y1", String(s)), G(n.divider, "y2", String(s)), K(n.divider, a > 0 || e.hasLabel)), n.text && this.updateText(e, n, n.text, r, s, t, i), n.word) {
+			let s = e.slots[a] ?? U(n.rect, "y");
+			if (W(n.rect, "y", String(s)), n.divider && (W(n.divider, "y1", String(s)), W(n.divider, "y2", String(s)), K(n.divider, a > 0 || e.hasLabel)), n.text && this.updateText(e, n, n.text, r, s, t, i), n.word) {
 				let t = L(this.language, `row.${r}`);
-				n.word.textContent !== t && (n.word.textContent = t), G(n.word, "y", String(s + n.height / 2 + (e.spec.offset ?? 6)));
+				n.word.textContent !== t && (n.word.textContent = t), W(n.word, "y", String(s + n.height / 2 + (e.spec.offset ?? 6)));
 			}
 			o = s + n.height;
 		}), this.fitWords(e, a), e.frame) {
-			G(e.frame, "height", String(o - e.top));
+			W(e.frame, "height", String(o - e.top));
 			for (let t of e.bottomLeaders) {
-				let [e, n] = lt(t.toPath, t.start[0], o);
-				G(t.path, "d", `M${e.toFixed(2)} ${n.toFixed(2)} L${t.end}`);
+				let [e, n] = ut(t.toPath, t.start[0], o);
+				W(t.path, "d", `M${e.toFixed(2)} ${n.toFixed(2)} L${t.end}`);
 			}
 		}
 	}
@@ -2229,24 +2253,26 @@ var V = { framed: !0 }, ft = [
 		if (i === 0) return;
 		e.fitted = n;
 		let s = e.words - e.left, c = Math.ceil(s + i + e.wordGap + a + o + s), l = e.left + (e.anchorRight ? e.width - c : 0), u = String(l + s + i + e.wordGap + a);
-		e.frame && (G(e.frame, "x", String(l)), G(e.frame, "width", String(c)));
+		e.frame && (W(e.frame, "x", String(l)), W(e.frame, "width", String(c)));
 		for (let t of e.rows) {
-			if (G(t.rect, "x", String(l)), G(t.rect, "width", String(c)), t.divider && (G(t.divider, "x1", String(l)), G(t.divider, "x2", String(l + c))), t.word && G(t.word, "x", String(l + s)), !t.text) continue;
+			if (W(t.rect, "x", String(l)), W(t.rect, "width", String(c)), t.divider && (W(t.divider, "x1", String(l)), W(t.divider, "x2", String(l + c))), t.word && W(t.word, "x", String(l + s)), !t.text) continue;
 			let e = [...t.text.children];
-			if (e.length === 2) for (let t of e) G(t, "x", u);
-			else G(t.text, "x", u);
+			if (e.length === 2) for (let t of e) W(t, "x", u);
+			else W(t.text, "x", u);
 		}
 	}
 	updateText(e, t, n, r, i, a, o) {
-		let s = at(a, o, ht[r] ?? { digits: 1 }), c = s.state;
-		r === Dt && c === "normal" && o.state !== "no_error" && (c = "error");
-		let l = e.spec.info ? `${L(this.language, `info.${r}`)} ${s.text}` : s.text, u = c === "normal" ? e.separator : void 0;
-		this.setText(n, l, u);
-		let d = e.words !== void 0 && e.separator !== void 0 && (u === void 0 || ot(l) < 0), f = t.rect, ee = e.spec.alignLeft || f.getAttribute("data-align") === "left";
-		G(n, "x", String(d ? e.separator : ee ? W(f, "x") : W(f, "x") + W(f, "width") / 2)), G(n, "text-anchor", ee || d ? "start" : "middle"), G(n, "y", String(i + t.height / 2 + (e.spec.offset ?? 6))), G(n, "data-entity", o.entity_id), G(n, "cursor", "pointer"), G(n, "data-state", c), c === "normal" || !this.style.ownStates ? G(n, "fill", c === "normal" ? this.style.text ?? "currentColor" : c === "error" ? "red" : "orange") : vt(n, "fill");
+		let s = gt[r] ?? { digits: 1 }, c = ot(a, o, s), l = c.state;
+		s.press && o.state !== "unavailable" && (c.text = L(this.language, `action.${r}`), l = "action"), r === Dt && l === "normal" && o.state !== "no_error" && (l = "error");
+		let u = e.spec.info && !s.press ? `${L(this.language, `info.${r}`)} ${c.text}` : s.press && l !== "action" ? `${L(this.language, `action.${r}`)}: ${c.text}` : c.text, d = l === "normal" ? e.separator : void 0;
+		this.setText(n, u, d);
+		let ee = e.words !== void 0 && e.separator !== void 0 && (d === void 0 || st(u) < 0), f = t.rect, te = e.spec.alignLeft || f.getAttribute("data-align") === "left";
+		W(n, "x", String(ee ? e.separator : te ? U(f, "x") : U(f, "x") + U(f, "width") / 2)), W(n, "text-anchor", te || ee ? "start" : "middle"), W(n, "y", String(i + t.height / 2 + (e.spec.offset ?? 6))), s.press ? (G(n, "data-entity"), l === "action" ? (W(n, "data-press", o.entity_id), W(n, "data-action", r)) : G(n, "data-press")) : W(n, "data-entity", o.entity_id), W(n, "cursor", "pointer"), W(n, "data-state", l);
+		let p = l === "normal" || l === "action";
+		l === "normal" || !this.style.ownStates ? W(n, "fill", p ? this.style.text ?? "currentColor" : l === "error" ? "red" : "orange") : G(n, "fill");
 	}
 	setText(e, t, n) {
-		let r = n === void 0 ? -1 : ot(t), i = JSON.stringify([
+		let r = n === void 0 ? -1 : st(t), i = JSON.stringify([
 			t,
 			r,
 			n
@@ -2257,7 +2283,7 @@ var V = { framed: !0 }, ft = [
 			return;
 		}
 		let a = (t, n) => {
-			let r = _t("tspan", n);
+			let r = vt("tspan", n);
 			r.textContent = t, e.appendChild(r);
 		};
 		a(t.slice(0, r), {
@@ -2271,12 +2297,12 @@ var V = { framed: !0 }, ft = [
 	updateRunMap(e) {
 		for (let [t, n] of Object.entries(this.runMap)) {
 			let r = this.find(t);
-			r && G(r, "data-state", wt(n, e));
+			r && W(r, "data-state", wt(n, e));
 		}
 	}
 	updateTempVars(e) {
 		for (let [t, n] of Object.entries(this.tempVars)) {
-			let r = (Array.isArray(n.id) ? n.id : [n.id]).map((t) => it(e(t))).find((e) => e !== void 0);
+			let r = (Array.isArray(n.id) ? n.id : [n.id]).map((t) => at(e(t))).find((e) => e !== void 0);
 			if (r !== void 0 && n.max !== n.min) {
 				let e = Math.min(1, Math.max(0, (r - n.min) / (n.max - n.min)));
 				yt(this.svg, t, e.toFixed(3));
@@ -2284,7 +2310,7 @@ var V = { framed: !0 }, ft = [
 		}
 	}
 	updateValves(e) {
-		let t = (t) => Math.min(1, Math.max(0, (it(e(t)) ?? 0) / 100));
+		let t = (t) => Math.min(1, Math.max(0, (at(e(t)) ?? 0) / 100));
 		for (let [e, n, r, i] of [[
 			"dhw-flap",
 			"dhw-open-arrows",
@@ -2298,8 +2324,8 @@ var V = { framed: !0 }, ft = [
 		]]) {
 			let a = t(i), o = this.find(e);
 			if (o) {
-				let [e = "0", t = "0"] = (o.getAttribute("data-pivot") ?? "0 0").split(" "), n = W(o, "data-a0");
-				G(o, "transform", `rotate(${n + (W(o, "data-a1") - n) * a} ${e} ${t})`);
+				let [e = "0", t = "0"] = (o.getAttribute("data-pivot") ?? "0 0").split(" "), n = U(o, "data-a0");
+				W(o, "transform", `rotate(${n + (U(o, "data-a1") - n) * a} ${e} ${t})`);
 			}
 			let s = this.find(n), c = this.find(r);
 			s && yt(s, "opacity", String(a)), c && yt(c, "opacity", String(1 - a));
@@ -2317,7 +2343,7 @@ function At(e) {
 		return t.text();
 	}), t.catch(() => Ot.delete(e)), Ot.set(e, t)), t;
 }
-var jt = 500, J = class extends k {
+var jt = 500, J = class e extends k {
 	constructor(...e) {
 		super(...e), this.appearance = {}, this.claimError = !1;
 	}
@@ -2394,17 +2420,65 @@ var jt = 500, J = class extends k {
 		this.schema && this.schemaKey === t || (this.schema = new Et(this.source.text, this.appearance, this.language), this.schemaKey = t, e.replaceChildren(this.schema.svg)), this.schema.update(this.hass, this.data);
 	}
 	onClick(e) {
-		let t = (e.target?.closest?.("[data-entity]"))?.getAttribute("data-entity");
-		t && this.dispatchEvent(new CustomEvent("hass-more-info", {
-			detail: { entityId: t },
+		let t = e.target?.closest?.("[data-press]");
+		if (t) {
+			this.onPressClick(t.getAttribute("data-press") ?? "", t.getAttribute("data-action") ?? "");
+			return;
+		}
+		let n = (e.target?.closest?.("[data-entity]"))?.getAttribute("data-entity");
+		n && this.dispatchEvent(new CustomEvent("hass-more-info", {
+			detail: { entityId: n },
 			bubbles: !0,
 			composed: !0
 		}));
 	}
 	static {
+		this.DOUBLE_CLICK_MS = 400;
+	}
+	onPressClick(t, n) {
+		let r = Date.now(), i = this.lastPress;
+		!i || i.entityId !== t || r - i.at > e.DOUBLE_CLICK_MS ? this.lastPress = {
+			entityId: t,
+			at: r
+		} : (this.lastPress = void 0, this.press(t, n));
+	}
+	async press(e, t) {
+		if (!this.hass) return;
+		let n = (e) => L(this.language, e), r;
+		try {
+			await this.hass.callWS({
+				type: "call_service",
+				domain: "button",
+				service: "press",
+				target: { entity_id: e }
+			}), r = n(`action.${t}_started`);
+		} catch (e) {
+			let i = await this.errorText(e), a = n(`action.${t}_failed`);
+			r = i ? `${a}: ${i}` : a;
+		}
+		this.dispatchEvent(new CustomEvent("hass-notification", {
+			detail: { message: r },
+			bubbles: !0,
+			composed: !0
+		}));
+	}
+	async errorText(e) {
+		let t = e, n = t?.translation_domain, r = t?.translation_key;
+		if (n && r && this.hass?.loadBackendTranslation) try {
+			let e = await this.hass.loadBackendTranslation("exceptions", n), i = (typeof e == "function" ? e : this.hass.localize?.bind(this.hass))?.(`component.${n}.exceptions.${r}.message`, t.translation_placeholders ?? {});
+			if (i) return i;
+		} catch {}
+		return t?.message;
+	}
+	static {
 		this.styles = o`
     :host {
       display: block;
+      position: relative;
+    }
+    .schema {
+      /* a double tap presses a button instead of zooming */
+      touch-action: manipulation;
     }
     .schema svg {
       display: block;
@@ -2435,16 +2509,28 @@ var jt = 500, J = class extends k {
       padding: 16px;
       color: var(--secondary-text-color);
     }
+    /* Over the top right corner of the drawing (empty there), so that showing
+       it does not move the schema; only the button takes clicks. */
     .master {
+      position: absolute;
+      top: 4px;
+      right: 8px;
+      z-index: 1;
       display: flex;
       justify-content: flex-end;
       align-items: center;
       gap: 8px;
-      padding: 4px 8px 0;
+      pointer-events: none;
+    }
+    .master > * {
+      pointer-events: auto;
     }
     .master .error {
       color: var(--error-color, #db4437);
       font-size: 0.875em;
+      padding: 2px 8px;
+      border-radius: 12px;
+      background: var(--card-background-color, #fff);
     }
     .master button {
       font: inherit;
@@ -3751,7 +3837,7 @@ P([A({ attribute: !1 })], Q.prototype, "hass", void 0), P([A({ type: Boolean })]
 var $ = (e, t) => {
 	customElements.get(e) || customElements.define(e, t);
 };
-$("daikin-heat-pump-view", J), $(Ke, F), $(qe, z), $("daikin-heat-pump-panel", Q), $("daikin-debugger-panel", X), $("daikin-debugger-recordings", Z), $("daikin-debugger-can-send", Y);
+$("daikin-heat-pump-view", J), $(Ke, F), $(qe, nt), $("daikin-heat-pump-panel", Q), $("daikin-debugger-panel", X), $("daikin-debugger-recordings", Z), $("daikin-debugger-can-send", Y);
 var hn = window;
 if (hn.customCards ??= [], !hn.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
 	let e = I(document.documentElement.lang || navigator.language);

@@ -134,7 +134,9 @@ Mehrere HA-Instanzen (z. B. Produktiv und Entwicklung) können an derselben Brid
   und melden, ob er Master ist.
 - Verabschiedet sich der Master, erkennt das die Bridge und macht eine der übrigen zum Master.
 - Jede Integration, die nicht Master ist, zeigt im Dashboard (Panel und Card) einen Knopf „Master
-  werden“; ein Druck macht sie zum Master, die bisherige verliert den Status. Keine Entity.
+  werden“; ein Druck macht sie zum Master, die bisherige verliert den Status. Keine Entity. Der
+  Knopf liegt über der rechten oberen Ecke der Zeichnung (dort ist sie leer) und verschiebt den
+  Inhalt nicht.
 - Option „Bevorzugter Master“ (Options-Flow, Standard aus): die Integration wird nach jedem Verbinden
   Master. Für die Produktiv-Instanz gedacht, damit sie nach einem Neustart wieder steuert.
 - Wer nicht Master ist, schreibt nicht (Fehler `not_master`); Abtauoptimierung, Schreibzähler und
@@ -642,6 +644,7 @@ Umsetzung (Teil 5):
   | `error_code` / `operating_mode` | `error_code` / `operating_mode` | – |
   | `mode_of_operating` | `mode_of_operating` | `mode_of_operating` |
   | `liquid_temperature` | `tliq` | `t_liq` |
+  | `dhw_run` | `dhw_run` (Taste) | – |
   | `expansion_valve`, `four_way_valve`, `pressure_equalization`, `evaporator_temperature`, `hot_gas_temperature`, `discharge_superheat`, `subcooling`, `fan_speed`, `outdoor_fans`, `compressor_speed` | – | `exv`, `4_way_valve`, `press_eq`, `exch_temp`, `temp_after_compr`, `discharge_superheat`, `subcooling`, `fan_speed`, `outdoor_fans`, `inv_freq` |
   | `condensing_temperature`, `refrigerant_high_pressure`, `evaporating_temperature`, `refrigerant_low_pressure` | – | `condensing_temp`, `refrigerant_high_pressure`, `evaporating_temp`, `refrigerant_low_pressure` (Rollen aus 6.2) |
 
@@ -651,6 +654,14 @@ Umsetzung (Teil 5):
   dieser Reihenfolge). Passt die HA-Übersetzung eines Zustands nicht in den Kasten, nimmt das
   Dashboard einen eigenen kurzen Text (nur dort, die Entity bleibt): Betriebsart `hot_water` →
   „Warmwasser“ / „Hot water“ / „Eau chaude“ / „Acqua calda“ statt „Warmwasserbereitung“ usw.
+- Knopf „Warmwasser bereiten“ (Wert-ID `dhw_run`, CAN-Taste `dhw_run`): immer die letzte Zeile der
+  Info-Box, nicht Teil der Auswahl; nur mit der Taste (CAN). Die Zeile zeigt den Text in der
+  Akzentfarbe (nicht fett); Doppelklick bzw. Doppeltipp (zwei Klicks innerhalb von 400 ms) löst
+  `button.press` aus, ohne Rückfrage; ein einzelner Klick tut nichts (kein More-Info). Danach immer eine kurze
+  Meldung (`hass-notification`): „Warmwasser wird bereitet“ bzw. der Fehler (z. B. nicht Master), in
+  der Sprache des Nutzers (Übersetzung der Ausnahme der Integration, sonst Home Assistants Text).
+  Ist die Taste nicht verfügbar (`unavailable`), steht die Zeile wie ein nicht verfügbarer Wert da
+  und löst nichts aus; `unknown` (noch nie gedrückt) ist ein normaler Zustand der Taste.
 - Quelle eines Werts: die CAN-Entity, wenn sie in der Registry steht und nicht deaktiviert ist
   (`hidden` zählt als vorhanden), sonst die UART-Entity unter derselben Bedingung, sonst fehlt der Wert
   in der Antwort und das Schema zeigt ihn nicht. Kein Umschalten zur Laufzeit: eine `unavailable`

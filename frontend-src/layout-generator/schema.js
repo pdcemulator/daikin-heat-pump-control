@@ -496,6 +496,7 @@ text[data-state="na"],text[data-state="unavailable"]{fill:${S.na};font-size:30px
 text[data-state="on"]{fill:${S.on}}
 text[data-state="off"]{fill:${S.off}}
 text[data-state="error"]{fill:${S.err}}
+text[data-state="action"]{fill:${S.on}}
 
 /* ---- 4-way valve ---- */
 .fw-rev{display:none}

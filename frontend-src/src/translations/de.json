@@ -203,5 +203,10 @@
   },
   "short": {
     "hot_water": "Warmwasser"
+  },
+  "action": {
+    "dhw_run": "Warmwasser bereiten",
+    "dhw_run_started": "Warmwasser wird bereitet",
+    "dhw_run_failed": "Warmwasser bereiten fehlgeschlagen"
   }
 }

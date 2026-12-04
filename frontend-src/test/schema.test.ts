@@ -50,8 +50,11 @@ describe("info and row texts", () => {
       ...parse("light").querySelectorAll(`[id="${info.id}"] [data-value]`),
     ];
     for (const row of rows) {
-      const key = `info.${row.getAttribute("data-value")}`;
-      expect(localize("de", key), key).not.toBe(key);
+      const value = row.getAttribute("data-value") ?? "";
+      // buttons show their action text instead of a name and a value
+      const key = VALUES[value]?.press ? `action.${value}` : `info.${value}`;
+      for (const lang of ["de", "en", "fr", "it"])
+        expect(localize(lang, key), key).not.toBe(key);
     }
     const named = parse("light").querySelectorAll("[data-words] [data-value]");
     expect(named.length).toBeGreaterThan(0);
@@ -251,6 +254,50 @@ describe("schema", () => {
       expect(line, variant).not.toBeNull();
       expect(hidden(line!)).toBe(false);
     }
+  });
+
+  it("shows the hot water button as the last info row", () => {
+    const show = (state: string) => {
+      const schema = new Schema(layoutSource("light"), {}, "de");
+      schema.update(
+        mockHass(
+          [...STATES, entity("button.dhw", state)],
+          {},
+          {
+            language: "de",
+          },
+        ),
+        dashboard({ ...ENTITIES, dhw_run: "button.dhw" }, [
+          "thermal_power",
+          "error_code",
+        ]),
+      );
+      return schema;
+    };
+    // never pressed: the state of a button is "unknown"
+    expect(
+      byId(show("unknown"), "dhw_run_value_text").getAttribute("data-press"),
+    ).toBe("button.dhw");
+    let schema = show("2026-12-01T10:00:00+00:00");
+    const text = byId(schema, "dhw_run_value_text");
+    expect(text.textContent).toBe("Warmwasser bereiten");
+    expect(text.getAttribute("data-state")).toBe("action");
+    expect(text.getAttribute("data-press")).toBe("button.dhw");
+    expect(text.getAttribute("data-action")).toBe("dhw_run");
+    expect(text.hasAttribute("data-entity")).toBe(false);
+    // below the chosen rows, although not chosen
+    const y = (id: string) => Number(byId(schema, id).getAttribute("y"));
+    expect(y("dhw_run_value")).toBeGreaterThan(y("fehlercode_value"));
+    expect(y("fehlercode_value")).toBeGreaterThan(y("therm_leistung_value"));
+
+    schema = show("unavailable");
+    const off = byId(schema, "dhw_run_value_text");
+    expect(off.textContent).toBe("Warmwasser bereiten: n. v.");
+    expect(off.getAttribute("data-state")).toBe("unavailable");
+    expect(off.hasAttribute("data-press")).toBe(false);
+
+    // Without the button (no CAN) there is no row.
+    expect(hidden(byId(render(), "dhw_run_value"))).toBe(true);
   });
 
   it("applies the appearance", () => {

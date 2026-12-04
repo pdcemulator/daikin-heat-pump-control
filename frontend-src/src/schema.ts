@@ -452,10 +452,13 @@ export class Schema {
         visible.push({ row, value, entity });
     }
     if (group.spec.info) {
+      // the chosen values in their order, buttons always below them
       const order = data.info;
+      const rank = (value: string): number =>
+        VALUES[value]?.press ? order.length : order.indexOf(value);
       visible = visible
-        .filter((item) => order.includes(item.value))
-        .sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
+        .filter((item) => rank(item.value) >= 0)
+        .sort((a, b) => rank(a.value) - rank(b.value));
     }
     show(group.element, visible.length > 0);
     for (const path of group.leaders) show(path, visible.length > 0);
@@ -578,6 +581,12 @@ export class Schema {
     const spec = VALUES[value] ?? { digits: 1 };
     const formatted = formatValue(hass, entity, spec);
     let state: string = formatted.state;
+    // A button has no value: its state is the time of the last press, "unknown"
+    // before the first one. Only "unavailable" keeps it from being pressed.
+    if (spec.press && entity.state !== "unavailable") {
+      formatted.text = localize(this.language, `action.${value}`);
+      state = "action";
+    }
     if (
       value === ERROR_CODE &&
       state === "normal" &&
@@ -585,9 +594,12 @@ export class Schema {
     ) {
       state = "error";
     }
-    const content = group.spec.info
-      ? `${localize(this.language, `info.${value}`)} ${formatted.text}`
-      : formatted.text;
+    const content =
+      group.spec.info && !spec.press
+        ? `${localize(this.language, `info.${value}`)} ${formatted.text}`
+        : spec.press && state !== "action"
+          ? `${localize(this.language, `action.${value}`)}: ${formatted.text}`
+          : formatted.text;
     const separator = state === "normal" ? group.separator : undefined;
     this.setText(text, content, separator);
     // In a box with a word column the values start at the decimal column.
@@ -616,15 +628,27 @@ export class Schema {
       "y",
       String(y + row.height / 2 + (group.spec.offset ?? DEFAULT_OFFSET)),
     );
-    setAttr(text, "data-entity", entity.entity_id);
+    // A button is pressed by a double click (view.ts), it has no more-info.
+    if (spec.press) {
+      removeAttr(text, "data-entity");
+      if (state === "action") {
+        setAttr(text, "data-press", entity.entity_id);
+        setAttr(text, "data-action", value);
+      } else {
+        removeAttr(text, "data-press");
+      }
+    } else {
+      setAttr(text, "data-entity", entity.entity_id);
+    }
     setAttr(text, "cursor", "pointer");
     setAttr(text, "data-state", state);
     // Layouts that style the states themselves only get the state.
+    const plain = state === "normal" || state === "action";
     if (state === "normal" || !this.style.ownStates) {
       setAttr(
         text,
         "fill",
-        state === "normal"
+        plain
           ? (this.style.text ?? "currentColor")
           : state === "error"
             ? "red"

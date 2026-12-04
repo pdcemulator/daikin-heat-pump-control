@@ -43,6 +43,16 @@ export function loadLayout(file: string): Promise<string> {
 const REFRESH_DELAY = 500;
 
 /** The schematic shared by the card and the panel. */
+/** Error of a WebSocket call, as Home Assistant sends it. */
+interface ServiceError {
+  message?: string;
+  translation_domain?: string;
+  translation_key?: string;
+  translation_placeholders?: Record<string, string>;
+}
+
+type Localize = (key: string, values?: Record<string, string>) => string;
+
 export class DaikinHeatPumpView extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   @property({ attribute: false }) appearance: Appearance = {};
@@ -202,6 +212,14 @@ export class DaikinHeatPumpView extends LitElement {
   }
 
   private onClick(event: Event): void {
+    const button = (event.target as Element | null)?.closest?.("[data-press]");
+    if (button) {
+      this.onPressClick(
+        button.getAttribute("data-press") ?? "",
+        button.getAttribute("data-action") ?? "",
+      );
+      return;
+    }
     const target = (event.target as Element | null)?.closest?.("[data-entity]");
     const entityId = target?.getAttribute("data-entity");
     if (!entityId) return;
@@ -214,9 +232,90 @@ export class DaikinHeatPumpView extends LitElement {
     );
   }
 
+  /** Two clicks (or taps) on the same button within this time press it. */
+  static readonly DOUBLE_CLICK_MS = 400;
+  private lastPress?: { entityId: string; at: number };
+
+  private onPressClick(entityId: string, action: string): void {
+    const now = Date.now();
+    const last = this.lastPress;
+    if (
+      !last ||
+      last.entityId !== entityId ||
+      now - last.at > DaikinHeatPumpView.DOUBLE_CLICK_MS
+    ) {
+      this.lastPress = { entityId, at: now };
+      return;
+    }
+    this.lastPress = undefined;
+    void this.press(entityId, action);
+  }
+
+  /** Press a button entity; a short message tells the result (texts "action.<value ID>_…"). */
+  private async press(entityId: string, action: string): Promise<void> {
+    if (!this.hass) return;
+    const t = (key: string): string => localize(this.language, key);
+    let message: string;
+    try {
+      await this.hass.callWS({
+        type: "call_service",
+        domain: "button",
+        service: "press",
+        target: { entity_id: entityId },
+      });
+      message = t(`action.${action}_started`);
+    } catch (err) {
+      const reason = await this.errorText(err);
+      const failed = t(`action.${action}_failed`);
+      message = reason ? `${failed}: ${reason}` : failed;
+    }
+    this.dispatchEvent(
+      new CustomEvent("hass-notification", {
+        detail: { message },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  /**
+   * Text of a service error in the language of the user: Home Assistant sends
+   * the English message and the translation key of the integration.
+   */
+  private async errorText(err: unknown): Promise<string | undefined> {
+    const error = err as ServiceError | undefined;
+    const domain = error?.translation_domain;
+    const key = error?.translation_key;
+    if (domain && key && this.hass?.loadBackendTranslation) {
+      try {
+        const loaded = await this.hass.loadBackendTranslation(
+          "exceptions",
+          domain,
+        );
+        const translate =
+          typeof loaded === "function"
+            ? (loaded as Localize)
+            : this.hass.localize?.bind(this.hass);
+        const text = translate?.(
+          `component.${domain}.exceptions.${key}.message`,
+          error.translation_placeholders ?? {},
+        );
+        if (text) return text;
+      } catch {
+        // the English message below
+      }
+    }
+    return error?.message;
+  }
+
   static override styles = css`
     :host {
       display: block;
+      position: relative;
+    }
+    .schema {
+      /* a double tap presses a button instead of zooming */
+      touch-action: manipulation;
     }
     .schema svg {
       display: block;
@@ -247,16 +346,28 @@ export class DaikinHeatPumpView extends LitElement {
       padding: 16px;
       color: var(--secondary-text-color);
     }
+    /* Over the top right corner of the drawing (empty there), so that showing
+       it does not move the schema; only the button takes clicks. */
     .master {
+      position: absolute;
+      top: 4px;
+      right: 8px;
+      z-index: 1;
       display: flex;
       justify-content: flex-end;
       align-items: center;
       gap: 8px;
-      padding: 4px 8px 0;
+      pointer-events: none;
+    }
+    .master > * {
+      pointer-events: auto;
     }
     .master .error {
       color: var(--error-color, #db4437);
       font-size: 0.875em;
+      padding: 2px 8px;
+      border-radius: 12px;
+      background: var(--card-background-color, #fff);
     }
     .master button {
       font: inherit;

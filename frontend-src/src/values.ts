@@ -26,6 +26,8 @@ export interface ValueSpec {
   hideUnknown?: boolean;
   /** Short texts of states whose Home Assistant translation does not fit the box: state -> key in "short". */
   short?: Readonly<Record<string, string>>;
+  /** A button: the row shows the text "action.<value ID>" and a double click presses it. */
+  press?: boolean;
 }
 
 const BOX = { framed: true } as const;
@@ -107,6 +109,7 @@ export const VALUES: Readonly<Record<string, ValueSpec>> = {
   cop: ONE,
   room_temperature: ONE,
   room_setpoint: ONE,
+  dhw_run: { digits: 0, press: true },
 };
 
 /** State of the error code without an error. */

@@ -68,6 +68,7 @@ BUS_VALUES: Final[tuple[BusValue, ...]] = (
     BusValue(id="dhw_mixer_position", can="dhw_mixer_position"),
     BusValue(id="bypass_valve", can="bypass_valve"),
     BusValue(id="error_code", can="error_code"),
+    BusValue(id="dhw_run", can="dhw_run"),
     BusValue(id="operating_mode", can="operating_mode"),
     BusValue(id="mode_of_operating", can="mode_of_operating", uart="mode_of_operating"),
     BusValue(id="liquid_temperature", can="tliq", uart="t_liq"),

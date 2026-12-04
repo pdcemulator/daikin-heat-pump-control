@@ -57,6 +57,8 @@ export const BOXES = [
       ["cop_value", "cop", "COP: 3,7"],
       ["t_room_is_value", "room_temperature", "Raum-Ist: 20,5 °C"],
       ["t_room_set_value", "room_setpoint", "Raum-Soll: 21,0 °C"],
+      // button, always the last row
+      ["dhw_run_value", "dhw_run", "Warmwasser bereiten"],
     ],
     rx: 1588, // right of the hot water tank, below the floor loop
     y: 608.28,

@@ -95,6 +95,103 @@ describe("view", () => {
     expect(opened).toEqual(["sensor.tv"]);
   });
 
+  it("presses the hot water button on a double click", async () => {
+    const BUTTON = "button.dhw_run";
+    const states = [...STATES, entity(BUTTON, "2026-12-01T10:00:00+00:00")];
+    const answers: Record<string, unknown> = {
+      "daikin_heat_pump_control/entities": dashboard({
+        tv: "sensor.tv",
+        dhw_run: BUTTON,
+      }),
+      call_service: {},
+    };
+    const hass = mockHass(states, answers);
+    const element = await view(hass);
+    const messages: string[] = [];
+    const opened: string[] = [];
+    element.addEventListener("hass-notification", (event) =>
+      messages.push((event as CustomEvent<{ message: string }>).detail.message),
+    );
+    element.addEventListener("hass-more-info", (event) =>
+      opened.push((event as CustomEvent<{ entityId: string }>).detail.entityId),
+    );
+    const text = element.shadowRoot!.querySelector(
+      '[id="dhw_run_value_text"]',
+    )!;
+    expect(text.textContent).toBe("Make hot water");
+    const click = () =>
+      text.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    const presses = () =>
+      hass.calls.filter((call) => call.type === "call_service");
+
+    // One click does nothing, not even the more-info dialog.
+    vi.useFakeTimers({ now: 0, toFake: ["Date"] });
+    try {
+      click();
+      vi.setSystemTime(500);
+      click();
+      expect(presses()).toEqual([]);
+      expect(opened).toEqual([]);
+
+      // Two clicks within 400 ms press the button.
+      vi.setSystemTime(800);
+      click();
+      await settle();
+      expect(presses()).toEqual([
+        {
+          type: "call_service",
+          domain: "button",
+          service: "press",
+          target: { entity_id: BUTTON },
+        },
+      ]);
+      expect(messages).toEqual(["Hot water is being made"]);
+
+      // A failure is reported with the English text of Home Assistant ...
+      answers.call_service = {
+        code: "home_assistant_error",
+        message: "not master",
+      };
+      vi.setSystemTime(2000);
+      click();
+      vi.setSystemTime(2100);
+      click();
+      await settle();
+      expect(messages.at(-1)).toBe("Make hot water failed: not master");
+
+      // ... or, with a translation key, in the language of the user.
+      answers.call_service = {
+        code: "home_assistant_error",
+        message: "Another instance controls the heat pump",
+        translation_domain: "daikin_heat_pump_control",
+        translation_key: "not_master",
+      };
+      const loaded: string[] = [];
+      hass.loadBackendTranslation = (category, integration) => {
+        loaded.push(`${category}/${integration}`);
+        return Promise.resolve((key: string) =>
+          key ===
+          "component.daikin_heat_pump_control.exceptions.not_master.message"
+            ? "Eine andere Instanz steuert"
+            : "",
+        );
+      };
+      vi.setSystemTime(3000);
+      click();
+      vi.setSystemTime(3100);
+      click();
+      await settle();
+      expect(loaded).toEqual(["exceptions/daikin_heat_pump_control"]);
+      expect(messages.at(-1)).toBe(
+        "Make hot water failed: Eine andere Instanz steuert",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks again when the entity registry changes", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {

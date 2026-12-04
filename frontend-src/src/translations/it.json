@@ -203,5 +203,10 @@
   },
   "short": {
     "hot_water": "Acqua calda"
+  },
+  "action": {
+    "dhw_run": "Prepara acqua calda",
+    "dhw_run_started": "Preparazione dell'acqua calda avviata",
+    "dhw_run_failed": "Preparazione dell'acqua calda non riuscita"
   }
 }

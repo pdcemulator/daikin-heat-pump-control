@@ -203,5 +203,10 @@
   },
   "short": {
     "hot_water": "Eau chaude"
+  },
+  "action": {
+    "dhw_run": "Préparer l'eau chaude",
+    "dhw_run_started": "Eau chaude en préparation",
+    "dhw_run_failed": "Échec de la préparation de l'eau chaude"
   }
 }

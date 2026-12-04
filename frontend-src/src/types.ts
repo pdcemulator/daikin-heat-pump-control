@@ -28,7 +28,7 @@ export interface HomeAssistant {
   connection: Connection;
   callWS<T>(message: Record<string, unknown>): Promise<T>;
   formatEntityState?(stateObj: HassEntity, state?: string): string;
-  localize?(key: string): string;
+  localize?(key: string, values?: Record<string, string>): string;
   loadBackendTranslation?(
     category: string,
     integration?: string,
