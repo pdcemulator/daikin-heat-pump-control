@@ -642,7 +642,7 @@ Umsetzung (Teil 5):
   | `error_code` / `operating_mode` | `error_code` / `operating_mode` | – |
   | `mode_of_operating` | `mode_of_operating` | `mode_of_operating` |
   | `liquid_temperature` | `tliq` | `t_liq` |
-  | `expansion_valve`, `four_way_valve`, `pressure_equalization`, `evaporator_temperature`, `hot_gas_temperature`, `discharge_superheat`, `subcooling`, `fan_speed`, `compressor_speed` | – | `exv`, `4_way_valve`, `press_eq`, `exch_temp`, `temp_after_compr`, `discharge_superheat`, `subcooling`, `fan_speed`, `inv_freq` |
+  | `expansion_valve`, `four_way_valve`, `pressure_equalization`, `evaporator_temperature`, `hot_gas_temperature`, `discharge_superheat`, `subcooling`, `fan_speed`, `outdoor_fans`, `compressor_speed` | – | `exv`, `4_way_valve`, `press_eq`, `exch_temp`, `temp_after_compr`, `discharge_superheat`, `subcooling`, `fan_speed`, `outdoor_fans`, `inv_freq` |
   | `condensing_temperature`, `refrigerant_high_pressure`, `evaporating_temperature`, `refrigerant_low_pressure` | – | `condensing_temp`, `refrigerant_high_pressure`, `evaporating_temp`, `refrigerant_low_pressure` (Rollen aus 6.2) |
 
   Externe Werte: `cop`, `electric_power`, `room_temperature`, `room_setpoint`, `hot_gas_condenser`,
@@ -681,6 +681,12 @@ Umsetzung (Teil 5):
   `data-run-map`, hier 4-Wege-Ventil = `cooling`), an den Rechtecken `data-value-reversed`. Welche
   Werte es gibt, folgt allein aus den Entities (Außengerät mit belegter Druckseite, 6.2); das
   Frontend kennt keine Geräte.
+- Lüfter: die Zahl der Lüfter des Außengeräts (`outdoor_fans`, UART 0x00). Ab 2 zeigt das Schema
+  zwei Lüfter (mehr nie), sonst (1, unbekannt, ohne UART) einen, vertikal mittig vor dem
+  Außen-Wärmetauscher. Die Linie vom Kasten „Lüfter“ führt zu dem einen bzw. zum unteren Lüfter. Im
+  SVG zwei Gruppen `fans-one` und `fans-two`, in `data-run-map` `fans-two` = `outdoor_fans` ≥ 2
+  (Modus `ge`: Zahl ≥ Wert); das CSS blendet die Gruppe und die Linie mit derselben Klasse ein bzw.
+  aus.
 - Layout-Generator `frontend-src/layout-generator/` (Node, ESM): `boxes.js` (Tabelle aller Kästen:
   Position, Zeilen mit Wert-ID, Beispieltext für die Breite, Verbindungslinien), `schema.js`
   (Zeichnung, CSS, `data-run-map`/`data-temp-vars`/`data-reverse`), `themes.js` (Farben je Layout).

@@ -80,9 +80,12 @@ const TEMP_VARS = {
   "--k-fan": { id: ["fan_speed"], min: 0, max: 1000 },
 };
 
-// Elements that get data-state from a value: "on" = state on, "gt0" = number > 0, "eq" = state equals value.
+// Elements that get data-state from a value: "on" = state on, "gt0" = number > 0, "ge" = number >= value,
+// "eq" = state equals value.
 const RUN_MAP = {
   fan: { id: "fan_speed", mode: "gt0" },
+  // "on" with two or more fans: two are drawn instead of one (see .fans-one / .fans-two in the CSS)
+  "fans-two": { id: "outdoor_fans", mode: "ge", value: "2" },
   "gas-flow": { id: "compressor_running", mode: "on" },
   "gas-bubbles": { id: "compressor_running", mode: "on" },
   "compressor-symbol": { id: "compressor_running", mode: "on" },
@@ -384,7 +387,7 @@ ${boxes.leaders}
 <g fill="none" stroke-linejoin="round"><g mask="url(#tankfade)"><path d="${coilA}" stroke="${t.bg}" stroke-opacity=".85" stroke-width="22"/><path d="${coilB}" stroke="${t.bg}" stroke-opacity=".85" stroke-width="22"/></g><g opacity=".28">${wides}</g><g mask="url(#tankfade)" opacity=".55">${wide(coilA, P("gcoilA"))}${wide(coilB, P("gcoilB"))}</g>${gasFlow}${waterFlow}</g>
 <rect x="150" y="186" width="92" height="504" rx="14" ${glass(t.line, 0.2)}/>${plates(150)}
 <rect x="580" y="186" width="90" height="504" rx="14" ${glass(t.line, 0.2)}/>${plates(580)}
-<g id="fan">${fan(88, 357)}${fan(88, 518)}</g>
+<g id="fan"><g id="fans-two" class="fans-two">${fan(88, 357)}${fan(88, 518)}</g><g id="fans-one" class="fans-one">${fan(88, 438)}</g></g>
 <g id="eev-symbol" data-more-info="pressure_equalization" style="cursor:pointer"><g transform="translate(220 152)"><path id="eev-body" d="M200 90 L150 96 L130 80 L130 120 L150 104 L200 110 Z" ${glass(t.cold, 0.18)}/></g><rect x="338" y="226" width="92" height="52" fill="#000" fill-opacity="0"/></g><g id="gas-bubbles">${bubbles}</g>
 ${accumulator}
 ${compressor}
@@ -414,6 +417,8 @@ ${tValve(1450, 481, -90, "bpv-flap")}
 <title>Daikin Heat Pump - ${t.name}</title>
 <style>
 .leader{fill:none;stroke:${t.line};stroke-opacity:.5}
+.fans-two,svg:has(#fans-two[data-state="on"]) .fans-one{display:none}
+svg:has(#fans-two[data-state="on"]) .fans-two{display:inline}
 
 /* ---- colours: the card sets --k-* (0..1) from the measuring points, this block turns them into colours ----
    Water circuit (all in k-space, linear in the temperature):

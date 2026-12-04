@@ -12,7 +12,8 @@
 //   x | cx | rx, y   left edge, centre or right edge, and top edge
 //   leaders lines from the box to the drawing: { at, to: [x, y] }. The line starts on the edge facing
 //           the target, `at` is the position along that edge. `inGroup` draws it inside the group, so it
-//           disappears with the box (boxes of optional values).
+//           disappears with the box (boxes of optional values). `cls` sets a class, so that the CSS of
+//           the layout can show the line with a drawing variant.
 //   align "left", fontSize: rows of the info box (left aligned, smaller text, no label)
 //   placeholder: rect ID of an empty first row that only keeps the left padding (info box)
 //   words   no label row; each row names its value in a column on the left (the card writes the
@@ -91,7 +92,11 @@ export const BOXES = [
     rows: [["fan_value", "fan_speed", "999 RPM"]],
     x: 49.5,
     y: 730.78,
-    leaders: [{ at: 88, to: [88, 580] }],
+    // to the lower of two fans or to the single one (the class follows the fan group)
+    leaders: [
+      { at: 88, to: [88, 580], cls: "fans-two" },
+      { at: 88, to: [88, 500], cls: "fans-one" },
+    ],
   },
   {
     id: "Vorlauf-BH",
@@ -450,7 +455,7 @@ export function renderBoxes(t, preview = false) {
         inner += `<path class="leader" data-edge="${edge}" d="M${a[0]} ${a[1]} L${b[0]} ${b[1]}" stroke-width="${r2(1.5 / k)}" />`;
       } else {
         leaders.push(
-          `<path d="M${r2(sx)} ${r2(sy)} L${l.to[0]} ${l.to[1]}" data-box="${s.id}" data-edge="${edge}" stroke="${t.line}" stroke-opacity=".5" stroke-width="1.5"/>`,
+          `<path${l.cls ? ` class="${l.cls}"` : ""} d="M${r2(sx)} ${r2(sy)} L${l.to[0]} ${l.to[1]}" data-box="${s.id}" data-edge="${edge}" stroke="${t.line}" stroke-opacity=".5" stroke-width="1.5"/>`,
         );
       }
     }

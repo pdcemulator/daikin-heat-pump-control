@@ -19,7 +19,7 @@ const NS = "http://www.w3.org/2000/svg";
 
 interface RunRule {
   id: string;
-  mode: "on" | "gt0" | "eq";
+  mode: "on" | "gt0" | "ge" | "eq";
   value?: string | string[];
 }
 
@@ -161,9 +161,11 @@ const ruleState = (
   const hit =
     rule.mode === "gt0"
       ? parseFloat(state) > 0
-      : rule.mode === "eq"
-        ? values.includes(state)
-        : state === "on";
+      : rule.mode === "ge"
+        ? parseFloat(state) >= parseFloat(String(values[0]))
+        : rule.mode === "eq"
+          ? values.includes(state)
+          : state === "on";
   return hit ? "on" : "off";
 };
 

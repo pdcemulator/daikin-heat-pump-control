@@ -224,6 +224,35 @@ describe("schema", () => {
     expect(byId(schema, "eev-symbol").hasAttribute("data-entity")).toBe(false);
   });
 
+  it("shows one fan or two by the count of the outdoor unit", () => {
+    for (const [state, expected] of [
+      [undefined, "unknown"],
+      ["unknown", "unknown"],
+      ["1.0", "off"],
+      ["2.0", "on"],
+      ["3", "on"],
+    ] as const) {
+      const schema = new Schema(layoutSource("light"), {}, "de");
+      const states = state ? [...STATES, entity("sensor.fans", state)] : STATES;
+      schema.update(
+        mockHass(states, {}, { language: "de" }),
+        dashboard({ ...ENTITIES, outdoor_fans: "sensor.fans" }, []),
+      );
+      expect(byId(schema, "fans-two").getAttribute("data-state")).toBe(
+        expected,
+      );
+    }
+    // The line of the fan box follows the shown fans (the layout CSS picks it).
+    const schema = render();
+    for (const variant of ["fans-one", "fans-two"]) {
+      const line = schema.svg.querySelector(
+        `path.${variant}[data-box="Luefter"]`,
+      );
+      expect(line, variant).not.toBeNull();
+      expect(hidden(line!)).toBe(false);
+    }
+  });
+
   it("applies the appearance", () => {
     const schema = render(STATES, [], {
       box: { fill: [1, 2, 3], border_opacity: 50 },
