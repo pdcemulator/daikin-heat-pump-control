@@ -347,6 +347,8 @@ class BridgeNode:
         self.client_id = client_id(hass)
         self.master = False
         self.clients = 0
+        # Whether the bridge reported the status of this client since connecting.
+        self.client_status_known = False
         self._client_refused_logged = False
         # Connection count at which the previous entities were looked up.
         self.legacy_captured = 0
@@ -403,7 +405,9 @@ class BridgeNode:
     def async_set_client_status(self, status: ClientStatus) -> None:
         """Take what the bridge reported about this client."""
         self._client_refused_logged = False
-        if (status.master, status.clients) == (self.master, self.clients):
+        known = self.client_status_known
+        self.client_status_known = True
+        if known and (status.master, status.clients) == (self.master, self.clients):
             return
         if status.master != self.master:
             if status.master:
@@ -419,6 +423,9 @@ class BridgeNode:
     @callback
     def async_client_refused(self, err: BridgeClientError) -> None:
         """Log once that the bridge does not serve this client."""
+        if not self.client_status_known:
+            self.client_status_known = True
+            self._notify()
         if self._client_refused_logged:
             _LOGGER.debug("%s: %s", self.title, err)
             return
@@ -593,6 +600,7 @@ class BridgeNode:
         self._services = services
         self.master = False
         self.clients = 0
+        self.client_status_known = False
         self._client_refused_logged = False
         self.identity = identity
         self._async_set_info(identity.info)
@@ -732,6 +740,7 @@ class BridgeNode:
         self._services = {}
         self.master = False
         self.clients = 0
+        self.client_status_known = False
         for channel in self.channels.values():
             channel.reset()
         if self.state is NodeState.STOPPED:

@@ -43,7 +43,8 @@ export interface DashboardData {
 
 /** Whether this instance controls the bridges (WebSocket `master/subscribe`). */
 export interface MasterStatus {
-  master: boolean;
+  /** Null while no bridge is connected or one has not reported yet. */
+  master: boolean | null;
   clients: number;
 }
 

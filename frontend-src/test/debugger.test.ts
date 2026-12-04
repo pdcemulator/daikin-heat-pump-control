@@ -273,6 +273,7 @@ describe("device head", () => {
       "de",
     );
     expect(surveyed[0]).toContain("Protokoll: – · Master: nein");
+    expect(formatDevice({ master: null }, "en")[0]).toContain("Master: –");
     expect(formatDevice({ indoor_unit: "999999" }, "de")[0]).toContain(
       "Innengerät: 999999 · Außengerät: –",
     );

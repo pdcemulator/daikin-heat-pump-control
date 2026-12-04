@@ -66,7 +66,7 @@ export interface DebugDevice {
   indoor_unit_protocol?: string | null;
   rocon_software?: string | null;
   rocon_c0b4?: number | null;
-  master?: boolean;
+  master?: boolean | null;
   bridges?: {
     name: string;
     buses: string[];
@@ -150,6 +150,12 @@ export function formatDevice(
   if (!device) return [];
   const value = (text: string | null | undefined): string =>
     text || t("device_unknown");
+  const masterText = (master: boolean | null | undefined): string =>
+    master === true
+      ? t("yes")
+      : master === false
+        ? t("no")
+        : t("device_unknown");
   const protocol =
     `${value(device.uart_protocol)}` +
     (device.uart_detected_protocol
@@ -162,7 +168,7 @@ export function formatDevice(
       `${value(device.indoor_unit_name ?? device.indoor_unit)} · ` +
       `${t("device_outdoor")}: ${value(device.outdoor_unit)} · ` +
       `${t("device_protocol")}: ${protocol} · ` +
-      `${t("device_master")}: ${device.master ? t("yes") : t("no")}`,
+      `${t("device_master")}: ${masterText(device.master)}`,
     [
       `${t("device_integration")} ${value(device.integration)}`,
       ...(device.rocon_software

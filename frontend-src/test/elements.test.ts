@@ -327,7 +327,7 @@ describe("master", () => {
 
   async function listening(
     hass: ReturnType<typeof mockHass>,
-    status: { master: boolean; clients: number },
+    status: { master: boolean | null; clients: number },
   ): Promise<DaikinHeatPumpView> {
     const element = await view(hass);
     for (const callback of hass.subscriptions[MASTER] ?? []) callback(status);
@@ -340,7 +340,8 @@ describe("master", () => {
       "daikin_heat_pump_control/entities": ENTITIES,
     });
     for (const status of [
-      { master: false, clients: 0 },
+      { master: null, clients: 0 },
+      { master: null, clients: 2 },
       { master: true, clients: 2 },
     ]) {
       const element = await listening(hass, status);

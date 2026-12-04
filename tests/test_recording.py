@@ -172,6 +172,13 @@ async def test_recording_ends_after_its_time(
     await recordings.async_start(1)
     assert recordings.state()["active"]["survey"] is None
     assert recordings.state()["active"]["master"] is True
+    # An unknown status (e.g. right after a reconnect) keeps the master.
+    with patch(
+        "custom_components.daikin_heat_pump_control.recording.master_status",
+        return_value={"master": None, "clients": 0},
+    ):
+        await run_bus(hass, freezer, 1)
+    assert recordings.state()["active"]["master"] is True
     with patch(
         "custom_components.daikin_heat_pump_control.recording.master_status",
         return_value={"master": False, "clients": 2},

@@ -335,7 +335,7 @@ class Recordings:
             "until_complete": until_complete,
             "buses": buses,
             "lines": 0,
-            "master": master_status(self.entry)["master"],
+            "master": master_status(self.entry)["master"] is not False,
             "ended": None,
             "reason": None,
             "size": None,
@@ -465,7 +465,7 @@ class Recordings:
         """Count the contents, note a lost master and follow the goals."""
         if self.active is not active:
             return
-        if not master_status(self.entry)["master"]:
+        if master_status(self.entry)["master"] is False:
             active.item["master"] = False
         runtime = self.entry.runtime_data
         can = runtime.can

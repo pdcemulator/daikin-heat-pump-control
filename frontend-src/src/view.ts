@@ -111,7 +111,7 @@ export class DaikinHeatPumpView extends LitElement {
   private get listening(): boolean {
     return (
       this.master !== undefined &&
-      !this.master.master &&
+      this.master.master === false &&
       this.master.clients > 1
     );
   }

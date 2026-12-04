@@ -15,11 +15,26 @@ if TYPE_CHECKING:
 
 
 def master_status(entry: DaikinConfigEntry) -> dict[str, Any]:
-    """Return whether this instance is the master of all connected bridges."""
-    nodes = [node for node in entry.runtime_data.nodes.values() if node.bridge_ready]
+    """Return whether this instance is the master of all connected bridges.
+
+    `master` is False as soon as one bridge reported another master (or refused
+    this client), True when every connected bridge reported this instance as the
+    master, otherwise None: no bridge connected, or one has not reported yet.
+    """
+    connected = [
+        node for node in entry.runtime_data.nodes.values() if node.bridge_ready
+    ]
+    known = [node for node in connected if node.client_status_known]
+    master: bool | None
+    if any(not node.master for node in known):
+        master = False
+    elif known and len(known) == len(connected):
+        master = True
+    else:
+        master = None
     return {
-        "master": all(node.master for node in nodes),
-        "clients": max((node.clients for node in nodes), default=0),
+        "master": master,
+        "clients": max((node.clients for node in known), default=0),
     }
 
 

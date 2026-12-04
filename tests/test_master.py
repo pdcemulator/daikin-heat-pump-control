@@ -10,6 +10,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.daikin_heat_pump_control.can.protocol import read_frame
 from custom_components.daikin_heat_pump_control.can.table import CAN_VALUES_BY_KEY
+from custom_components.daikin_heat_pump_control.device import master_status
 from homeassistant.components.number import (
     ATTR_VALUE,
     DOMAIN as NUMBER_DOMAIN,
@@ -98,7 +99,8 @@ async def test_listen_take_over_and_claim(
     await client.send_json_auto_id({"type": f"{DOMAIN}/master/subscribe"})
     assert (await client.receive_json())["success"]
     # Before the first exchange the bridge has not reported anything yet.
-    assert (await client.receive_json())["event"] == {"master": False, "clients": 0}
+    assert (await client.receive_json())["event"] == {"master": None, "clients": 0}
+    assert not node.master
 
     await _run(hass, freezer, other, 1)
     assert not node.master
@@ -265,9 +267,42 @@ async def test_too_many_clients(
     ]
     assert len(warnings) == 1
     assert not entry.runtime_data.nodes[MAC_CAN].master
+    # A refusal is a reported status: this instance is not the master.
+    assert master_status(entry)["master"] is False
     # Once the others are gone the instance gets in.
     await _run(hass, freezer, idle, 4)
     assert entry.runtime_data.nodes[MAC_CAN].master
+
+
+async def test_master_status_after_reconnect(
+    hass: HomeAssistant, can_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
+) -> None:
+    """A bridge counts for the master status once it reported this client."""
+    entry = await _setup(hass, can=can_esp)
+    node = entry.runtime_data.nodes[MAC_CAN]
+    other = OtherInstance(can_esp)
+    other.alive = False
+    await _run(hass, freezer, other, 0.4)
+    assert master_status(entry) == {"master": True, "clients": 1}
+
+    await node.async_stop()
+    node.async_start()
+    await node.async_connect()
+    await hass.async_block_till_done()
+    assert node.connected
+    assert not node.client_status_known
+    assert not node.master
+    # Connected, but no status yet: unknown.
+    assert master_status(entry) == {"master": None, "clients": 0}
+
+    await _run(hass, freezer, other, 0.4)
+    assert node.client_status_known
+    assert master_status(entry) == {"master": True, "clients": 1}
+
+    other.alive = True
+    other.claim()
+    await _run(hass, freezer, other, 0.4)
+    assert master_status(entry)["master"] is False
 
 
 async def test_lose_master_while_refused(

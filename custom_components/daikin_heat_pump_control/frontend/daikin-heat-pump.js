@@ -2330,7 +2330,7 @@ var jt = 500, J = class extends k {
 		}, { type: `${q}/master/subscribe` }).catch(() => void 0));
 	}
 	get listening() {
-		return this.master !== void 0 && !this.master.master && this.master.clients > 1;
+		return this.master !== void 0 && this.master.master === !1 && this.master.clients > 1;
 	}
 	async claim() {
 		if (this.hass) try {
@@ -2776,16 +2776,16 @@ function Gt(e) {
 function Kt(e, t) {
 	let n = (e) => L(t, `debugger.${e}`);
 	if (!e) return [];
-	let r = (e) => e || n("device_unknown"), i = `${r(e.uart_protocol)}` + (e.uart_detected_protocol ? ` (${n("device_detected")} ${e.uart_detected_protocol})` : e.indoor_unit_protocol ? ` (${n("device_from_indoor")} ${e.indoor_unit_protocol})` : ""), a = [`${n("device_indoor")}: ${r(e.indoor_unit_name ?? e.indoor_unit)} · ${n("device_outdoor")}: ${r(e.outdoor_unit)} · ${n("device_protocol")}: ${i} · ${n("device_master")}: ${e.master ? n("yes") : n("no")}`, [
+	let r = (e) => e || n("device_unknown"), i = (e) => n(e === !0 ? "yes" : e === !1 ? "no" : "device_unknown"), a = `${r(e.uart_protocol)}` + (e.uart_detected_protocol ? ` (${n("device_detected")} ${e.uart_detected_protocol})` : e.indoor_unit_protocol ? ` (${n("device_from_indoor")} ${e.indoor_unit_protocol})` : ""), o = [`${n("device_indoor")}: ${r(e.indoor_unit_name ?? e.indoor_unit)} · ${n("device_outdoor")}: ${r(e.outdoor_unit)} · ${n("device_protocol")}: ${a} · ${n("device_master")}: ${i(e.master)}`, [
 		`${n("device_integration")} ${r(e.integration)}`,
 		...e.rocon_software ? [`${n("device_controller")} ${e.rocon_software}`] : [],
 		...(e.bridges ?? []).map((e) => `${e.name} (${e.buses.join("+").toUpperCase()}): ${n("device_bridge")} ${r(e.bridge)}, ESPHome ${r(e.esphome)}`)
-	].join(" · ")], o = e.survey;
-	if (o) {
-		let e = Object.values(o.registers), t = (t) => e.filter((e) => e.result === t).length;
-		a.push(n("device_survey").replace("{at}", new Date(o.at).toLocaleString()).replace("{answer}", String(t("answer"))).replace("{nak}", String(t("nak"))).replace("{none}", String(t("none"))));
-	} else a.push(n("device_no_survey"));
-	return a;
+	].join(" · ")], s = e.survey;
+	if (s) {
+		let e = Object.values(s.registers), t = (t) => e.filter((e) => e.result === t).length;
+		o.push(n("device_survey").replace("{at}", new Date(s.at).toLocaleString()).replace("{answer}", String(t("answer"))).replace("{nak}", String(t("nak"))).replace("{none}", String(t("none"))));
+	} else o.push(n("device_no_survey"));
+	return o;
 }
 var qt = "daikin_heat_pump_control.debug_log";
 function Jt(e, t, n = /* @__PURE__ */ new Date()) {

@@ -140,6 +140,13 @@ Mehrere HA-Instanzen (z. B. Produktiv und Entwicklung) können an derselben Brid
 - Wer nicht Master ist, schreibt nicht (Fehler `not_master`); Abtauoptimierung, Schreibzähler und
   die UART-Erkennung mit Proben laufen nur beim Master. Ein Nicht-Master ohne bekanntes Protokoll
   erkennt es an den mitgelesenen Antworten auf die Anfragen des Masters.
+- Master-Status der Instanz (Knopf „Master werden“, Log-Kopf, Aufzeichnung), aus den verbundenen
+  Bridges und ihrer Meldung seit dem (Neu-)Verbinden:
+  - nein, sobald eine Bridge eine andere Instanz als Master meldet oder diese abweist;
+  - ja, wenn jede verbundene Bridge diese Instanz als Master gemeldet hat;
+  - sonst unbekannt (`null`): keine Bridge verbunden oder eine hat noch nicht gemeldet.
+  Der Knopf erscheint nur bei nein (und mehr als einem Client), der Log-Kopf zeigt bei unbekannt
+  „–“. Solange eine Bridge nicht gemeldet hat, sendet die Integration über sie nichts.
 - Kein anderer Sender auf demselben ESP: `daikin_bridge` lehnt beim Validieren der Konfiguration die
   bisherigen Komponenten und weitere Sender auf dem Bus ab; reines Mitlesen (`on_frame`) bleibt
   erlaubt.
@@ -444,7 +451,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
     kein Protokoll bekannt bzw. Erkennung läuft) oder `unavailable`.
 - Kopf des Log-Exports (`device` neben `lines`): Version der Integration, je Bridge Firmware,
   ESPHome-Version, Busse; Innengerät (`indoor_unit`, `indoor_unit_name`); Außengerät;
-  Protokoll-Option und erkanntes Protokoll; Master ja/nein; Softwarestand des Reglers
+  Protokoll-Option und erkanntes Protokoll; Master ja/nein/– (3.1); Softwarestand des Reglers
   (`rocon_software`, `rocon_c0b4`, 6.1; `null` ohne CAN oder solange nicht gelesen); die
   Bestandsaufnahme (Zeitpunkt, Protokoll und je Register das Ergebnis). Ihn liefert `debug/info` als `device`. Der Debugger zeigt ihn nicht in der Liste;
   er steht im Export und am Anfang der Kopie (drei Textzeilen; ohne Bestandsaufnahme der Hinweis,
@@ -785,7 +792,8 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   Zeilen, „läuft bis …“ (mit Fortschritt der Bestandsaufnahme), als Inhalt die Zählung bzw. bei
   „Heizen + WW + Abtauen“ die Checkliste der Ziele, und der Knopf „Aufzeichnung beenden“.
 - Master (`master`, jede Aufzeichnung): ja, solange diese Instanz Master aller verbundenen Bridges
-  ist (beim Start und bei jeder Prüfung des Zustands); einmal nein bleibt nein, denn dann fehlen
+  ist (Master-Status wie in 3.1; nur nein zählt, unbekannt etwa nach einem kurzen Neuverbinden
+  nicht; beim Start und bei jeder Prüfung des Zustands); einmal nein bleibt nein, denn dann fehlen
   die Anfragen (TX) der anderen Instanz. Steht in der Liste und am Ende der Datei; ältere
   Aufzeichnungen zeigen „–“.
 - Die Integration zeichnet auf (`recording.py`, `Recordings` je Eintrag): sie hört auf alle
