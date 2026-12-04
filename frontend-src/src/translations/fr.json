@@ -200,5 +200,8 @@
     "device_from_indoor": "selon l'unité intérieure",
     "device_controller": "Régulateur",
     "recording_extra": "+ {count} registres supplémentaires (1/min)"
+  },
+  "short": {
+    "hot_water": "Eau chaude"
   }
 }

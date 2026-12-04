@@ -200,5 +200,8 @@
     "device_from_indoor": "laut Innengerät",
     "device_controller": "Regler",
     "recording_extra": "+ {count} Zusatzregister (1/min)"
+  },
+  "short": {
+    "hot_water": "Warmwasser"
   }
 }

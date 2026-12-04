@@ -934,7 +934,8 @@ var Ye = {
 		device_from_indoor: "laut Innengerät",
 		device_controller: "Regler",
 		recording_extra: "+ {count} Zusatzregister (1/min)"
-	}
+	},
+	short: { hot_water: "Warmwasser" }
 }, Xe = {
 	label: {
 		temperature_outside: "TA",
@@ -1137,7 +1138,8 @@ var Ye = {
 		device_from_indoor: "from the indoor unit",
 		device_controller: "Controller",
 		recording_extra: "+ {count} extra registers (1/min)"
-	}
+	},
+	short: { hot_water: "Hot water" }
 }, Ze = {
 	de: Ye,
 	en: Xe,
@@ -1343,7 +1345,8 @@ var Ye = {
 			device_from_indoor: "selon l'unité intérieure",
 			device_controller: "Régulateur",
 			recording_extra: "+ {count} registres supplémentaires (1/min)"
-		}
+		},
+		short: { hot_water: "Eau chaude" }
 	},
 	it: {
 		label: {
@@ -1547,7 +1550,8 @@ var Ye = {
 			device_from_indoor: "secondo l'unità interna",
 			device_controller: "Regolatore",
 			recording_extra: "+ {count} registri aggiuntivi (1/min)"
-		}
+		},
+		short: { hot_water: "Acqua calda" }
 	}
 };
 function I(e) {
@@ -1759,7 +1763,11 @@ function at(e, t, n) {
 			state: "normal"
 		};
 	}
-	return {
+	let o = n.short?.[t.state];
+	return o ? {
+		text: L(r, `short.${o}`),
+		state: "normal"
+	} : {
 		text: e.formatEntityState?.(t) ?? t.state,
 		state: "normal"
 	};
@@ -2004,7 +2012,10 @@ var V = { framed: !0 }, ft = [
 	bypass_valve: U,
 	error_code: H,
 	operating_mode: H,
-	mode_of_operating: H,
+	mode_of_operating: {
+		...H,
+		short: { hot_water: "hot_water" }
+	},
 	thermal_power: H,
 	electric_power: H,
 	cop: H,

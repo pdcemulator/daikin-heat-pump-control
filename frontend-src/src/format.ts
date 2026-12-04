@@ -53,6 +53,9 @@ export function formatValue(
       state: "normal",
     };
   }
+  const short = spec.short?.[entity.state];
+  if (short)
+    return { text: localize(language, `short.${short}`), state: "normal" };
   return {
     text: hass.formatEntityState?.(entity) ?? entity.state,
     state: "normal",

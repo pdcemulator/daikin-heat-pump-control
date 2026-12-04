@@ -24,6 +24,8 @@ export interface ValueSpec {
   dashUnknown?: boolean;
   /** Hide the row while the value is unknown (values of one side of the refrigerant circuit). */
   hideUnknown?: boolean;
+  /** Short texts of states whose Home Assistant translation does not fit the box: state -> key in "short". */
+  short?: Readonly<Record<string, string>>;
 }
 
 const BOX = { framed: true } as const;
@@ -99,7 +101,7 @@ export const VALUES: Readonly<Record<string, ValueSpec>> = {
   bypass_valve: WHOLE,
   error_code: ONE,
   operating_mode: ONE,
-  mode_of_operating: ONE,
+  mode_of_operating: { ...ONE, short: { hot_water: "hot_water" } },
   thermal_power: ONE,
   electric_power: ONE,
   cop: ONE,

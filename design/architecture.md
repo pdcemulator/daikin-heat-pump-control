@@ -648,7 +648,9 @@ Umsetzung (Teil 5):
   Externe Werte: `cop`, `electric_power`, `room_temperature`, `room_setpoint`, `hot_gas_condenser`,
   `backup_heater_power`. Info-Box zur Auswahl: `error_code`, `operating_mode`, `mode_of_operating`,
   `thermal_power`, `electric_power`, `cop`, `room_temperature`, `room_setpoint` (Standard: alle, in
-  dieser Reihenfolge).
+  dieser Reihenfolge). Passt die HA-Übersetzung eines Zustands nicht in den Kasten, nimmt das
+  Dashboard einen eigenen kurzen Text (nur dort, die Entity bleibt): Betriebsart `hot_water` →
+  „Warmwasser“ / „Hot water“ / „Eau chaude“ / „Acqua calda“ statt „Warmwasserbereitung“ usw.
 - Quelle eines Werts: die CAN-Entity, wenn sie in der Registry steht und nicht deaktiviert ist
   (`hidden` zählt als vorhanden), sonst die UART-Entity unter derselben Bedingung, sonst fehlt der Wert
   in der Antwort und das Schema zeigt ihn nicht. Kein Umschalten zur Laufzeit: eine `unavailable`

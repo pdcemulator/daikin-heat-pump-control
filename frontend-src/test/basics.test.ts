@@ -141,6 +141,17 @@ describe("format", () => {
     ).toBe("summer");
   });
 
+  it("shortens states that do not fit their box", () => {
+    const spec = { digits: 1, short: { hot_water: "hot_water" } };
+    const mode = entity("sensor.mode", "hot_water");
+    expect(formatValue(hass, mode, spec).text).toBe("Warmwasser");
+    const english = mockHass([], {}, { language: "en" });
+    expect(formatValue(english, mode, spec).text).toBe("Hot water");
+    expect(formatValue(hass, entity("sensor.mode", "heating"), spec).text).toBe(
+      "«heating»",
+    );
+  });
+
   it("marks unknown values", () => {
     const unknown = entity("sensor.sc", "unknown");
     expect(
