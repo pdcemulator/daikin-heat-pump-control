@@ -417,3 +417,166 @@ async def test_store_imports_a_log(
     hass_admin_user.groups = []
     response = await client.post(url, data=gzip.compress(text.encode()))
     assert response.status == 401
+
+
+async def test_store_recording_on_and_off(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    uart_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    tmp_path: Path,
+) -> None:
+    """The live lines can be stopped; a long recording keeps them on."""
+    from custom_components.daikin_heat_pump_control import recording  # noqa: PLC0415
+
+    entry = await _setup(
+        hass,
+        can=can_esp,
+        uart=uart_esp,
+        options={**DEBUG, "outdoor_unit": "RRLQ008CAV3", "uart_protocol": "i"},
+    )
+    store = _store(entry)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{PREFIX}/store/subscribe"})
+    assert (await client.receive_json())["success"]
+    state = (await client.receive_json())["event"]
+    assert state["recording"] is True
+    assert state["recording_locked"] is False
+    assert state["device"]["outdoor_unit"] == "RRLQ008CAV3"
+
+    # new lines go to the subscribers, filtered by bus and text
+    await client.send_json_auto_id(
+        {"type": f"{PREFIX}/lines/subscribe", "buses": ["uart"], "text": "40 30"}
+    )
+    lines_sub = (await client.receive_json())["id"]
+    await run_bus(hass, freezer, 10)
+    sent: list[dict[str, Any]] = []
+    while True:
+        message = await client.receive_json()
+        if message["id"] == lines_sub:
+            sent += message["event"]["lines"]
+            if sent:
+                break
+    assert sent
+    assert all(line["bus"] == "uart" for line in sent)
+    assert all("40 30" in json.dumps(line) for line in sent)
+    assert set(store.keys()["buses"]) == {"can", "uart"}
+    page = await store.async_lines(buses=["can"], limit=50)
+    assert page["lines"]
+    assert {line["bus"] for line in page["lines"]} == {"can"}
+
+    stop = await _ws(client, {"type": f"{PREFIX}/store/record", "on": False})
+    assert stop["success"]
+    lines = store.keys()["lines"]
+    await run_bus(hass, freezer, 10)
+    assert store.keys()["lines"] == lines
+    # nothing falls out while stopped
+    await store._on_trim(None)
+    assert store.keys()["lines"] == lines
+    # the state outlasts a reload
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    store = _store(entry)
+    assert store.recording is False
+    await run_bus(hass, freezer, 5)
+    assert store.keys()["lines"] == lines
+    # clearing keeps it stopped
+    await store.async_clear()
+    assert store.recording is False
+
+    # a long recording switches it on and keeps it on
+    recordings = entry.runtime_data.recordings
+    with patch.object(recording, "recordings_dir", return_value=tmp_path / "rec"):
+        recordings.folder = tmp_path / "rec"
+        await recordings.async_start(1)
+        assert store.recording is True
+        assert store.keys()["recording_locked"] is True
+        client = await hass_ws_client(hass)
+        locked = await _ws(client, {"type": f"{PREFIX}/store/record", "on": False})
+        assert locked["error"]["code"] == "locked"
+        await recordings.async_stop()
+    assert store.keys()["recording_locked"] is False
+    await store.async_record(True)
+
+
+async def test_store_save_export_and_failed_load(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    hass_client: ClientSessionGenerator,
+    tmp_path: Path,
+) -> None:
+    """The live store becomes a recording or a download; a bad file changes nothing."""
+    from custom_components.daikin_heat_pump_control import recording  # noqa: PLC0415
+
+    entry = await _setup(hass, can=can_esp, options=DEBUG)
+    store = _store(entry)
+    recordings = entry.runtime_data.recordings
+    client = await hass_ws_client(hass)
+    with patch.object(recording, "recordings_dir", return_value=tmp_path / "rec"):
+        recordings.folder = tmp_path / "rec"
+        empty = await _ws(client, {"type": f"{PREFIX}/store/save"})
+        assert empty["error"]["code"] == "empty"
+        await run_bus(hass, freezer, 20)
+        saved = await _ws(client, {"type": f"{PREFIX}/store/save"})
+        assert saved["success"]
+        [item] = recordings.items
+        assert item["id"] == saved["result"]["recording_id"]
+        assert item["reason"] == "saved"
+        assert item["lines"] == store.keys()["lines"]
+        assert item["master"] is None
+        assert item["contents"] is None
+        with gzip.open(recordings.file(item["id"]), "rt", encoding="utf-8") as file:
+            data = json.load(file)
+        assert len(data["lines"]) == item["lines"]
+        assert data["recording"]["saved"] is True
+        assert data["device"]["integration"]
+        busy = await _ws(client, {"type": f"{PREFIX}/store/save"})
+        assert busy["error"]["code"] == "busy"
+
+        # loaded: the head comes from the file, saving is not possible
+        loaded = await _ws(
+            client, {"type": f"{PREFIX}/store/load", "recording_id": item["id"]}
+        )
+        assert loaded["success"]
+        assert store.device == data["device"]
+        not_live = await _ws(client, {"type": f"{PREFIX}/store/save"})
+        assert not_live["error"]["code"] == "not_live"
+        stop = await _ws(client, {"type": f"{PREFIX}/store/record", "on": True})
+        assert stop["error"]["code"] == "not_live"
+
+        # a broken file leaves the store as it is
+        broken = tmp_path / "broken.json.gz"
+        broken.write_bytes(b"\x1f\x8bnot really")
+        lines = store.keys()["lines"]
+        with pytest.raises(debug_store.LoadError):
+            await store.async_load(broken, "import", "broken")
+        assert store.keys()["source"] == "recording"
+        assert store.keys()["lines"] == lines
+        assert not store.path.with_suffix(".load").exists()
+
+        # too many recordings
+        for index in range(4):
+            recordings.items.append({**item, "id": f"2026010{index}T000000Z"})
+        await store.async_clear()
+        assert store.recording is True
+        await run_bus(hass, freezer, 5)
+        full = await _ws(client, {"type": f"{PREFIX}/store/save"})
+        assert full["error"]["code"] == "too_many"
+        recordings.items = [item]
+        await recordings.async_start(1)
+        running = await _ws(client, {"type": f"{PREFIX}/store/save"})
+        assert running["error"]["code"] == "busy"
+        await recordings.async_stop()
+
+    # export: the whole store as a log file
+    http = await hass_client()
+    response = await http.get("/api/daikin_heat_pump_control/debug/export")
+    assert response.status == 200
+    assert "daikin-debug-" in response.headers["Content-Disposition"]
+    exported = json.loads(gzip.decompress(await response.read()))
+    assert exported["format"] == "daikin_heat_pump_control.debug_log"
+    assert len(exported["lines"]) == store.keys()["lines"]
+    assert exported["device"]["integration"]

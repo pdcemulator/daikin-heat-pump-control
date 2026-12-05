@@ -39,7 +39,7 @@ from .coordinator import (
     polling_intervals,
 )
 from .debug import bus_log
-from .debug_store import DebugImportView, DebugStore
+from .debug_store import DebugExportView, DebugImportView, DebugStore
 from .entity import (
     async_register_devices,
     async_update_bridge_device,
@@ -112,6 +112,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_websocket(hass)
     hass.http.register_view(RecordingView())
     hass.http.register_view(DebugImportView())
+    hass.http.register_view(DebugExportView())
     await async_setup_frontend(hass)
     return True
 

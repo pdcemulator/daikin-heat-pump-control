@@ -37,9 +37,11 @@ from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.http import KEY_HASS
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, Bus
 from .debug import Line, bus_log
+from .device import device_info
 
 if TYPE_CHECKING:
     from .runtime import DaikinConfigEntry
@@ -56,6 +58,8 @@ DEFAULT_POINTS: Final = 1000
 MAX_POINTS: Final = 10000
 MAX_LINES_PAGE: Final = 1000
 NOTIFY_DELAY: Final = 1.0
+LOG_FORMAT: Final = "daikin_heat_pump_control.debug_log"
+LOG_VERSION: Final = 1
 
 LIVE: Final = "live"
 RECORDING: Final = "recording"
@@ -267,16 +271,26 @@ def _encode(line: Line) -> bytes:
     return (json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
 
 
-def _read_file(path: Path, since: int | None) -> tuple[list[Line], int]:
-    """Return the lines of the file from `since` on and the size of the file.
+@dataclass(slots=True)
+class _Content:
+    """Values, index and head of lines read from a file."""
 
-    Unreadable lines are skipped; older lines are dropped from the file.
+    values: Values = field(default_factory=Values)
+    index: _Index = field(default_factory=_Index)
+    head: dict[str, Any] | None = None
+
+
+def _read_file(path: Path, since: int | None) -> _Content:
+    """Read the store file back, one line at a time.
+
+    Unreadable lines and lines before `since` are dropped from the file.
     """
+    content = _Content()
     if not path.exists():
-        return [], 0
-    lines: list[Line] = []
+        return content
     dropped = False
-    with path.open("rb") as file:
+    temp = path.with_suffix(".tmp")
+    with path.open("rb") as file, temp.open("wb") as kept:
         for raw in file:
             try:
                 line = json.loads(raw)
@@ -289,19 +303,15 @@ def _read_file(path: Path, since: int | None) -> tuple[list[Line], int]:
             if since is not None and line["time"] < since:
                 dropped = True
                 continue
-            lines.append(line)
+            data = _encode(line)
+            kept.write(data)
+            content.index.add(line["time"], len(data))
+            content.values.add_lines([line])
     if dropped:
-        _write_lines(path, lines)
-    return lines, path.stat().st_size
-
-
-def _write_lines(path: Path, lines: list[Line]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    with temp.open("wb") as file:
-        for line in lines:
-            file.write(_encode(line))
-    temp.replace(path)
+        temp.replace(path)
+    else:
+        temp.unlink()
+    return content
 
 
 def _append(path: Path, data: bytes) -> None:
@@ -325,14 +335,31 @@ def _clear(path: Path) -> None:
     path.write_bytes(b"")
 
 
-def _log_lines(log: Path) -> Iterable[Line]:
+_LINES_START: Final = b',"lines":['
+
+
+def _log_head(text: bytes) -> dict[str, Any] | None:
+    """Return the head of a log file from its first text line."""
+    text = text.strip()
+    if not text.startswith(b"{") or not text.endswith(_LINES_START):
+        return None
+    try:
+        head = json.loads(text[: -len(_LINES_START)] + b"}")
+    except ValueError:
+        return None
+    return head if isinstance(head, dict) else None
+
+
+def _log_lines(log: Path, content: _Content) -> Iterable[Line]:
     """Return the lines of a log file (export or recording), one by one.
 
-    The file has one log line per text line, between the head and the
-    entries after the lines; anything else is skipped.
+    The file has one log line per text line, between the head (kept in
+    `content`) and the entries after the lines; anything else is skipped.
     """
     with gzip.open(log, "rb") if log.suffix == ".gz" else log.open("rb") as file:
-        for raw in file:
+        for number, raw in enumerate(file):
+            if number == 0:
+                content.head = _log_head(raw)
             text = raw.strip().rstrip(b",")
             if not text.startswith(b'{"bus"'):
                 continue
@@ -344,20 +371,40 @@ def _log_lines(log: Path) -> Iterable[Line]:
                 yield line
 
 
-def _load_log(log: Path, path: Path) -> tuple[Values, _Index]:
-    """Write the lines of a log file to the store file; return values and index."""
-    values = Values()
-    index = _Index()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    with temp.open("wb") as file:
-        for line in _log_lines(log):
+def _load_log(log: Path, target: Path) -> _Content:
+    """Write the lines of a log file to `target`; return what they hold."""
+    content = _Content()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("wb") as file:
+        for line in _log_lines(log, content):
             data = _encode(line)
             file.write(data)
-            index.add(line["time"], len(data))
-            values.add_lines([line])
-    temp.replace(path)
-    return values, index
+            content.index.add(line["time"], len(data))
+            content.values.add_lines([line])
+    return content
+
+
+def _write_log(
+    path: Path, target: Path, head: dict[str, Any], tail: dict[str, Any] | None = None
+) -> int:
+    """Write the store file as a compressed log file; return its size."""
+    text = json.dumps(head, ensure_ascii=False, separators=(",", ":"))
+    ending = "".join(
+        f",{json.dumps(key)}:{json.dumps(value)}" for key, value in (tail or {}).items()
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.with_suffix(".tmp")
+    with gzip.open(temp, "wb") as out:
+        out.write(text[:-1].encode() + _LINES_START)
+        first = True
+        if path.exists():
+            with path.open("rb") as file:
+                for raw in file:
+                    out.write((b"\n" if first else b",\n") + raw.rstrip(b"\n"))
+                    first = False
+        out.write(f"\n]{ending}}}\n".encode())
+    temp.replace(target)
+    return target.stat().st_size
 
 
 def _read_state(path: Path) -> dict[str, Any]:
@@ -370,7 +417,7 @@ def _read_state(path: Path) -> dict[str, Any]:
 
 def _write_state(path: Path, state: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state), encoding="utf-8")
+    path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
 
 def _read_block(path: Path, start: int, end: int | None) -> list[bytes]:
@@ -378,6 +425,31 @@ def _read_block(path: Path, start: int, end: int | None) -> list[bytes]:
         file.seek(start)
         data = file.read() if end is None else file.read(end - start)
     return data.splitlines()
+
+
+class LoadError(Exception):
+    """A log file could not be loaded; the code tells why."""
+
+    def __init__(self, code: str) -> None:
+        """Initialize with the error code."""
+        super().__init__(code)
+        self.code = code
+
+
+class StoreError(Exception):
+    """An action on the store is not possible now; the code tells why."""
+
+    def __init__(self, code: str) -> None:
+        """Initialize with the error code."""
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(slots=True)
+class _LineListener:
+    buses: frozenset[str]
+    text: bytes
+    send: Callable[[list[Line]], None]
 
 
 class DebugStore:
@@ -394,32 +466,38 @@ class DebugStore:
         self.source = LIVE
         # id of the loaded recording, or the file name of the imported log
         self.name: str | None = None
+        # head (device) of the loaded file
+        self.head: dict[str, Any] | None = None
+        # whether the live lines are taken
+        self.recording = True
         self._index = _Index()
         self._buffer: list[bytes] = []
         self._listeners: list[KeysListener] = []
+        self._line_listeners: list[_LineListener] = []
         self._unsubs: list[CALLBACK_TYPE] = []
+        self._unsub_bus: CALLBACK_TYPE | None = None
         self._unsub_notify: CALLBACK_TYPE | None = None
         self.running = False
+        self.version: str | None = None
 
     # ---------------------------------------------------------- lifecycle
 
     async def async_start(self) -> None:
         """Read the file back and take the lines of the buses from now on."""
+        self.version = str((await async_get_integration(self.hass, DOMAIN)).version)
         state = await self.hass.async_add_executor_job(_read_state, self._state_path)
         if state.get("source") in (RECORDING, IMPORT) and isinstance(
             state.get("name"), str
         ):
             self.source = state["source"]
             self.name = state["name"]
+            head = state.get("head")
+            self.head = head if isinstance(head, dict) else None
+        self.recording = state.get("recording", True) is not False
         since = self._now() - HOURS * HOUR_MS if self.source == LIVE else None
-        lines, _size = await self.hass.async_add_executor_job(
-            _read_file, self.path, since
-        )
-        self._rebuild(lines)
-        buses = {
-            bus for bus in self.entry.runtime_data.channels if isinstance(bus, Bus)
-        }
-        self._unsubs.append(bus_log(self.hass).async_subscribe(buses, self._on_lines))
+        content = await self.hass.async_add_executor_job(_read_file, self.path, since)
+        self.values = content.values
+        self._index = content.index
         self._unsubs.append(
             async_track_time_interval(
                 self.hass, self._on_flush, FLUSH_INTERVAL, cancel_on_shutdown=True
@@ -431,6 +509,7 @@ class DebugStore:
             )
         )
         self.running = True
+        self._follow_bus()
 
     async def async_stop(self) -> None:
         """Write what is buffered and stop taking lines."""
@@ -441,6 +520,7 @@ class DebugStore:
             self._unsub_notify()
             self._unsub_notify = None
         self.running = False
+        self._follow_bus()
         await self.async_flush()
 
     async def async_remove(self) -> None:
@@ -460,31 +540,78 @@ class DebugStore:
         await self.hass.async_add_executor_job(
             _write_state,
             self._state_path,
-            {"source": self.source, "name": self.name},
+            {
+                "source": self.source,
+                "name": self.name,
+                "recording": self.recording,
+                "head": self.head,
+            },
         )
 
     def _now(self) -> int:
         return round(time.time() * 1000)
 
-    def _rebuild(self, lines: list[Line]) -> None:
-        self.values = Values()
-        self.values.add_lines(lines)
-        self._index = _Index()
-        for line in lines:
-            self._index.add(line["time"], len(_encode(line)))
+    @property
+    def taking(self) -> bool:
+        """Return True while live lines come into the store."""
+        return self.running and self.source == LIVE and self.recording
+
+    @callback
+    def _follow_bus(self) -> None:
+        """Listen to the buses exactly while live lines are taken."""
+        if self.taking and self._unsub_bus is None:
+            buses = {
+                bus for bus in self.entry.runtime_data.channels if isinstance(bus, Bus)
+            }
+            self._unsub_bus = bus_log(self.hass).async_subscribe(buses, self._on_lines)
+        elif not self.taking and self._unsub_bus is not None:
+            self._unsub_bus()
+            self._unsub_bus = None
+
+    @property
+    def locked(self) -> bool:
+        """Return True while a long recording runs (it decides the store)."""
+        recordings = self.entry.runtime_data.recordings
+        return recordings is not None and recordings.active is not None
 
     # ------------------------------------------------------------- lines
 
     @callback
     def _on_lines(self, lines: list[Line]) -> None:
-        if self.source != LIVE:
+        if not self.taking:
             return
         for line in lines:
             data = _encode(line)
             self._buffer.append(data)
             self._index.add(line["time"], len(data))
-        if self.values.add_lines(lines):
-            self._notify_later()
+        self.values.add_lines(lines)
+        self._notify_later()
+        for listener in list(self._line_listeners):
+            sent = [
+                line
+                for line in lines
+                if line["bus"] in listener.buses
+                and (not listener.text or listener.text in _encode(line).lower())
+            ]
+            if sent:
+                listener.send(sent)
+
+    @callback
+    def async_subscribe_lines(
+        self,
+        buses: Iterable[str],
+        text: str,
+        send: Callable[[list[Line]], None],
+    ) -> CALLBACK_TYPE:
+        """Send the new live lines of the buses that contain `text` to `send`."""
+        listener = _LineListener(frozenset(buses), text.lower().encode(), send)
+        self._line_listeners.append(listener)
+
+        @callback
+        def _remove() -> None:
+            self._line_listeners.remove(listener)
+
+        return _remove
 
     async def async_flush(self) -> None:
         """Append the buffered lines to the file."""
@@ -498,7 +625,7 @@ class DebugStore:
         await self.async_flush()
 
     async def _on_trim(self, _now: Any) -> None:
-        if self.source == LIVE:
+        if self.taking:
             await self.async_trim(self._now() - HOURS * HOUR_MS)
 
     async def async_trim(self, before: int) -> None:
@@ -517,33 +644,78 @@ class DebugStore:
         index.lines -= keep * INDEX_STEP
         index.size -= offset
         index.first = index.times[0]
+        self._notify_later()
 
-    async def async_clear(self) -> None:
-        """Empty the store; it takes live lines from now on."""
+    async def async_clear(self, *, record: bool | None = None) -> None:
+        """Empty the store; it is live from now on.
+
+        Leaving a loaded file switches the recording on; `record` sets it.
+        """
+        if record is None:
+            record = self.recording or self.source != LIVE
         self._buffer.clear()
         self.values = Values()
         self._index = _Index()
         self.source = LIVE
         self.name = None
+        self.head = None
+        self.recording = record
         await self.hass.async_add_executor_job(_clear, self.path)
         await self._async_save_state()
+        self._follow_bus()
+        self._notify()
+
+    async def async_record(self, on: bool) -> None:
+        """Start or stop taking the live lines."""
+        if self.source != LIVE:
+            raise StoreError("not_live")
+        if self.locked and not on:
+            raise StoreError("locked")
+        if self.recording == on:
+            return
+        self.recording = on
+        await self.async_flush()
+        await self._async_save_state()
+        self._follow_bus()
         self._notify()
 
     async def async_load(self, log: Path, source: str, name: str) -> None:
         """Replace the store by the lines of a log file; no live lines from now on.
 
         `source` is RECORDING (`name` its id) or IMPORT (`name` the file name).
+        An unreadable file or one without lines leaves the store as it is
+        (LoadError `unreadable` or `no_lines`).
         """
+        temp = self.path.with_suffix(".load")
+        try:
+            content = await self.hass.async_add_executor_job(_load_log, log, temp)
+        except (OSError, EOFError, gzip.BadGzipFile) as err:
+            _LOGGER.warning("Loading %s failed: %s", name, err)
+            await self.hass.async_add_executor_job(_unlink_file, temp)
+            raise LoadError("unreadable") from err
+        if not content.index.lines:
+            await self.hass.async_add_executor_job(_unlink_file, temp)
+            raise LoadError("no_lines")
         self._buffer.clear()
+        await self.hass.async_add_executor_job(temp.replace, self.path)
         self.source = source
         self.name = name
-        values, index = await self.hass.async_add_executor_job(
-            _load_log, log, self.path
-        )
-        self.values = values
-        self._index = index
+        head = content.head or {}
+        self.head = head.get("device") if isinstance(head.get("device"), dict) else None
+        self.values = content.values
+        self._index = content.index
         await self._async_save_state()
+        self._follow_bus()
         self._notify()
+
+    async def async_write_log(
+        self, target: Path, head: dict[str, Any], tail: dict[str, Any] | None = None
+    ) -> int:
+        """Write the whole store as a compressed log file; return its size."""
+        await self.async_flush()
+        return await self.hass.async_add_executor_job(
+            _write_log, self.path, target, head, tail
+        )
 
     async def async_lines(
         self,
@@ -552,12 +724,13 @@ class DebugStore:
         after: int | None = None,
         limit: int = MAX_LINES_PAGE,
         text: str = "",
+        buses: Iterable[str] | None = None,
     ) -> dict[str, Any]:
         """Return a page of lines, oldest first.
 
         Without `after` the page ends before `before` (or with the newest
         line); with `after` it starts after it. `text` keeps the lines whose
-        JSON contains it (case-insensitive).
+        JSON contains it (case-insensitive), `buses` those of these buses.
         """
         await self.async_flush()
         index = self._index
@@ -571,6 +744,7 @@ class DebugStore:
             after,
             limit,
             needle,
+            None if buses is None else frozenset(buses),
         )
 
     def _page(
@@ -581,6 +755,7 @@ class DebugStore:
         after: int | None,
         limit: int,
         needle: bytes,
+        buses: frozenset[str] | None,
     ) -> dict[str, Any]:
         if not offsets or not self.path.exists():
             return {"lines": [], "more_before": False, "more_after": False}
@@ -596,6 +771,8 @@ class DebugStore:
                 if needle and needle not in raw.lower():
                     continue
                 line = json.loads(raw)
+                if buses is not None and line.get("bus") not in buses:
+                    continue
                 if before is not None and line["time"] >= before:
                     continue
                 if after is not None and line["time"] <= after:
@@ -630,14 +807,18 @@ class DebugStore:
     # ------------------------------------------------------------ values
 
     def keys(self) -> dict[str, Any]:
-        """Return the source, the time span and the values of the store."""
+        """Return the state of the store: source, recording, time span, values."""
         index = self._index
         return {
             "source": self.source,
             "name": self.name,
+            "recording": self.recording,
+            "recording_locked": self.locked,
             "first": index.first,
             "last": index.last,
             "lines": index.lines,
+            "buses": sorted({series.bus for series in self.values.series.values()}),
+            "device": self.device,
             "values": sorted(
                 (series.info() for series in self.values.series.values()),
                 key=lambda info: (info["key"], info["bus"]),
@@ -675,6 +856,18 @@ class DebugStore:
                 if (series := self.values.series.get(series_id)) is not None
             },
         }
+
+    @property
+    def device(self) -> dict[str, Any] | None:
+        """Return the head of the store: of the loaded file, or of this device."""
+        if self.source != LIVE:
+            return self.head
+        return device_info(self.entry, self.version)
+
+    @callback
+    def async_notify(self) -> None:
+        """Send the state now (e.g. a long recording started or ended)."""
+        self._notify()
 
     @callback
     def async_subscribe(self, listener: KeysListener) -> CALLBACK_TYPE:
@@ -739,11 +932,7 @@ class DebugImportView(HomeAssistantView):
         if not request[KEY_HASS_USER].is_admin:
             return web.Response(status=401)
         hass = request.app[KEY_HASS]
-        entries: list[DaikinConfigEntry] = hass.config_entries.async_loaded_entries(
-            DOMAIN
-        )
-        store = entries[0].runtime_data.debug_store if entries else None
-        if store is None:
+        if (store := _store_of(hass)) is None:
             return web.Response(status=404, text="no_store")
         data = bytearray()
         async for chunk in request.content.iter_chunked(1 << 16):
@@ -757,16 +946,51 @@ class DebugImportView(HomeAssistantView):
         name = request.query.get("name", "")[:200] or "import.json.gz"
         try:
             await store.async_load(path, IMPORT, name)
-        except (OSError, EOFError) as err:
-            _LOGGER.warning("Import of %s failed: %s", name, err)
-            await store.async_clear()
-            return web.Response(status=400, text="unreadable")
+        except LoadError as err:
+            return web.Response(status=400, text=err.code)
         finally:
             await hass.async_add_executor_job(_unlink_file, path)
-        if not store.keys()["lines"]:
-            await store.async_clear()
-            return web.Response(status=400, text="no_lines")
         return web.json_response(store.keys())
+
+
+def _store_of(hass: HomeAssistant) -> DebugStore | None:
+    entries: list[DaikinConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
+    return entries[0].runtime_data.debug_store if entries else None
+
+
+class DebugExportView(HomeAssistantView):
+    """Download of the whole data store as a log file (administrators only)."""
+
+    url = f"/api/{DOMAIN}/debug/export"
+    name = f"api:{DOMAIN}:debug_export"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.StreamResponse:
+        """Return the data store as a compressed log file."""
+        if not request[KEY_HASS_USER].is_admin:
+            return web.Response(status=401)
+        hass = request.app[KEY_HASS]
+        if (store := _store_of(hass)) is None:
+            return web.Response(status=404, text="no_store")
+        now = time.gmtime()
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", now)
+        head = {
+            "format": LOG_FORMAT,
+            "version": LOG_VERSION,
+            "exported": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", now),
+            "device": store.device,
+        }
+        target = store.path.with_name("export.json.gz")
+        await store.async_write_log(target, head)
+        return web.FileResponse(
+            target,
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="daikin-debug-{stamp}.json.gz"'
+                ),
+                "Content-Type": "application/gzip",
+            },
+        )
 
 
 def _write_bytes(path: Path, data: bytes) -> None:

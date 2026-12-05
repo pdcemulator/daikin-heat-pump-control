@@ -746,23 +746,17 @@ Umsetzung (Teil 5):
 ### 10.1 Debug-Panel
 
 Anforderung: die Kommunikation wie in den Logs der bisherigen Komponenten mitlesen, ohne ESPHome-Log
-und ohne Firmware-Änderung.
+und ohne Firmware-Änderung; live, aus einer eigenen Aufzeichnung oder aus der Datei eines anderen
+Nutzers, als Log und als Kennlinien.
 
 - Option `show_debug_panel` im Schritt „Dashboard“ des Options-Flows, direkt unter `show_panel`,
   Standard aus. Ist sie an, registriert die Integration ein zweites Panel: URL `daikin-debugger`,
-  Titel „Daikin Debugger“ (in allen Sprachen), Icon `mdi:bug`, `require_admin=True`.
+  Titel „Daikin Debugger“ (in allen Sprachen), Icon `mdi:bug`, `require_admin=True`, und führt den
+  Datenbestand (10.4).
 - Die Log-Zeilen entstehen in der Integration: sie bekommt jeden CAN-Frame (gesendet und empfangen)
   und jedes UART-Stück mit ESP-Zeitstempel und dekodiert sie selbst. Die Bridge bleibt unverändert.
-- Aufgezeichnet wird nur, solange ein Debug-Panel zuhört und die Checkbox des Busses an ist; sonst
-  entstehen keine Zeilen (keine Last, kein Puffer in der Integration). Mit dem Datenbestand (10.4,
-  ab Teil 2) entstehen die Zeilen, solange das Debug-Panel eingeschaltet ist.
-- WebSocket (nur Admins):
-  - `daikin_heat_pump_control/debug/info` → `{"buses": ["can", "uart"], "device": {…}, "dev": bool}`
-    (eingerichtete Busse, Kopf 6.2.1, Entwicklungsinstanz 10.3; ohne geladenen Eintrag Fehler
-    `not_loaded`);
-  - `daikin_heat_pump_control/debug/subscribe` mit `buses` (Liste) → Ereignisse `{"lines": […]}`, je
-    Austausch mit der Bridge ein Ereignis. Der Verteiler liegt in `hass.data` und übersteht das
-    Neuladen des Eintrags; eine offene Seite liest danach weiter.
+  Zeilen entstehen, solange jemand zuhört: der Datenbestand bei laufender Aufnahme (10.4) oder eine
+  Langzeitaufzeichnung (10.2); sonst keine (keine Last).
 - Eine Zeile: `bus`, `dir` (`rx`, `tx` oder `event`), `time` (HA-Uhr in ms, aus dem ESP-Zeitstempel
   zurückgerechnet), `esp` (ESP-Zeit in ms), bei Frames `data` (hex; CAN zusätzlich `can_id`), dazu
   `values` (dekodierte Werte: `key`, `name` = Übersetzungsschlüssel des Entity-Namens oder leer,
@@ -774,43 +768,54 @@ und ohne Firmware-Änderung.
   (verworfene UART-Bytes, auch I-Frames mit falscher Prüfsumme), `nak`, `short_payload`, `overflow`
   (Pufferüberlauf der Bridge), `detection` (UART-Bytes während der Protokollerkennung bzw. beim
   Mitlesen ohne Protokoll).
-- Seite: zwei Checkboxen „CAN-Logs aktivieren“ / „UART-Logs aktivieren“ (eine Checkbox ohne den Bus
-  ist gesperrt), Textfilter (findet auch die Schlüssel), Pause/Fortsetzen (die Zeilen werden weiter
-  gesammelt), Leeren, Kopieren (Kopf und Text der Liste), Exportieren, Importieren, automatisches Scrollen
-  (Standard an), „Neueste zuerst“ (Standard an; Reihenfolge der Liste, Kopieren folgt ihr) und die
-  Auswahl „Werte“: Name oder Schlüssel. Die Liste behält höchstens 5000 Zeilen.
+- Die Seite ist eine Ansicht auf den Datenbestand der Integration (10.4); der Browser hält nur, was
+  er gerade zeigt. Von oben:
+  1. Quellen-Leiste: was die Ansichten zeigen (Quelle, Zeilen, Zeitraum des Bestands) und die
+     Aktionen (Aufnahme Start/Stopp, Als Aufzeichnung speichern, Importieren, Exportieren, Leeren
+     bzw. Zurück zu Live); bei einem Import der Geräte-Kopf der Datei (6.2.1), sonst unter dem
+     Reiter Log wie bisher.
+  2. Zeitraum: Filter der Ansicht auf den Bestand, gemeinsam für beide Reiter (10.4).
+  3. Reiter „Log“ und „Kennlinien“ (gewählter Reiter im Browser gemerkt).
+  4. „Langzeitaufzeichnungen“ (Ablage, 10.2) und „CAN-Nachricht senden“ (10.3), aufklappbar.
+- Reiter Log: Checkboxen CAN und UART (reine Anzeigefilter für Log und Kennlinien; ein Bus, der
+  nicht eingerichtet ist und im Bestand fehlt, ist gesperrt), Textfilter (findet auch Schlüssel und
+  Frames; sucht im Backend), Auswahl „Werte“ (Name oder Schlüssel), „Neueste zuerst“ (Standard an),
+  „Kopieren“ (Kopf und die geladenen Zeilen in der Reihenfolge der Liste), die Liste (10.4).
+  Checkboxen, „Werte“ und „Neueste zuerst“ merkt sich der Browser (`localStorage`, Schlüssel
+  `daikin_heat_pump_control.debugger`).
 - Werte: Name = Entity-Name aus den Übersetzungen der Integration
   (`component.<domain>.entity.<platform>.<key>.name` über `hass.localize`, in der Sprache des
   Nutzers, nicht der in HA umbenannte Name), ohne Übersetzung der Schlüssel; Schlüssel = Schlüssel
   der Werte-Tabelle (z. B. `defrost_operation`), zugleich `translation_key` und Ende der unique_id
   `<entry_id>_<bus>_<key>`. Die Auswahl ändert nur die Anzeige; die Zeilen tragen immer den
   Schlüssel. Ereignistexte im Bundle (de/en/fr/it).
-- Export: JSON-Datei `daikin-debug-<Zeit>.json` mit `format` = `daikin_heat_pump_control.debug_log`,
-  `version` 1, `exported`, `device` (Kopf mit Gerätedaten und Bestandsaufnahme, 6.2.1) und `lines`
-  (alle Zeilen der Liste, ungefiltert, älteste zuerst, eine
-  Zeile je Textzeile). `version` ist die Version des Dateiformats: Neue Felder ändern sie nicht
-  (ob eine Datei ein Feld hat, zeigen das Feld selbst und `device.integration`); sie steigt nur, wenn
-  ein vorhandenes Feld wegfällt oder seine Bedeutung ändert. Import und Auswerteskript lesen jede
-  Version bis zur eigenen und übergehen unbekannte Felder. Import liest nur solche Dateien; die Datei ersetzt die Anzeige, die Liste
-  steht still (wie Pause), die Live-Zeilen laufen im Hintergrund weiter und erscheinen mit
-  „Fortsetzen“.
-- Die Checkboxen und die Auswahl „Werte“ merkt sich der Browser (`localStorage`, Schlüssel
-  `daikin_heat_pump_control.debugger`); beim nächsten Öffnen liest das Panel die gemerkten Busse
-  sofort, sofern sie eingerichtet sind.
+- Dateiformat (Export, Langzeitaufzeichnung, Import): JSON, gzip-komprimiert, mit `format` =
+  `daikin_heat_pump_control.debug_log`, `version` 1, `exported`, `device` (Kopf mit Gerätedaten und
+  Bestandsaufnahme, 6.2.1) und `lines` (älteste zuerst, eine Zeile je Textzeile); Aufzeichnungen
+  zusätzlich `recording`, `contents`, `goals`, `master` (10.2). `version` ist die Version des
+  Dateiformats: Neue Felder ändern sie nicht (ob eine Datei ein Feld hat, zeigen das Feld selbst und
+  `device.integration`); sie steigt nur, wenn ein vorhandenes Feld wegfällt oder seine Bedeutung
+  ändert. Import und Auswerteskript lesen jede Version bis zur eigenen und übergehen unbekannte
+  Felder.
+- WebSocket (nur Admins): `daikin_heat_pump_control/debug/info` → `{"buses": ["can", "uart"],
+  "device": {…}, "dev": bool}` (eingerichtete Busse, Kopf 6.2.1, Entwicklungsinstanz 10.3; ohne
+  geladenen Eintrag Fehler `not_loaded`); alles Weitere 10.2 und 10.4.
 
 ### 10.2 Langzeitaufzeichnung
 
 Anforderung: CAN und UART über Stunden aufzeichnen (z. B. bis ein Abtauvorgang dabei ist), ohne dass
 das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
 
-- Im Debug-Panel ein Knopf „Langzeitaufzeichnung“, der einen umrahmten Bereich auf- und zuklappt
+- Im Debug-Panel ein Knopf „Langzeitaufzeichnungen“ (die Ablage), der einen umrahmten Bereich auf- und zuklappt
   (Zustand im Browser gemerkt, `daikin_heat_pump_control.recordings`). Läuft eine Aufzeichnung,
   zeigt schon der Knopf „● HH:MM:SS“. Zeiten in der Liste: Beginn im Format der Sprache, zweistellig
   mit Sekunden, Dauer `HH:MM:SS`.
 - Im Bereich: Dauer 1, 10 oder 30 min, 1, 2 oder 5 h bzw. „Heizen + WW + Abtauen“ (Standard,
-  gemerkt), ein Knopf „Aufzeichnung starten“ (gesperrt, solange eine läuft), Liste der Aufzeichnungen (Beginn, Dauer,
+  gemerkt), ein Knopf „Aufzeichnung starten“ (gesperrt, solange eine läuft; der Start leert den
+  Datenbestand und schaltet dessen Aufnahme an, 10.4), Liste der Aufzeichnungen (Beginn, Dauer,
   Zeilen, Größe, Grund des Endes, Inhalt, „TX / Master“ ja/nein mit Erklärung als Tooltip;
-  Laden in die Kennlinien (10.4), Herunterladen, Löschen mit Rückfrage). Die laufende Aufzeichnung ist die oberste Zeile: Laufzeit,
+  Laden in den Datenbestand (10.4; die geladene ist markiert, ihr Knopf „Geladen“ gesperrt),
+  Herunterladen, Löschen mit Rückfrage). Die laufende Aufzeichnung ist die oberste Zeile: Laufzeit,
   Zeilen, „läuft bis …“ (mit Fortschritt der Bestandsaufnahme), als Inhalt die Zählung bzw. bei
   „Heizen + WW + Abtauen“ die Checkliste der Ziele, und der Knopf „Aufzeichnung beenden“.
 - Master (`master`, jede Aufzeichnung): ja, solange diese Instanz Master aller verbundenen Bridges
@@ -819,9 +824,8 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   die Anfragen (TX) der anderen Instanz. Steht in der Liste und am Ende der Datei; ältere
   Aufzeichnungen zeigen „–“.
 - Die Integration zeichnet auf (`recording.py`, `Recordings` je Eintrag): sie hört auf alle
-  eingerichteten Busse des Debug-Logs (10.1), unabhängig von den Checkboxen und offenen Panels. Die
-  Zeilen erscheinen nicht im Logfenster des Panels (unter dem Bereich). Höchstens eine Aufzeichnung
-  gleichzeitig.
+  eingerichteten Busse (10.1), unabhängig von offenen Panels und der Aufnahme des Datenbestands.
+  Höchstens eine Aufzeichnung gleichzeitig.
 - Beim Start läuft eine Bestandsaufnahme (6.2.1), wenn diese Instanz sie starten kann (UART, Master,
   Protokoll bekannt, keine andere läuft); sonst enthält der Kopf die gespeicherte. Der Kopf wird
   geschrieben, sobald sie fertig ist; die Zeilen warten so lange.
@@ -871,14 +875,15 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   des Eintrags oder Stopp von Home Assistant (`restart`, „unterbrochen“). Eine beim
   Einrichten gefundene offene Datei (Absturz) wird abgeschlossen (`interrupted`, ebenfalls
   „unterbrochen“, Ende = letzte Änderung der Datei).
-- Höchstens 5 Aufzeichnungen; danach startet keine neue (`too_many`), bis eine gelöscht ist.
+- Höchstens 5 Aufzeichnungen (auch gespeicherte Live-Bestände, Grund `saved` „gespeichert“, 10.4);
+  danach startet bzw. speichert keine neue (`too_many`), bis eine gelöscht ist.
 - WebSocket (nur Admins): `debug/recordings/subscribe` (Zustand jetzt und bei Änderung, Zeilenzahl
   höchstens einmal je Sekunde), `debug/recording/start` (`minutes`: 1, 10, 30, 60, 120, 300 oder
   `"complete"`), `debug/recording/stop`,
   `debug/recording/delete` (`recording_id`). Download über
   `/api/daikin_heat_pump_control/recordings/<id>` (nur Admins, signierter Pfad über
   `auth/sign_path`); 409 während die Aufzeichnung läuft.
-- Import im Debugger nimmt auch `.json.gz` (zeigt die letzten 5000 Zeilen); Auswertung 6.2.1.
+- Auswertung der Dateien 6.2.1.
 
 ### 10.3 CAN-Nachricht senden (nur Entwicklung)
 
@@ -915,108 +920,129 @@ um zu prüfen, ob Softwarestände lesbar sind. Nur in einer Entwicklungsinstanz 
   Klick auf eine Zeile übernimmt den Frame ins Textfeld.
 - Gesendete Frames und Antworten erscheinen wie alle anderen im CAN-Log (10.1).
 
-### 10.4 Kennlinien und Datenbestand des Debuggers
+### 10.4 Datenbestand, Log und Kennlinien
 
-Anforderung: die im Log erkannten Werte (CAN und UART) als Kennlinien sehen, allein aus den
-Log-Zeilen (nicht aus den Entities), gleich ob live oder importiert; Zeitraum wählbar; der Browser
-hängt auch bei 24 h Log nicht.
+Anforderung: Live-Daten, eigene Aufzeichnungen und Logs anderer Nutzer an einer Stelle; Log und
+Kennlinien sind zwei Ansichten darauf; der Browser hängt auch bei 24 h Log nicht.
 
-- Ein Datenbestand in der Integration (nicht im Browser), für alle offenen Seiten gleich. Er füllt
-  sich, solange das Debug-Panel eingeschaltet ist (`show_debug_panel`), auch ohne offene Seite (das
-  ändert 10.1: die Integration erzeugt die Zeilen dann immer). Live reicht er 24 h zurück (älteres
-  fällt stündlich weg, in ganzen Blöcken des Index zu 1000 Zeilen). `debug_store.py`, `DebugStore`
-  je Eintrag (`runtime_data.debug_store`, None bei ausgeschaltetem Debug-Panel).
-- Datei `<config>/daikin_heat_pump_control/debug/lines.jsonl`: neue Zeilen alle 10 s angehängt; nach
-  Neustart oder Neuladen liest der Bestand sie zurück (Zeilen älter als 24 h und unlesbare fallen
-  dabei aus der Datei). Ausschalten des Debug-Panels und Entfernen des Eintrags löschen sie.
-- Ersetzen statt mischen (eine Quelle zur Zeit):
-  - Import: der Debugger zeigt die Datei wie bisher in der Liste und lädt sie zusätzlich ins Backend
-    (`POST /api/daikin_heat_pump_control/debug/import?name=<Dateiname>`, nur Admins, Inhalt gzip;
-    eine unkomprimierte Datei packt der Browser vorher, höchstens 64 MB; WebSocket-Nachrichten sind
-    zu klein für 24-h-Dateien). Sie ersetzt den Bestand wie eine geladene Aufzeichnung (Quelle
-    `import`, Name = Dateiname; Live verworfen, Checkboxen aus). Fehler: `not_gzip`, `unreadable`,
-    `no_lines` (Bestand bleibt bzw. wird wieder Live), `too_large` (413), `no_store` (404); der
-    Debugger zeigt sie unter der Leiste. „Fortsetzen“ im Debugger und „Zurück zu Live“ in den
-    Kennlinien verlassen den Import beide: Bestand leer, Liste und Checkboxen wieder live.
-  - Start einer Langzeitaufzeichnung leert den Bestand; danach entspricht er der laufenden
-    Aufzeichnung. Die Aufzeichnung schreibt unabhängig davon in ihre Datei (10.2).
-  - Fertige Langzeitaufzeichnung „Laden“ (Knopf je Aufzeichnung in der Liste, 10.2): ersetzt den
-    Bestand durch ihre Zeilen (Quelle `recording`); die Live-Daten werden verworfen, solange sie
-    geladen ist kommen keine Live-Zeilen dazu, und die Checkboxen CAN/UART des Debuggers gehen aus.
-    Im Bereich „Kennlinien“ steht dann „Aufzeichnung vom …“ (bei einem Import „Log „<Datei>““) mit
-    „Zurück zu Live“: leert den Bestand
-    (Live beginnt neu) und stellt die Checkboxen wieder her wie vor dem Laden (ohne gemerkten Stand
-    beide an). Die Quelle steht neben der Datei (`state.json`) und übersteht Neustart und Neuladen;
-    eine geladene Aufzeichnung wird dabei nicht auf 24 h gekürzt.
-  - „Leeren“ leert den Bestand (Liste, Entitäten, Kennlinien).
-  Kopf (Gerät, 6.2.1) und Quelle (`live` | `import` mit Dateiname | `recording`) gehören zum Bestand.
+Datenbestand (`debug_store.py`, `DebugStore` je Eintrag, `runtime_data.debug_store`; None bei
+ausgeschaltetem Debug-Panel):
+
+- Eine Quelle zur Zeit, jede ersetzt die vorige:
+  - `live`: die Zeilen der Busse, solange die Aufnahme läuft (Standard an); gleitend 24 h (älteres
+    fällt stündlich weg, in ganzen Blöcken des Index zu 1000 Zeilen).
+  - `recording`: eine fertige Langzeitaufzeichnung („Laden“ in der Ablage, 10.2).
+  - `import`: eine hochgeladene Log-Datei (anderer Nutzer).
+  Laden und Import verwerfen den Live-Bestand; solange sie geladen sind, kommen keine Live-Zeilen
+  dazu. „Zurück zu Live“ leert den Bestand und schaltet die Aufnahme an.
+- Aufnahme Start/Stopp (nur bei `live`): Stopp = der Bestand bleibt, wie er ist (nichts kommt dazu,
+  nichts fällt nach 24 h heraus); Start = es geht weiter (mit Lücke). Der Start einer
+  Langzeitaufzeichnung leert den Bestand und schaltet die Aufnahme an (der Bestand ist dann die
+  laufende Aufzeichnung); Stopp ist gesperrt, solange sie läuft. „Leeren“ leert, die Aufnahme bleibt,
+  wie sie ist.
 - Inhalt:
-  - Werte-Verlauf je Wert und Bus (`<bus>.<key>`): nur Änderungen (Zeit, Wert), vollständig. Art aus
-    dem Text des Werts: Zahl mit Einheit (`30.0 °C`, `5757 h`, `-2`), Ein/Aus (`on`/`off`) oder Text
-    (Zustandsschlüssel, Softwarestand); „—“ ist unbekannt (Lücke). Die Art legt der erste bekannte
-    Wert fest; ein Wert anderer Art gilt als unbekannt. Live und Import gleich, weil beide nur die
-    Zeilen haben.
-  - Rohzeilen für die Liste: ohne Begrenzung in einer Datei der Integration (eine JSON-Zeile je
-    Log-Zeile, im Speicherordner der Integration), nicht im Arbeitsspeicher (24 h sind ~680 000
-    Zeilen, als Python-Objekte 0,5–1 GB); Live ebenfalls gleitend 24 h. Ersetzen tauscht, Leeren
-    löscht die Datei. Der Werte-Verlauf (nur Änderungen, wenige MB) bleibt im Arbeitsspeicher und
-    wird beim Ersetzen aus der neuen Quelle aufgebaut.
-- WebSocket (nur Admins):
-  - `debug/series/keys` (Abo) → `source`, `first`/`last` (Zeit der ältesten/neuesten Zeile), `lines`
-    `name` (Id der geladenen Aufzeichnung bzw. Dateiname des Imports, sonst null) und `values`: je
-    Wert `id` (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel wie in
-    den Zeilen), `kind` (`number` | `binary` | `text`), `unit`; neu beim Abonnieren und, höchstens
-    einmal je Sekunde, wenn neue Werte auftauchen oder der Bestand geleert wird.
-  - `debug/series/get` mit `ids`, `start`, `end` (ms; ohne `end` die neueste Zeile, ohne `start`
-    `span` ms davor bzw. die älteste Zeile), `span`, `points` (4–10 000, Standard 1000) → `start`,
-    `end`, `first`/`last` (älteste/neueste Zeile), `series`: je bekanntem Wert `[[Zeit, Wert], …]`,
-    zuerst der zu `start` geltende Wert (bei `start`). Zahlen ausgedünnt: ab mehr als `points`
-    Wechseln je Zeitabschnitt (`points`/4 Abschnitte) erster, kleinster, größter und letzter Wert
-    und eine Lücke (`null`), wenn eine darin liegt; Ein/Aus und Text vollständig.
-  - `debug/lines` mit `before` bzw. `after` (ms), `limit` (1–1000, Standard 1000), `text` → `lines`
+  - Rohzeilen in `<config>/daikin_heat_pump_control/debug/lines.jsonl` (eine JSON-Zeile je Log-Zeile,
+    ohne Begrenzung; 24 h sind ~680 000 Zeilen, als Python-Objekte 0,5–1 GB, daher nicht im
+    Arbeitsspeicher), neue Zeilen alle 10 s angehängt, ein Index (Zeit und Position jeder 1000.
+    Zeile) für schnelles Blättern.
+  - Werte-Verlauf je Wert und Bus (`<bus>.<key>`) im Arbeitsspeicher: nur Änderungen (Zeit, Wert).
+    Art aus dem Text des Werts: Zahl mit Einheit (`30.0 °C`, `5757 h`, `-2`), Ein/Aus (`on`/`off`)
+    oder Text (Zustandsschlüssel, Softwarestand); „—“ ist unbekannt (Lücke). Die Art legt der erste
+    bekannte Wert fest; ein Wert anderer Art gilt als unbekannt.
+  - Kopf: bei `live` der aktuelle Geräte-Kopf (6.2.1), bei `recording`/`import` der aus der Datei.
+- `debug/state.json` neben der Datei: Quelle, Name (Id der Aufzeichnung bzw. Dateiname), Aufnahme
+  an/aus, Kopf der geladenen Datei. Nach Neustart oder Neuladen liest der Bestand Datei und Zustand
+  zurück (bei `live` fallen Zeilen älter als 24 h und unlesbare dabei aus der Datei; eine geladene
+  Aufzeichnung bzw. ein Import wird nicht gekürzt). Ausschalten des Debug-Panels und Entfernen des
+  Eintrags löschen beides.
+- Import: `POST /api/daikin_heat_pump_control/debug/import?name=<Dateiname>` (nur Admins, Inhalt
+  gzip; eine unkomprimierte Datei packt der Browser vorher; höchstens 64 MB; WebSocket-Nachrichten
+  sind zu klein). Der Browser liest die Datei nicht selbst. Fehler: `not_gzip`, `unreadable`,
+  `no_lines` (Bestand unverändert), `too_large` (413), `no_store` (404); die Seite zeigt sie unter
+  der Quellen-Leiste, während des Hochladens einen Fortschritt.
+- Export: `GET /api/daikin_heat_pump_control/debug/export` (nur Admins, signierter Pfad über
+  `auth/sign_path`): der ganze Bestand im Dateiformat (10.1) als `daikin-debug-<Zeit>.json.gz`, Kopf
+  wie oben, unabhängig von Zeitraum und Filtern.
+- Als Aufzeichnung speichern (nur `live`, nicht während einer Langzeitaufzeichnung): der Bestand wird
+  eine neue Aufzeichnung der Ablage (10.2; Beginn = älteste Zeile, Ende = jetzt, Grund `saved`
+  „gespeichert“, `contents`, `goals` und `master` leer); zählt zu den höchstens 5 (`too_many`).
+- WebSocket (nur Admins; ohne Debug-Panel Fehler `no_store`):
+  - `debug/store/subscribe` → Zustand jetzt und bei Änderung (höchstens einmal je Sekunde): `source`,
+    `name`, `recording` (Aufnahme an/aus), `recording_locked` (Langzeitaufzeichnung läuft), `first`,
+    `last`, `lines`, `buses` (Busse im Bestand), `device` (Kopf) und `values`: je Wert `id`
+    (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel), `kind` (`number` | `binary` |
+    `text`), `unit`.
+  - `debug/store/record` mit `on` (Aufnahme Start/Stopp; `locked` während einer
+    Langzeitaufzeichnung, `not_live` bei einer geladenen Quelle).
+  - `debug/store/clear` (leert; bei `recording`/`import` zurück zu Live mit Aufnahme an),
+    `debug/store/load` mit `recording_id` (`not_found`), `debug/store/save` (`not_live`, `busy`,
+    `too_many`).
+  - `debug/lines` mit `before` bzw. `after` (ms), `limit` (1–1000), `buses`, `text` → `lines`
     (älteste zuerst; ohne `after` die neuesten vor `before`), `more_before`, `more_after`. `text`
     behält die Zeilen, deren JSON den Text enthält (Groß/Klein egal).
-  - `debug/store/clear` leert den Bestand (zurück zu Live).
-  - `debug/store/load` mit `recording_id` lädt eine fertige Aufzeichnung (sonst `not_found`).
-  Ohne Debug-Panel: Fehler `no_store`.
-- Bereich „Kennlinien“ im Debug-Panel (auf- und zuklappbar wie 10.2, Zustand im Browser gemerkt):
-  - Liste der Werte des Bestands (Abo `debug/series/keys`, nur solange der Bereich offen ist): Name
-    bzw. Schlüssel wie die Auswahl „Werte“ des Debuggers, dahinter „(CAN)“ / „(UART)“ (CAN und UART
-    getrennt), Kästchen zum Wählen, Filterfeld (Name, Schlüssel oder ID), „Auswahl leeren“, Anzahl
-    „x von y Werten gewählt“. Die Auswahl merkt sich der Browser
-    (`daikin_heat_pump_control.charts`, mit dem Zustand auf/zu); gewählte Werte, die der Bestand nicht
-    hat (z. B. nach „Leeren“), bleiben gemerkt, erscheinen aber nicht.
-  - Zeitraum (kein Kalender, nur der Zeitraum des Bestands): Knöpfe „Gesamt“, 5, 15, 30 min, 1, 2,
-    5, 12, 24 h. Eine Länge zeigt die neuesten Minuten bzw. Stunden und läuft mit (rechter Rand =
-    neueste Zeile, `span`); ◀ schiebt um die Länge zurück (fester Zeitraum, läuft nicht mehr mit),
-    ▶ vor; erreicht das Ende die neueste Zeile, läuft er wieder mit und ▶ ist gesperrt. ◀ gesperrt
-    am Anfang des Bestands; bei „Gesamt“ beide gesperrt (läuft mit). Daneben der Zeitraum
-    („05.12., 14:10:00 – 05.12., 14:25:00“) und, solange er bei Live mitläuft, „● live“.
-  - Abfrage `debug/series/get` für die gewählten Werte, `points` = Breite des Bereichs in Pixeln
-    (200–2000); solange der Zeitraum mitläuft alle 10 s neu.
-  - „Leeren“ des Debuggers leert live auch den Bestand (`debug/store/clear`); bei einem
-    importierten Log nur die Liste der Seite.
-  - Ist der Bereich offen, scrollt die Seite; die Liste behält mindestens die halbe Bildschirmhöhe
-    (die Kopfleiste bleibt oben).
-  - Diagramm: HA-Verlauf (`state-history-charts`): Text und Ein/Aus als Zeitstreifen, Zahlen als
-    Kennlinien, ein Diagramm je Einheit, gemeinsamer Zoom. Das Frontend baut aus der Antwort das
-    Format `HistoryResult` (`line` je Einheit in der Reihenfolge der Liste, `timeline` je Ein/Aus- und
-    Text-Wert; übersetzter Zustand über die Entity-Übersetzungen der Integration bzw. bei Ein/Aus die
-    von HA, unbekannt als „Unbekannt“). Ohne gewählten Wert ein Hinweis statt des Diagramms.
-  - Die Log-Werte sind keine Entities; die HA-Diagramme schlagen den Zustand aber nach (ohne ihn
-    zeichnet der Zeitstreifen in der Farbe „nicht verfügbar“, also unsichtbar). Der Bereich
-    beantwortet deshalb die Anfrage der Diagramme nach den Zuständen (Lit-Context `states`) selbst:
-    die HA-Zustände plus je Log-Wert ein Zustand (Zahl: Einheit, `state_class` `measurement`;
-    Ein/Aus: `binary_sensor`; Text: `sensor` mit `device_class` `enum` und den vorkommenden Zuständen
-    als `options`, je Zustand eine Farbe). Klicks öffnen keinen More-Info-Dialog.
-  - Die HA-Elemente sind keine öffentliche Schnittstelle: das Panel lässt den Router des Frontends
-    (`partial-panel-resolver`) das Panel „history“ laden, das die Diagramme mitbringt, sonst über
-    die Karten-Helfer eine History-Graph-Karte; fehlen sie danach, nennt der Bereich die fehlenden
-    Elemente (dann nachziehen).
-- Reihenfolge der Umsetzung: (1) Versuch, ob die HA-Elemente im Panel laden und mit Testdaten
-  zeichnen; sonst eigene Diagramme mit nachgeladenem ECharts; (2) Datenbestand und WebSocket;
-  (3) Bereich „Kennlinien“; (4) Liste des Debuggers aus dem Bestand (seitenweise, statt 5000 Zeilen
-  im Browser) und Import über das Backend.
+  - `debug/lines/subscribe` mit `buses`, `text` → neue Zeilen des Bestands, sobald sie kommen (je
+    Austausch mit der Bridge ein Ereignis `{"lines": […]}`); nur bei `live`.
+  - `debug/series/get` mit `ids`, `start`, `end` (ms; ohne `end` die neueste Zeile, ohne `start`
+    `span` ms davor bzw. die älteste Zeile), `span`, `points` (4–10 000, Standard 1000) → `start`,
+    `end`, `first`/`last`, `series`: je bekanntem Wert `[[Zeit, Wert], …]`, zuerst der zu `start`
+    geltende Wert. Zahlen ausgedünnt: ab mehr als `points` Wechseln je Zeitabschnitt (`points`/4
+    Abschnitte) erster, kleinster, größter und letzter Wert und eine Lücke (`null`), wenn eine darin
+    liegt; Ein/Aus und Text vollständig.
+
+Zeitraum (gemeinsam für Log und Kennlinien):
+
+- Ein Filter der Ansicht auf den Bestand; der Bestand ändert sich dadurch nicht, der Export enthält
+  immer den ganzen.
+- Knöpfe „Gesamt“, 5, 15, 30 min, 1, 2, 5, 12, 24 h. Eine Länge zeigt die neuesten Minuten bzw.
+  Stunden und folgt dem Bestand (rechter Rand = neueste Zeile, „● live“ solange die Aufnahme
+  läuft); „Gesamt“ zeigt alles und folgt ebenfalls.
+- Anhalten: ◀ (schiebt um die Länge zurück) oder Wegscrollen im Log vom Rand mit den neuesten
+  Zeilen. Dann steht der Zeitraum fest (nichts rückt nach, nichts fällt heraus), statt „● live“
+  steht „⏸ angehalten · n neue Zeilen“ mit „Zu den neuesten“; die Aufnahme läuft weiter.
+- Fortsetzen: „Zu den neuesten“ (auch schwebend über der Liste), ▶ bis zur neuesten Zeile, eine
+  Kurzwahl, oder Zurückscrollen an den Rand (nur wenn das Scrollen angehalten hat). ◀ ist am Anfang
+  des Bestands gesperrt, ▶ solange er folgt. Daneben der Zeitraum („05.12., 14:10:00 – 05.12.,
+  14:25:00“).
+
+Reiter Log:
+
+- Die Liste lädt die Zeilen des Zeitraums seitenweise (200) über `debug/lines` mit den Filtern;
+  „ältere Zeilen im Zeitraum laden“ holt die nächste Seite, am Anfang des Zeitraums „Anfang des
+  Zeitraums – weiter zurück mit ◀“ bzw. „Anfang des Bestands“. Neue Zeilen kommen bei folgendem
+  Zeitraum über `debug/lines/subscribe` dazu (bei einer Länge fallen dafür die ältesten aus der
+  Liste). Anzeige „x von y Zeilen im Zeitraum geladen“ (y aus dem Index geschätzt, ungefiltert).
+- „Neueste zuerst“: die neuesten oben, sonst unten; das Anhalten durch Scrollen und der schwebende
+  Knopf folgen der Reihenfolge.
+
+Reiter Kennlinien:
+
+- Liste der Werte des Bestands (aus `debug/store/subscribe`, gefiltert nach CAN/UART): Name bzw.
+  Schlüssel wie die Auswahl „Werte“, dahinter „(CAN)“ / „(UART)“, Kästchen, Filterfeld, „Auswahl
+  leeren“, „x von y Werten gewählt“. Die Auswahl merkt sich der Browser
+  (`daikin_heat_pump_control.charts`); gewählte Werte, die der Bestand nicht hat, bleiben gemerkt,
+  erscheinen aber nicht.
+- Abfrage `debug/series/get` für den Zeitraum, `points` = Breite in Pixeln (200–2000); solange der
+  Zeitraum folgt, alle 10 s neu.
+- Diagramm: HA-Verlauf (`state-history-charts`): Text und Ein/Aus als Zeitstreifen, Zahlen als
+  Kennlinien, ein Diagramm je Einheit, gemeinsamer Zoom. Das Frontend baut daraus `HistoryResult`
+  (`line` je Einheit, `timeline` je Ein/Aus- und Text-Wert; übersetzter Zustand über die
+  Entity-Übersetzungen der Integration bzw. bei Ein/Aus die von HA, unbekannt als „Unbekannt“). Ohne
+  gewählten Wert ein Hinweis statt des Diagramms.
+- Die Log-Werte sind keine Entities; die HA-Diagramme schlagen den Zustand aber nach (ohne ihn
+  zeichnet der Zeitstreifen in der Farbe „nicht verfügbar“, also unsichtbar). Der Reiter beantwortet
+  deshalb die Anfrage der Diagramme nach den Zuständen (Lit-Context `states`) selbst: die
+  HA-Zustände plus je Log-Wert ein Zustand (Zahl: Einheit, `state_class` `measurement`; Ein/Aus:
+  `binary_sensor`; Text: `sensor` mit `device_class` `enum` und den vorkommenden Zuständen als
+  `options`). Klicks öffnen keinen More-Info-Dialog.
+- Die HA-Elemente sind keine öffentliche Schnittstelle: das Panel lässt den Router des Frontends
+  (`partial-panel-resolver`) das Panel „history“ laden, das die Diagramme mitbringt, sonst über die
+  Karten-Helfer eine History-Graph-Karte; fehlen sie danach, nennt der Reiter die fehlenden
+  Elemente (dann nachziehen).
+
+Umsetzung in zwei Teilen: A Backend (Aufnahme Start/Stopp, Zustand-Abo, neue Zeilen per Abo,
+Filter in `debug/lines`, Kopf, Export, Als Aufzeichnung speichern); B Oberfläche (Quellen-Leiste,
+Zeitraum, Reiter, Liste aus dem Backend, Import nur per Upload; Pause und die Liste im Browser
+entfallen).
 
 ## 11. Tests (ohne Hardware)
 
@@ -1138,7 +1164,8 @@ Tests und Frontend-Build.
 | Frontend-Build | Vite, ein ES-Modul ohne Hash, `?v=<Version>`, Build eingecheckt und in CI geprüft |
 | UART-Protokoll | vom Innengerät, wenn Logs es belegen; sonst automatisch erkannt (Ergebnis gespeichert, einmal neu laden, nur passende Entities; neu erkennen bei Geräte- oder Optionsänderung oder dauerhaftem Ausfall); I/S erzwingen nur zur Fehlersuche und nur ohne Innengerät mit bekanntem Protokoll; Abweichung erkannt/Innengerät → Warnung |
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
-| Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange ein Panel zuhört (10.1) |
+| Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange jemand zuhört (10.1) |
+| Datenbestand des Debuggers | eine Quelle zur Zeit im Backend (Live mit Aufnahme Start/Stopp, geladene Aufzeichnung, Import); Log und Kennlinien sind Ansichten darauf, gemeinsamer Zeitraum als Filter; Export des ganzen Bestands; Live als Aufzeichnung speicherbar (10.4) |
 | Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät nur Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Langzeitaufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
 | Langzeitaufzeichnung | in der Integration, 1/10/30 min, 1/2/5 h oder bis vollständig (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; max. 24 h), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
 | Inhalt einer Aufzeichnung | Heizen, WW und Abtauen während der Aufnahme gezählt (`contents`); „TX / Master“ ja/nein; beides in Liste und Datei (10.2) |

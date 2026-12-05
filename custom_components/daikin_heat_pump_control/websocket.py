@@ -15,7 +15,14 @@ from .const import DOMAIN, Bus
 from .coordinator import answer_values
 from .dashboard import dashboard_entities, info_rows
 from .debug import Line, bus_log, dev_instance
-from .debug_store import MAX_LINES_PAGE, MAX_POINTS, RECORDING, DebugStore
+from .debug_store import (
+    MAX_LINES_PAGE,
+    MAX_POINTS,
+    RECORDING,
+    DebugStore,
+    LoadError,
+    StoreError,
+)
 from .device import device_info, master_status
 from .panel import APPEARANCE_SCHEMA
 from .recording import MINUTES, RecordingError, Recordings
@@ -42,6 +49,10 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_recording_delete)
     websocket_api.async_register_command(hass, ws_can_send)
     websocket_api.async_register_command(hass, ws_series_keys)
+    websocket_api.async_register_command(hass, ws_store_subscribe)
+    websocket_api.async_register_command(hass, ws_store_record)
+    websocket_api.async_register_command(hass, ws_store_save)
+    websocket_api.async_register_command(hass, ws_lines_subscribe)
     websocket_api.async_register_command(hass, ws_series_get)
     websocket_api.async_register_command(hass, ws_store_lines)
     websocket_api.async_register_command(hass, ws_store_clear)
@@ -449,6 +460,7 @@ def ws_series_get(
             int, probatio.Range(min=1, max=MAX_LINES_PAGE)
         ),
         probatio.Optional("text"): str,
+        probatio.Optional("buses"): [probatio.In([bus.value for bus in Bus])],
     }
 )
 @websocket_api.async_response
@@ -461,7 +473,9 @@ async def ws_store_lines(
     if (store := _debug_store(hass, connection, msg["id"])) is None:
         return
     kwargs = {
-        key: msg[key] for key in ("before", "after", "limit", "text") if key in msg
+        key: msg[key]
+        for key in ("before", "after", "limit", "text", "buses")
+        if key in msg
     }
     connection.send_result(msg["id"], await store.async_lines(**kwargs))
 
@@ -504,5 +518,98 @@ async def ws_store_load(
     if recordings is None or item is None or not item.get("ended"):
         connection.send_error(msg["id"], "not_found", "No such finished recording")
         return
-    await store.async_load(recordings.file(item["id"]), RECORDING, item["id"])
+    try:
+        await store.async_load(recordings.file(item["id"]), RECORDING, item["id"])
+    except LoadError as err:
+        connection.send_error(msg["id"], err.code, f"Not loaded: {err.code}")
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {probatio.Required("type"): f"{DOMAIN}/debug/store/subscribe"}
+)
+@callback
+def ws_store_subscribe(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the state of the data store now and whenever it changes."""
+    ws_series_keys(hass, connection, msg)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/store/record",
+        probatio.Required("on"): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_store_record(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Start or stop taking the live lines into the data store."""
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+    try:
+        await store.async_record(msg["on"])
+    except StoreError as err:
+        connection.send_error(msg["id"], err.code, f"Not possible: {err.code}")
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {probatio.Required("type"): f"{DOMAIN}/debug/store/save"}
+)
+@websocket_api.async_response
+async def ws_store_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Keep the live data store as a finished recording."""
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+    recordings = store.entry.runtime_data.recordings
+    assert recordings is not None
+    try:
+        item = await recordings.async_save_store(store)
+    except RecordingError as err:
+        connection.send_error(msg["id"], err.code, f"Not saved: {err.code}")
+        return
+    connection.send_result(msg["id"], {"recording_id": item["id"]})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/lines/subscribe",
+        probatio.Required("buses"): [probatio.In([bus.value for bus in Bus])],
+        probatio.Optional("text", default=""): str,
+    }
+)
+@callback
+def ws_lines_subscribe(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the new live lines of the data store while the subscription lasts."""
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+
+    @callback
+    def _lines(lines: list[Line]) -> None:
+        connection.send_event(msg["id"], {"lines": lines})
+
+    connection.subscriptions[msg["id"]] = store.async_subscribe_lines(
+        msg["buses"], msg["text"], _lines
+    )
     connection.send_result(msg["id"])
