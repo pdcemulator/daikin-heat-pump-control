@@ -185,12 +185,12 @@ describe("device head", () => {
 });
 
 describe("settings", () => {
-  it("default to both buses, the newest line first and the log tab", () => {
+  it("default to both buses, the newest line first and the charts tab", () => {
     expect(loadSettings()).toEqual({
       can: true,
       uart: true,
       newestFirst: true,
-      tab: "log",
+      tab: "charts",
     });
   });
 
@@ -205,10 +205,10 @@ describe("settings", () => {
       can: true,
       uart: false,
       newestFirst: true,
-      tab: "log",
+      tab: "charts",
     });
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tab: "charts" }));
-    expect(loadSettings().tab).toBe("charts");
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tab: "log" }));
+    expect(loadSettings().tab).toBe("log");
     localStorage.setItem(SETTINGS_KEY, "null");
     expect(loadSettings().can).toBe(true);
   });
@@ -281,10 +281,13 @@ function linesPage(message: Record<string, unknown>) {
   };
 }
 
+/** The panel; most tests look at the log, so it opens there unless set. */
 async function panel(
   answers: Record<string, unknown> = {},
   state: StoreState = STORE,
 ): Promise<{ element: DaikinDebuggerPanel; hass: MockHass }> {
+  if (localStorage.getItem(SETTINGS_KEY) === null)
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tab: "log" }));
   const hass = mockHass([], {
     [`${P}/info`]: { buses: ["can", "uart"], dev: false },
     [`${P}/lines`]: linesPage,
@@ -657,6 +660,19 @@ describe("debugger panel", () => {
       name: "maik.json.gz",
     });
     expect(text(element, ".source")).toContain("Source: import “maik.json.gz”");
+  });
+
+  it("opens the charts first, before the log", async () => {
+    localStorage.setItem(SETTINGS_KEY, "{}");
+    const { element } = await panel();
+    const tabs = [...root(element).querySelectorAll(".tab")].map((tab) =>
+      tab.textContent?.trim(),
+    );
+    expect(tabs).toEqual(["Charts", "Log"]);
+    expect(
+      root(element).querySelector("daikin-debugger-charts"),
+    ).not.toBeNull();
+    expect(root(element).querySelector(".tab-charts.on")).not.toBeNull();
   });
 
   it("switches to the charts and keeps the tab", async () => {

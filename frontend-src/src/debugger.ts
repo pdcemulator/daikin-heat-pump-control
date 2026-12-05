@@ -225,7 +225,7 @@ const DEFAULT_SETTINGS: DebuggerSettings = {
   can: true,
   uart: true,
   newestFirst: true,
-  tab: "log",
+  tab: "charts",
 };
 
 type Flag = "can" | "uart" | "newestFirst";
@@ -249,7 +249,7 @@ export function loadSettings(
     can: flag("can"),
     uart: flag("uart"),
     newestFirst: flag("newestFirst"),
-    tab: stored.tab === "charts" ? "charts" : "log",
+    tab: stored.tab === "log" ? "log" : "charts",
   };
 }
 
@@ -1094,7 +1094,7 @@ export class DaikinDebuggerPanel extends LitElement {
           store
             ? html`<div class="card views">
                 <div class="tabs">
-                  ${(["log", "charts"] as const).map(
+                  ${(["charts", "log"] as const).map(
                     (tab) =>
                       html`<button
                         type="button"

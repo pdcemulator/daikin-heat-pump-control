@@ -944,8 +944,8 @@ var Ze = {
 		time_live: "live",
 		time_held: "angehalten · {count} neue Zeilen",
 		time_newest: "Zu den neuesten",
-		tab_log: "Log",
 		tab_charts: "Kennlinien",
+		tab_log: "Log",
 		lines_loaded: "{count} Zeilen im Zeitraum geladen",
 		older: "ältere Zeilen im Zeitraum laden",
 		start_of_span: "Anfang des Zeitraums – weiter zurück mit ◀",
@@ -1204,8 +1204,8 @@ var Ze = {
 		time_live: "live",
 		time_held: "held · {count} new lines",
 		time_newest: "To the newest",
-		tab_log: "Log",
 		tab_charts: "Charts",
+		tab_log: "Log",
 		lines_loaded: "{count} lines of the time span loaded",
 		older: "load older lines of the time span",
 		start_of_span: "Start of the time span – further back with ◀",
@@ -1467,8 +1467,8 @@ var Ze = {
 			time_live: "direct",
 			time_held: "en pause · {count} nouvelles lignes",
 			time_newest: "Aux plus récentes",
-			tab_log: "Journal",
 			tab_charts: "Courbes",
+			tab_log: "Journal",
 			lines_loaded: "{count} lignes de la période chargées",
 			older: "charger des lignes plus anciennes de la période",
 			start_of_span: "Début de la période – plus loin avec ◀",
@@ -1728,8 +1728,8 @@ var Ze = {
 			time_live: "live",
 			time_held: "in pausa · {count} nuove righe",
 			time_newest: "Alle più recenti",
-			tab_log: "Log",
 			tab_charts: "Curve",
+			tab_log: "Log",
 			lines_loaded: "{count} righe del periodo caricate",
 			older: "carica righe più vecchie del periodo",
 			start_of_span: "Inizio del periodo – più indietro con ◀",
@@ -3611,7 +3611,7 @@ var mn = "daikin_heat_pump_control.debugger", hn = {
 	can: !0,
 	uart: !0,
 	newestFirst: !0,
-	tab: "log"
+	tab: "charts"
 };
 function gn(e = localStorage) {
 	let t = {};
@@ -3624,7 +3624,7 @@ function gn(e = localStorage) {
 		can: n("can"),
 		uart: n("uart"),
 		newestFirst: n("newestFirst"),
-		tab: t.tab === "charts" ? "charts" : "log"
+		tab: t.tab === "log" ? "log" : "charts"
 	};
 }
 function _n(e, t = localStorage) {
@@ -4120,7 +4120,7 @@ var X = class extends O {
         ${this.renderSource()} ${this.renderTime()}
         ${e ? C`<div class="card views">
                 <div class="tabs">
-                  ${["log", "charts"].map((e) => C`<button
+                  ${["charts", "log"].map((e) => C`<button
                         type="button"
                         class="tab tab-${e} ${this.tab === e ? "on" : ""}"
                         @click=${() => {

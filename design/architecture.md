@@ -783,7 +783,7 @@ Nutzers, als Log und als Kennlinien.
      bzw. Zurück zu Live); bei einem Import der Geräte-Kopf der Datei (6.2.1), sonst unter dem
      Reiter Log wie bisher.
   2. Zeitraum: Filter der Ansicht auf den Bestand, gemeinsam für beide Reiter (10.4).
-  3. Reiter „Log“ und „Kennlinien“ (gewählter Reiter im Browser gemerkt).
+  3. Reiter „Kennlinien“ und „Log“ (Standard „Kennlinien“, gewählter Reiter im Browser gemerkt).
   4. „Langzeitaufzeichnungen“ (Ablage, 10.2) und „CAN-Nachricht senden“ (10.3), aufklappbar.
 - Reiter Log: Checkboxen CAN und UART (reine Anzeigefilter des Logs; ein Bus, der
   nicht eingerichtet ist und im Bestand fehlt, ist gesperrt), Textfilter (findet auch Schlüssel und
