@@ -15,7 +15,7 @@ from .const import DOMAIN, Bus
 from .coordinator import answer_values
 from .dashboard import dashboard_entities, info_rows
 from .debug import Line, bus_log, dev_instance
-from .debug_store import MAX_LINES_PAGE, MAX_POINTS, DebugStore
+from .debug_store import MAX_LINES_PAGE, MAX_POINTS, RECORDING, DebugStore
 from .device import device_info, master_status
 from .panel import APPEARANCE_SCHEMA
 from .recording import MINUTES, RecordingError, Recordings
@@ -504,5 +504,5 @@ async def ws_store_load(
     if recordings is None or item is None or not item.get("ended"):
         connection.send_error(msg["id"], "not_found", "No such finished recording")
         return
-    await store.async_load(recordings.file(item["id"]), item["id"])
+    await store.async_load(recordings.file(item["id"]), RECORDING, item["id"])
     connection.send_result(msg["id"])

@@ -202,7 +202,8 @@
     "recording_extra": "+ {count} Zusatzregister (1/min)",
     "recording_load": "Laden",
     "recording_load_title": "In die Kennlinien laden (ersetzt die Live-Daten)",
-    "recording_load_error": "Laden fehlgeschlagen"
+    "recording_load_error": "Laden fehlgeschlagen",
+    "upload_error": "Das Log konnte nicht in die Kennlinien geladen werden ({reason})."
   },
   "short": {
     "hot_water": "Warmwasser"
@@ -227,6 +228,7 @@
     "unknown": "Unbekannt",
     "live": "live",
     "recording": "Aufzeichnung vom {start}",
-    "back_to_live": "Zurück zu Live"
+    "back_to_live": "Zurück zu Live",
+    "import": "Log „{file}“"
   }
 }

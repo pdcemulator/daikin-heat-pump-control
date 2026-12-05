@@ -1,5 +1,6 @@
 """Tests for the data store of the debug panel."""
 
+import gzip
 import json
 import math
 from pathlib import Path
@@ -9,7 +10,7 @@ from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant.typing import WebSocketGenerator
+from pytest_homeassistant.typing import ClientSessionGenerator, WebSocketGenerator
 
 from custom_components.daikin_heat_pump_control import debug_store
 from custom_components.daikin_heat_pump_control.debug_store import (
@@ -339,7 +340,7 @@ async def test_store_loads_a_recording(
     assert loaded["success"]
     keys = store.keys()
     assert keys["source"] == "recording"
-    assert keys["recording"] == item["id"]
+    assert keys["name"] == item["id"]
     assert keys["lines"] == item["lines"]
     assert "can.tv" in {value["id"] for value in keys["values"]}
 
@@ -365,6 +366,54 @@ async def test_store_loads_a_recording(
     # back to live: empty, live lines come in again
     await store.async_clear()
     assert store.keys()["source"] == "live"
-    assert store.keys()["recording"] is None
+    assert store.keys()["name"] is None
     await run_bus(hass, freezer, 10)
     assert store.keys()["lines"] > 0
+
+
+async def test_store_imports_a_log(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+    hass_client: ClientSessionGenerator,
+    hass_admin_user: Any,
+    tmp_path: Path,
+) -> None:
+    """An uploaded log replaces the store like a recording."""
+    entry = await _setup(hass, can=can_esp, options=DEBUG)
+    store = _store(entry)
+    await run_bus(hass, freezer, 10)
+    head = '{"format":"daikin_heat_pump_control.debug_log","version":1,"lines":['
+    lines = [_line(1000 + i, tv=f"{30 + i}.0 °C") for i in range(3)]
+    text = head + "\n" + ",\n".join(json.dumps(line) for line in lines) + "\n]}\n"
+    client = await hass_client()
+    url = "/api/daikin_heat_pump_control/debug/import?name=maik.json.gz"
+
+    response = await client.post(url, data=b"plain")
+    assert response.status == 400
+    assert await response.text() == "not_gzip"
+    empty = gzip.compress(b'{"lines":[]}')
+    response = await client.post(url, data=empty)
+    assert await response.text() == "no_lines"
+    assert store.keys()["source"] == "live"
+    response = await client.post(url, data=b"\x1f\x8bbroken")
+    assert await response.text() == "unreadable"
+
+    response = await client.post(url, data=gzip.compress(text.encode()))
+    assert response.status == 200
+    keys = await response.json()
+    assert keys["source"] == "import"
+    assert keys["name"] == "maik.json.gz"
+    assert keys["lines"] == 3
+    tv = store.values.series["can.tv"]
+    assert [tv.value(i) for i in range(len(tv))] == [30.0, 31.0, 32.0]
+    await run_bus(hass, freezer, 10)
+    assert store.keys()["lines"] == 3
+
+    with patch.object(debug_store, "MAX_IMPORT_BYTES", 10):
+        response = await client.post(url, data=gzip.compress(text.encode()))
+    assert response.status == 413
+
+    hass_admin_user.groups = []
+    response = await client.post(url, data=gzip.compress(text.encode()))
+    assert response.status == 401

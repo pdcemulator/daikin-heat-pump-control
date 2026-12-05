@@ -202,7 +202,8 @@
     "recording_extra": "+ {count} registri aggiuntivi (1/min)",
     "recording_load": "Carica",
     "recording_load_title": "Carica nelle curve (sostituisce i dati live)",
-    "recording_load_error": "Caricamento non riuscito"
+    "recording_load_error": "Caricamento non riuscito",
+    "upload_error": "Impossibile caricare il log nelle curve ({reason})."
   },
   "short": {
     "hot_water": "Acqua calda"
@@ -227,6 +228,7 @@
     "unknown": "Sconosciuto",
     "live": "live",
     "recording": "Registrazione del {start}",
-    "back_to_live": "Torna al live"
+    "back_to_live": "Torna al live",
+    "import": "Log “{file}”"
   }
 }

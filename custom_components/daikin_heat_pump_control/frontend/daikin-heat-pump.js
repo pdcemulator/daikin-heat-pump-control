@@ -936,7 +936,8 @@ var Qe = {
 		recording_extra: "+ {count} Zusatzregister (1/min)",
 		recording_load: "Laden",
 		recording_load_title: "In die Kennlinien laden (ersetzt die Live-Daten)",
-		recording_load_error: "Laden fehlgeschlagen"
+		recording_load_error: "Laden fehlgeschlagen",
+		upload_error: "Das Log konnte nicht in die Kennlinien geladen werden ({reason})."
 	},
 	short: { hot_water: "Warmwasser" },
 	action: {
@@ -959,7 +960,8 @@ var Qe = {
 		unknown: "Unbekannt",
 		live: "live",
 		recording: "Aufzeichnung vom {start}",
-		back_to_live: "Zurück zu Live"
+		back_to_live: "Zurück zu Live",
+		import: "Log „{file}“"
 	}
 }, $e = {
 	label: {
@@ -1165,7 +1167,8 @@ var Qe = {
 		recording_extra: "+ {count} extra registers (1/min)",
 		recording_load: "Load",
 		recording_load_title: "Load into the charts (replaces the live data)",
-		recording_load_error: "Loading failed"
+		recording_load_error: "Loading failed",
+		upload_error: "The log could not be loaded into the charts ({reason})."
 	},
 	short: { hot_water: "Hot water" },
 	action: {
@@ -1188,7 +1191,8 @@ var Qe = {
 		unknown: "Unknown",
 		live: "live",
 		recording: "Recording of {start}",
-		back_to_live: "Back to live"
+		back_to_live: "Back to live",
+		import: "Log “{file}”"
 	}
 }, et = {
 	de: Qe,
@@ -1397,7 +1401,8 @@ var Qe = {
 			recording_extra: "+ {count} registres supplémentaires (1/min)",
 			recording_load: "Charger",
 			recording_load_title: "Charger dans les courbes (remplace les données en direct)",
-			recording_load_error: "Échec du chargement"
+			recording_load_error: "Échec du chargement",
+			upload_error: "Le journal n'a pas pu être chargé dans les courbes ({reason})."
 		},
 		short: { hot_water: "Eau chaude" },
 		action: {
@@ -1420,7 +1425,8 @@ var Qe = {
 			unknown: "Inconnu",
 			live: "en direct",
 			recording: "Enregistrement du {start}",
-			back_to_live: "Retour au direct"
+			back_to_live: "Retour au direct",
+			import: "Journal « {file} »"
 		}
 	},
 	it: {
@@ -1627,7 +1633,8 @@ var Qe = {
 			recording_extra: "+ {count} registri aggiuntivi (1/min)",
 			recording_load: "Carica",
 			recording_load_title: "Carica nelle curve (sostituisce i dati live)",
-			recording_load_error: "Caricamento non riuscito"
+			recording_load_error: "Caricamento non riuscito",
+			upload_error: "Impossibile caricare il log nelle curve ({reason})."
 		},
 		short: { hot_water: "Acqua calda" },
 		action: {
@@ -1650,7 +1657,8 @@ var Qe = {
 			unknown: "Sconosciuto",
 			live: "live",
 			recording: "Registrazione del {start}",
-			back_to_live: "Torna al live"
+			back_to_live: "Torna al live",
+			import: "Log “{file}”"
 		}
 	}
 };
@@ -3278,12 +3286,11 @@ var J = class extends D {
     ${this.keys.values.length === 0 ? S`<p class="note">${this.t("empty")}</p>` : S`${this.renderValues()} ${this.renderCharts()}`}` : S`<p class="note">${this.t("loading")}</p>`;
 	}
 	renderSource() {
-		if (this.keys?.source !== "recording") return w;
-		let e = Zt(this.keys.recording ?? "");
+		let e = this.keys?.source;
+		if (e !== "recording" && e !== "import") return w;
+		let t = this.keys?.name ?? "", n = Zt(t);
 		return S`<div class="row source">
-      <span>
-        ${this.t("recording").replace("{start}", e ? this.time(e.getTime()) : this.keys.recording ?? "")}
-      </span>
+      <span>${e === "import" ? this.t("import").replace("{file}", t) : this.t("recording").replace("{start}", n ? this.time(n.getTime()) : t)}</span>
       <button type="button" class="live-again" @click=${this.backToLive}>
         ${this.t("back_to_live")}
       </button>
@@ -3491,7 +3498,13 @@ async function vn(e) {
 	let t = e.stream().pipeThrough(new DecompressionStream("gzip"));
 	return new Response(t).text();
 }
-function yn(e) {
+async function yn(e) {
+	let t = new Uint8Array(await e.slice(0, 2).arrayBuffer());
+	if (t[0] === 31 && t[1] === 139) return e;
+	let n = e.stream().pipeThrough(new CompressionStream("gzip"));
+	return new Response(n).blob();
+}
+function bn(e) {
 	return `line ${e.dir}${cn(e) ? " warning" : ""}`;
 }
 var X = class extends D {
@@ -3569,7 +3582,7 @@ var X = class extends D {
 		}, this.save(), this.restart();
 	}
 	storeLive() {
-		this.enabled = this.liveBuses ?? {
+		this.imported = void 0, this.snapshot = void 0, this.enabled = this.liveBuses ?? {
 			can: !0,
 			uart: !0
 		}, this.liveBuses = void 0, this.save(), this.restart();
@@ -3595,7 +3608,7 @@ var X = class extends D {
 		return [...this.head, ...this.shown.map(({ text: e }) => e)].join("\n");
 	}
 	togglePause() {
-		this.snapshot = this.paused ? void 0 : this.lines, this.imported = void 0, this.missed = 0;
+		this.imported !== void 0 && this.liveBuses !== void 0 && (this.hass?.callWS({ type: `${W}/debug/store/clear` }).catch(() => void 0), this.storeLive()), this.snapshot = this.paused ? void 0 : this.lines, this.imported = void 0, this.missed = 0;
 	}
 	clear() {
 		this.imported === void 0 && this.hass?.callWS({ type: `${W}/debug/store/clear` }).catch(() => void 0), this.lines = [], this.snapshot !== void 0 && (this.snapshot = []), this.imported !== void 0 && (this.imported = {
@@ -3621,15 +3634,37 @@ var X = class extends D {
 	}
 	async import(e) {
 		let t = e.target, n = t.files?.[0];
-		if (t.value = "", n) try {
-			let e = pn(await vn(n));
-			this.imported = {
-				file: n.name,
-				device: e.device,
-				lines: e.lines.slice(-5e3)
-			}, this.snapshot = void 0, this.missed = 0, this.importError = !1;
-		} catch {
-			this.importError = !0;
+		if (t.value = "", n) {
+			try {
+				let e = pn(await vn(n));
+				this.imported = {
+					file: n.name,
+					device: e.device,
+					lines: e.lines.slice(-5e3)
+				}, this.snapshot = void 0, this.missed = 0, this.importError = !1;
+			} catch {
+				this.importError = !0;
+				return;
+			}
+			await this.upload(n);
+		}
+	}
+	async upload(e) {
+		if (this.uploadError = void 0, this.hass?.fetchWithAuth) {
+			try {
+				let t = await this.hass.fetchWithAuth(`/api/${W}/debug/import?name=${encodeURIComponent(e.name)}`, {
+					method: "POST",
+					body: await yn(e)
+				});
+				if (!t.ok) {
+					this.uploadError = await t.text() || String(t.status);
+					return;
+				}
+			} catch {
+				this.uploadError = "failed";
+				return;
+			}
+			this.storeLoaded();
 		}
 	}
 	checkbox(e) {
@@ -3742,6 +3777,9 @@ var X = class extends D {
             ></daikin-debugger-can-send>` : ""}
       ${this.notLoaded ? S`<p class="note">${this.t("not_loaded")}</p>` : ""}
       ${this.importError ? S`<p class="note">${this.t("import_error")}</p>` : ""}
+      ${this.uploadError ? S`<p class="note">
+              ${this.t("upload_error").replace("{reason}", this.uploadError)}
+            </p>` : ""}
       <div class="status">
         ${this.t("lines").replace("{count}", String(e.length))}
         ${this.imported ? S` ·
@@ -3749,7 +3787,7 @@ var X = class extends D {
                 ${this.t("paused").replace("{count}", String(this.missed))}` : w}
       </div>
       <div class="list">
-        ${e.length === 0 ? S`<div class="empty">${this.t("empty")}</div>` : e.map(({ line: e, text: t }) => S`<div class=${yn(e)}>${t}</div>`)}
+        ${e.length === 0 ? S`<div class="empty">${this.t("empty")}</div>` : e.map(({ line: e, text: t }) => S`<div class=${bn(e)}>${t}</div>`)}
       </div>
     `;
 	}
@@ -3856,9 +3894,9 @@ var X = class extends D {
   `;
 	}
 };
-M([O({ attribute: !1 })], X.prototype, "hass", void 0), M([O({ type: Boolean })], X.prototype, "narrow", void 0), M([k()], X.prototype, "buses", void 0), M([k()], X.prototype, "dev", void 0), M([k()], X.prototype, "enabled", void 0), M([k()], X.prototype, "lines", void 0), M([k()], X.prototype, "snapshot", void 0), M([k()], X.prototype, "missed", void 0), M([k()], X.prototype, "filter", void 0), M([k()], X.prototype, "autoScroll", void 0), M([k()], X.prototype, "newestFirst", void 0), M([k()], X.prototype, "names", void 0), M([k()], X.prototype, "imported", void 0), M([k()], X.prototype, "device", void 0), M([k()], X.prototype, "importError", void 0), M([k()], X.prototype, "notLoaded", void 0), M([k()], X.prototype, "copied", void 0), M([ze(".list")], X.prototype, "list", void 0), M([ze(".import-file")], X.prototype, "importFile", void 0);
+M([O({ attribute: !1 })], X.prototype, "hass", void 0), M([O({ type: Boolean })], X.prototype, "narrow", void 0), M([k()], X.prototype, "buses", void 0), M([k()], X.prototype, "dev", void 0), M([k()], X.prototype, "enabled", void 0), M([k()], X.prototype, "lines", void 0), M([k()], X.prototype, "snapshot", void 0), M([k()], X.prototype, "missed", void 0), M([k()], X.prototype, "filter", void 0), M([k()], X.prototype, "autoScroll", void 0), M([k()], X.prototype, "newestFirst", void 0), M([k()], X.prototype, "names", void 0), M([k()], X.prototype, "imported", void 0), M([k()], X.prototype, "device", void 0), M([k()], X.prototype, "importError", void 0), M([k()], X.prototype, "uploadError", void 0), M([k()], X.prototype, "notLoaded", void 0), M([k()], X.prototype, "copied", void 0), M([ze(".list")], X.prototype, "list", void 0), M([ze(".import-file")], X.prototype, "importFile", void 0);
 // src/recordings.ts
-var bn = [
+var xn = [
 	1,
 	10,
 	30,
@@ -3867,15 +3905,15 @@ var bn = [
 	300,
 	"complete"
 ];
-function xn(e) {
+function Sn(e) {
 	return e < 60 ? `${e} min` : `${e / 60} h`;
 }
-function Sn(e) {
+function Cn(e) {
 	let t = Math.floor(e / 60), n = e % 60;
 	return t === 0 ? `${n} min` : n === 0 ? `${t} h` : `${t} h ${n} min`;
 }
-var Cn = "daikin_heat_pump_control.recordings";
-function wn(e = localStorage) {
+var wn = "daikin_heat_pump_control.recordings";
+function Tn(e = localStorage) {
 	let t = {};
 	try {
 		let n = JSON.parse(e.getItem("daikin_heat_pump_control.recordings") ?? "{}");
@@ -3883,16 +3921,16 @@ function wn(e = localStorage) {
 	} catch {}
 	return {
 		open: t.open === !0,
-		minutes: bn.includes(t.minutes) ? t.minutes : "complete"
+		minutes: xn.includes(t.minutes) ? t.minutes : "complete"
 	};
 }
-function Tn(e) {
+function En(e) {
 	try {
-		localStorage.setItem(Cn, JSON.stringify(e));
+		localStorage.setItem(wn, JSON.stringify(e));
 	} catch {}
 }
-var En = (e) => String(e).padStart(2, "0");
-function Dn(e, t) {
+var Dn = (e) => String(e).padStart(2, "0");
+function On(e, t) {
 	let n = new Date(e);
 	return n.toLocaleDateString(t, {
 		day: "2-digit",
@@ -3904,16 +3942,16 @@ function Dn(e, t) {
 		second: "2-digit"
 	});
 }
-function On(e) {
-	let t = Math.max(0, Math.floor(e / 1e3));
-	return `${En(Math.floor(t / 3600))}:${En(Math.floor(t / 60) % 60)}:${En(t % 60)}`;
-}
 function kn(e) {
+	let t = Math.max(0, Math.floor(e / 1e3));
+	return `${Dn(Math.floor(t / 3600))}:${Dn(Math.floor(t / 60) % 60)}:${Dn(t % 60)}`;
+}
+function An(e) {
 	return e === null ? "–" : e < 1048576 ? `${(e / 1024).toFixed(0)} kB` : `${(e / 1024 / 1024).toFixed(1)} MB`;
 }
 var Z = class extends D {
 	constructor(...e) {
-		super(...e), this.open = wn().open, this.minutes = wn().minutes, this.now = Date.now();
+		super(...e), this.open = Tn().open, this.minutes = Tn().minutes, this.now = Date.now();
 	}
 	get language() {
 		return N(this.hass?.locale?.language ?? this.hass?.language);
@@ -3939,7 +3977,7 @@ var Z = class extends D {
 		}, { type: `${W}/debug/recordings/subscribe` }).catch(() => void 0));
 	}
 	saveSection() {
-		Tn({
+		En({
 			open: this.open,
 			minutes: this.minutes
 		});
@@ -4009,11 +4047,11 @@ var Z = class extends D {
 		});
 	}
 	time(e) {
-		return Dn(e, this.language);
+		return On(e, this.language);
 	}
 	get elapsed() {
 		let e = this.recordings?.active;
-		return e ? On(this.now - Date.parse(e.started)) : "";
+		return e ? kn(this.now - Date.parse(e.started)) : "";
 	}
 	renderActive(e) {
 		return S`<tr class="active">
@@ -4048,7 +4086,7 @@ var Z = class extends D {
 	}
 	contents(e) {
 		if (!e) return "–";
-		let t = (e, t, n) => this.t(e).replace("{count}", String(t)).replace("{duration}", Sn(n));
+		let t = (e, t, n) => this.t(e).replace("{count}", String(t)).replace("{duration}", Cn(n));
 		return [
 			t("contents_heating", 0, e.heating_minutes),
 			t("contents_hot_water", e.hot_water, e.hot_water_minutes),
@@ -4082,10 +4120,10 @@ var Z = class extends D {
                 ${t.map((e) => S`<tr>
                       <td>${this.time(e.started)}</td>
                       <td>
-                        ${e.ended ? On(Date.parse(e.ended) - Date.parse(e.started)) : "–"}
+                        ${e.ended ? kn(Date.parse(e.ended) - Date.parse(e.started)) : "–"}
                       </td>
                       <td>${e.lines.toLocaleString(this.language)}</td>
-                      <td>${kn(e.size)}</td>
+                      <td>${An(e.size)}</td>
                       <td>${this.reason(e)}</td>
                       <td class="contents">${this.contents(e.contents)}</td>
                       <td class="master">${this.master(e.master)}</td>
@@ -4141,11 +4179,11 @@ var Z = class extends D {
 			this.minutes = t === "complete" ? t : Number(t), this.saveSection();
 		}}
                   >
-                    ${bn.map((e) => S`<option
+                    ${xn.map((e) => S`<option
                           value=${e}
                           ?selected=${e === this.minutes}
                         >
-                          ${e === "complete" ? this.t("until_complete") : xn(e)}
+                          ${e === "complete" ? this.t("until_complete") : Sn(e)}
                         </option>`)}
                   </select>
                 </label>
@@ -4269,7 +4307,7 @@ var Z = class extends D {
 };
 M([O({ attribute: !1 })], Z.prototype, "hass", void 0), M([k()], Z.prototype, "open", void 0), M([k()], Z.prototype, "minutes", void 0), M([k()], Z.prototype, "recordings", void 0), M([k()], Z.prototype, "now", void 0), M([k()], Z.prototype, "error", void 0);
 // src/panel.ts
-var An = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z", Q = class extends D {
+var jn = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z", Q = class extends D {
 	constructor(...e) {
 		super(...e), this.narrow = !1, this.appearance = {}, this.saveError = !1, this.loaded = !1;
 	}
@@ -4295,7 +4333,7 @@ var An = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,
         ></ha-menu-button>
         <div class="title">${e("panel.title")}</div>
         ${this.hass?.user?.is_admin ? S`<ha-icon-button
-                .path=${An}
+                .path=${jn}
                 .label=${e("panel.settings")}
                 @click=${this.openSettings}
               ></ha-icon-button>` : ""}
@@ -4440,10 +4478,10 @@ var $ = (e, t) => {
 	customElements.get(e) || customElements.define(e, t);
 };
 $("daikin-heat-pump-view", G), $(Je, Xe), $(Ye, at), $("daikin-heat-pump-panel", Q), $("daikin-debugger-panel", X), $("daikin-debugger-recordings", Z), $("daikin-debugger-can-send", K), $("daikin-debugger-charts", J);
-var jn = window;
-if (jn.customCards ??= [], !jn.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
+var Mn = window;
+if (Mn.customCards ??= [], !Mn.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
 	let e = N(document.documentElement.lang || navigator.language);
-	jn.customCards.push({
+	Mn.customCards.push({
 		type: Je,
 		name: P(e, "card.name"),
 		description: P(e, "card.description"),

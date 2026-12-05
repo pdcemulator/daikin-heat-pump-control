@@ -202,7 +202,8 @@
     "recording_extra": "+ {count} registres supplémentaires (1/min)",
     "recording_load": "Charger",
     "recording_load_title": "Charger dans les courbes (remplace les données en direct)",
-    "recording_load_error": "Échec du chargement"
+    "recording_load_error": "Échec du chargement",
+    "upload_error": "Le journal n'a pas pu être chargé dans les courbes ({reason})."
   },
   "short": {
     "hot_water": "Eau chaude"
@@ -227,6 +228,7 @@
     "unknown": "Inconnu",
     "live": "en direct",
     "recording": "Enregistrement du {start}",
-    "back_to_live": "Retour au direct"
+    "back_to_live": "Retour au direct",
+    "import": "Journal « {file} »"
   }
 }

@@ -8,9 +8,10 @@ charts of the panel are drawn. The live store reaches back `HOURS`; older
 lines and values fall away. Starting a long recording or clearing the store
 empties it. After a restart or a reload the store is read back from its file.
 
-A finished long recording can be loaded into the store instead: it replaces
-the live lines, and no live lines come in until the store goes back to live
-(which starts empty). Which one the store holds is kept next to its file.
+A finished long recording or an imported log file can be loaded into the
+store instead: it replaces the live lines, and no live lines come in until the
+store goes back to live (which starts empty). Which one the store holds is
+kept next to its file.
 
 The value of a line is the text the log shows ("30.0 °C", "on", "heating");
 the history is built from it, so a log read from a file gives the same.
@@ -30,8 +31,12 @@ import re
 import time
 from typing import TYPE_CHECKING, Any, Final
 
+from aiohttp import web
+
+from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.http import KEY_HASS
 
 from .const import DOMAIN, Bus
 from .debug import Line, bus_log
@@ -54,6 +59,7 @@ NOTIFY_DELAY: Final = 1.0
 
 LIVE: Final = "live"
 RECORDING: Final = "recording"
+IMPORT: Final = "import"
 
 NUMBER: Final = "number"
 BINARY: Final = "binary"
@@ -386,8 +392,8 @@ class DebugStore:
         self.path = path or store_file(hass)
         self.values = Values()
         self.source = LIVE
-        # id of the loaded recording while the source is RECORDING
-        self.recording: str | None = None
+        # id of the loaded recording, or the file name of the imported log
+        self.name: str | None = None
         self._index = _Index()
         self._buffer: list[bytes] = []
         self._listeners: list[KeysListener] = []
@@ -400,9 +406,11 @@ class DebugStore:
     async def async_start(self) -> None:
         """Read the file back and take the lines of the buses from now on."""
         state = await self.hass.async_add_executor_job(_read_state, self._state_path)
-        if state.get("source") == RECORDING and isinstance(state.get("recording"), str):
-            self.source = RECORDING
-            self.recording = state["recording"]
+        if state.get("source") in (RECORDING, IMPORT) and isinstance(
+            state.get("name"), str
+        ):
+            self.source = state["source"]
+            self.name = state["name"]
         since = self._now() - HOURS * HOUR_MS if self.source == LIVE else None
         lines, _size = await self.hass.async_add_executor_job(
             _read_file, self.path, since
@@ -452,7 +460,7 @@ class DebugStore:
         await self.hass.async_add_executor_job(
             _write_state,
             self._state_path,
-            {"source": self.source, "recording": self.recording},
+            {"source": self.source, "name": self.name},
         )
 
     def _now(self) -> int:
@@ -516,16 +524,19 @@ class DebugStore:
         self.values = Values()
         self._index = _Index()
         self.source = LIVE
-        self.recording = None
+        self.name = None
         await self.hass.async_add_executor_job(_clear, self.path)
         await self._async_save_state()
         self._notify()
 
-    async def async_load(self, log: Path, recording: str) -> None:
-        """Replace the store by the lines of a log file; no live lines from now on."""
+    async def async_load(self, log: Path, source: str, name: str) -> None:
+        """Replace the store by the lines of a log file; no live lines from now on.
+
+        `source` is RECORDING (`name` its id) or IMPORT (`name` the file name).
+        """
         self._buffer.clear()
-        self.source = RECORDING
-        self.recording = recording
+        self.source = source
+        self.name = name
         values, index = await self.hass.async_add_executor_job(
             _load_log, log, self.path
         )
@@ -623,7 +634,7 @@ class DebugStore:
         index = self._index
         return {
             "source": self.source,
-            "recording": self.recording,
+            "name": self.name,
             "first": index.first,
             "last": index.last,
             "lines": index.lines,
@@ -700,3 +711,68 @@ class DebugStore:
             NOTIFY_DELAY,
             HassJob(_fire, f"{DOMAIN} debug store keys", cancel_on_shutdown=True),
         )
+
+
+def import_file(hass: HomeAssistant) -> Path:
+    """Return where an uploaded log file waits until it is loaded."""
+    return store_file(hass).with_name("import.json.gz")
+
+
+# A log of a day of both buses, compressed, is about 13 MB.
+MAX_IMPORT_BYTES: Final = 64 * 1024 * 1024
+_GZIP_MAGIC: Final = b"\x1f\x8b"
+
+
+class DebugImportView(HomeAssistantView):
+    """Upload of a log file into the data store (administrators only).
+
+    The body is the log file, compressed with gzip; `name` (query) is its file
+    name, shown with the charts.
+    """
+
+    url = f"/api/{DOMAIN}/debug/import"
+    name = f"api:{DOMAIN}:debug_import"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        """Replace the data store by the uploaded log."""
+        if not request[KEY_HASS_USER].is_admin:
+            return web.Response(status=401)
+        hass = request.app[KEY_HASS]
+        entries: list[DaikinConfigEntry] = hass.config_entries.async_loaded_entries(
+            DOMAIN
+        )
+        store = entries[0].runtime_data.debug_store if entries else None
+        if store is None:
+            return web.Response(status=404, text="no_store")
+        data = bytearray()
+        async for chunk in request.content.iter_chunked(1 << 16):
+            data += chunk
+            if len(data) > MAX_IMPORT_BYTES:
+                return web.Response(status=413, text="too_large")
+        if not data.startswith(_GZIP_MAGIC):
+            return web.Response(status=400, text="not_gzip")
+        path = import_file(hass)
+        await hass.async_add_executor_job(_write_bytes, path, bytes(data))
+        name = request.query.get("name", "")[:200] or "import.json.gz"
+        try:
+            await store.async_load(path, IMPORT, name)
+        except (OSError, EOFError) as err:
+            _LOGGER.warning("Import of %s failed: %s", name, err)
+            await store.async_clear()
+            return web.Response(status=400, text="unreadable")
+        finally:
+            await hass.async_add_executor_job(_unlink_file, path)
+        if not store.keys()["lines"]:
+            await store.async_clear()
+            return web.Response(status=400, text="no_lines")
+        return web.json_response(store.keys())
+
+
+def _write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def _unlink_file(path: Path) -> None:
+    path.unlink(missing_ok=True)

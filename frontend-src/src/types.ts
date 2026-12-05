@@ -27,6 +27,7 @@ export interface HomeAssistant {
   user?: { is_admin: boolean };
   connection: Connection;
   callWS<T>(message: Record<string, unknown>): Promise<T>;
+  fetchWithAuth?(path: string, init?: RequestInit): Promise<Response>;
   formatEntityState?(stateObj: HassEntity, state?: string): string;
   localize?(key: string, values?: Record<string, string>): string;
   loadBackendTranslation?(

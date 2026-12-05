@@ -930,15 +930,21 @@ hängt auch bei 24 h Log nicht.
   Neustart oder Neuladen liest der Bestand sie zurück (Zeilen älter als 24 h und unlesbare fallen
   dabei aus der Datei). Ausschalten des Debug-Panels und Entfernen des Eintrags löschen sie.
 - Ersetzen statt mischen (eine Quelle zur Zeit):
-  - Import: die Datei wird ins Backend hochgeladen (HTTP, nur Admins; WebSocket-Nachrichten sind zu
-    klein für 24-h-Dateien) und ersetzt den Bestand. Solange ein Import gezeigt wird, kommen keine
-    Live-Zeilen dazu; „Zurück zu Live“ leert ihn, Live beginnt neu.
+  - Import: der Debugger zeigt die Datei wie bisher in der Liste und lädt sie zusätzlich ins Backend
+    (`POST /api/daikin_heat_pump_control/debug/import?name=<Dateiname>`, nur Admins, Inhalt gzip;
+    eine unkomprimierte Datei packt der Browser vorher, höchstens 64 MB; WebSocket-Nachrichten sind
+    zu klein für 24-h-Dateien). Sie ersetzt den Bestand wie eine geladene Aufzeichnung (Quelle
+    `import`, Name = Dateiname; Live verworfen, Checkboxen aus). Fehler: `not_gzip`, `unreadable`,
+    `no_lines` (Bestand bleibt bzw. wird wieder Live), `too_large` (413), `no_store` (404); der
+    Debugger zeigt sie unter der Leiste. „Fortsetzen“ im Debugger und „Zurück zu Live“ in den
+    Kennlinien verlassen den Import beide: Bestand leer, Liste und Checkboxen wieder live.
   - Start einer Langzeitaufzeichnung leert den Bestand; danach entspricht er der laufenden
     Aufzeichnung. Die Aufzeichnung schreibt unabhängig davon in ihre Datei (10.2).
   - Fertige Langzeitaufzeichnung „Laden“ (Knopf je Aufzeichnung in der Liste, 10.2): ersetzt den
     Bestand durch ihre Zeilen (Quelle `recording`); die Live-Daten werden verworfen, solange sie
     geladen ist kommen keine Live-Zeilen dazu, und die Checkboxen CAN/UART des Debuggers gehen aus.
-    Im Bereich „Kennlinien“ steht dann „Aufzeichnung vom …“ mit „Zurück zu Live“: leert den Bestand
+    Im Bereich „Kennlinien“ steht dann „Aufzeichnung vom …“ (bei einem Import „Log „<Datei>““) mit
+    „Zurück zu Live“: leert den Bestand
     (Live beginnt neu) und stellt die Checkboxen wieder her wie vor dem Laden (ohne gemerkten Stand
     beide an). Die Quelle steht neben der Datei (`state.json`) und übersteht Neustart und Neuladen;
     eine geladene Aufzeichnung wird dabei nicht auf 24 h gekürzt.
@@ -957,7 +963,8 @@ hängt auch bei 24 h Log nicht.
     wird beim Ersetzen aus der neuen Quelle aufgebaut.
 - WebSocket (nur Admins):
   - `debug/series/keys` (Abo) → `source`, `first`/`last` (Zeit der ältesten/neuesten Zeile), `lines`
-    `recording` (Id der geladenen Aufzeichnung oder null) und `values`: je Wert `id` (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel wie in
+    `name` (Id der geladenen Aufzeichnung bzw. Dateiname des Imports, sonst null) und `values`: je
+    Wert `id` (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel wie in
     den Zeilen), `kind` (`number` | `binary` | `text`), `unit`; neu beim Abonnieren und, höchstens
     einmal je Sekunde, wenn neue Werte auftauchen oder der Bestand geleert wird.
   - `debug/series/get` mit `ids`, `start`, `end` (ms; ohne `end` die neueste Zeile, ohne `start`
@@ -988,7 +995,7 @@ hängt auch bei 24 h Log nicht.
   - Abfrage `debug/series/get` für die gewählten Werte, `points` = Breite des Bereichs in Pixeln
     (200–2000); solange der Zeitraum mitläuft alle 10 s neu.
   - „Leeren“ des Debuggers leert live auch den Bestand (`debug/store/clear`); bei einem
-    importierten Log nur die Liste der Seite (bis Teil 4).
+    importierten Log nur die Liste der Seite.
   - Ist der Bereich offen, scrollt die Seite; die Liste behält mindestens die halbe Bildschirmhöhe
     (die Kopfleiste bleibt oben).
   - Diagramm: HA-Verlauf (`state-history-charts`): Text und Ein/Aus als Zeitstreifen, Zahlen als

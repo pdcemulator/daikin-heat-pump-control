@@ -123,10 +123,10 @@ export interface StoreValue {
 
 /** Answer of `debug/series/keys`. */
 export interface StoreKeys {
-  /** `live` or `recording` */
+  /** `live`, `recording` or `import` */
   source: string;
-  /** Id of the loaded recording. */
-  recording?: string | null;
+  /** Id of the loaded recording or file name of the imported log. */
+  name?: string | null;
   first: number | null;
   last: number | null;
   lines: number;
@@ -689,17 +689,21 @@ export class DaikinDebuggerCharts extends LitElement {
     }`;
   }
 
-  /** A loaded recording instead of the live lines, with the way back. */
+  /** A loaded recording or log file instead of the live lines, with the way back. */
   private renderSource() {
-    if (this.keys?.source !== "recording") return nothing;
-    const started = recordingTime(this.keys.recording ?? "");
+    const source = this.keys?.source;
+    if (source !== "recording" && source !== "import") return nothing;
+    const name = this.keys?.name ?? "";
+    const started = recordingTime(name);
+    const text =
+      source === "import"
+        ? this.t("import").replace("{file}", name)
+        : this.t("recording").replace(
+            "{start}",
+            started ? this.time(started.getTime()) : name,
+          );
     return html`<div class="row source">
-      <span>
-        ${this.t("recording").replace(
-          "{start}",
-          started ? this.time(started.getTime()) : (this.keys.recording ?? ""),
-        )}
-      </span>
+      <span>${text}</span>
       <button type="button" class="live-again" @click=${this.backToLive}>
         ${this.t("back_to_live")}
       </button>

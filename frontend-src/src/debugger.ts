@@ -330,6 +330,14 @@ export async function readFile(file: File): Promise<string> {
   return new Response(stream).text();
 }
 
+/** The bytes of a log file compressed with gzip (as they are or compressed). */
+export async function gzipped(file: Blob): Promise<Blob> {
+  const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (head[0] === 0x1f && head[1] === 0x8b) return file;
+  const stream = file.stream().pipeThrough(new CompressionStream("gzip"));
+  return new Response(stream).blob();
+}
+
 /** CSS classes of a line in the list. */
 export function lineClass(line: DebugLine): string {
   return `line ${line.dir}${isWarning(line) ? " warning" : ""}`;
@@ -364,6 +372,8 @@ export class DaikinDebuggerPanel extends LitElement {
   };
   @state() private device?: DebugDevice;
   @state() private importError = false;
+  /** Why the import did not reach the data store (charts). */
+  @state() private uploadError?: string;
   @state() private notLoaded = false;
   @state() private copied = false;
 
@@ -494,8 +504,10 @@ export class DaikinDebuggerPanel extends LitElement {
     this.restart();
   }
 
-  /** Back to live: the buses read before come back. */
+  /** Back to live: the buses read before come back, an imported log goes. */
   private storeLive(): void {
+    this.imported = undefined;
+    this.snapshot = undefined;
     this.enabled = this.liveBuses ?? { can: true, uart: true };
     this.liveBuses = undefined;
     this.save();
@@ -546,6 +558,13 @@ export class DaikinDebuggerPanel extends LitElement {
   }
 
   private togglePause(): void {
+    if (this.imported !== undefined && this.liveBuses !== undefined) {
+      // leaving the imported log: the data store goes back to live as well
+      void this.hass
+        ?.callWS({ type: `${DOMAIN}/debug/store/clear` })
+        .catch(() => undefined);
+      this.storeLive();
+    }
     this.snapshot = this.paused ? undefined : this.lines;
     this.imported = undefined;
     this.missed = 0;
@@ -613,7 +632,32 @@ export class DaikinDebuggerPanel extends LitElement {
       this.importError = false;
     } catch {
       this.importError = true;
+      return;
     }
+    await this.upload(file);
+  }
+
+  /**
+   * Load the log file into the data store of the integration as well (charts);
+   * like a loaded recording it replaces the live data.
+   */
+  private async upload(file: File): Promise<void> {
+    this.uploadError = undefined;
+    if (!this.hass?.fetchWithAuth) return;
+    try {
+      const response = await this.hass.fetchWithAuth(
+        `/api/${DOMAIN}/debug/import?name=${encodeURIComponent(file.name)}`,
+        { method: "POST", body: await gzipped(file) },
+      );
+      if (!response.ok) {
+        this.uploadError = (await response.text()) || String(response.status);
+        return;
+      }
+    } catch {
+      this.uploadError = "failed";
+      return;
+    }
+    this.storeLoaded();
   }
 
   private checkbox(bus: DebugBus) {
@@ -738,6 +782,13 @@ export class DaikinDebuggerPanel extends LitElement {
       ${
         this.importError
           ? html`<p class="note">${this.t("import_error")}</p>`
+          : ""
+      }
+      ${
+        this.uploadError
+          ? html`<p class="note">
+              ${this.t("upload_error").replace("{reason}", this.uploadError)}
+            </p>`
           : ""
       }
       <div class="status">

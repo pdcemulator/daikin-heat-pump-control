@@ -356,9 +356,20 @@ describe("charts section", () => {
     expect(spans()[0]!.classList.contains("chosen")).toBe(true);
   });
 
+  it("shows an imported log", async () => {
+    const { element, send } = await section({}, ["can.tv"]);
+    send({ ...STORE, source: "import", name: "maik.json.gz" });
+    await settle();
+    await element.updateComplete;
+    expect(root(element).querySelector(".source")?.textContent).toContain(
+      "maik.json.gz",
+    );
+    expect(root(element).querySelector(".live-again")).not.toBeNull();
+  });
+
   it("shows a loaded recording and goes back to live", async () => {
     const { element, hass, send } = await section({}, ["can.tv"]);
-    send({ ...STORE, source: "recording", recording: "20261201T171915Z" });
+    send({ ...STORE, source: "recording", name: "20261201T171915Z" });
     await settle();
     await element.updateComplete;
     expect(root(element).querySelector(".source")?.textContent).toContain(

@@ -8,6 +8,7 @@ import {
   exportLog,
   formatDevice,
   formatLine,
+  gzipped,
   formatTime,
   LOG_FORMAT,
   isWarning,
@@ -602,6 +603,74 @@ describe("debugger panel", () => {
     expect(shownLines(element)).toEqual([]);
     await send(element, hass, [CAN_LINE]);
     expect(shownLines(element)).toHaveLength(1);
+  });
+
+  it("loads an imported log into the data store as well", async () => {
+    const { element, hass } = await panel(["can", "uart"]);
+    await check(element, 0, true);
+    const uploads: { path: string; body: Blob }[] = [];
+    let status = 200;
+    hass.fetchWithAuth = (path: string, init?: RequestInit) => {
+      uploads.push({ path, body: init!.body as Blob });
+      return Promise.resolve(
+        new Response(status === 200 ? "{}" : "no_lines", { status }),
+      );
+    };
+    const input =
+      root(element).querySelector<HTMLInputElement>(".import-file")!;
+    const choose = async (file: File): Promise<void> => {
+      Object.defineProperty(input, "files", {
+        value: [file],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event("change"));
+      for (let i = 0; i < 5; i++) await settle();
+      await element.updateComplete;
+    };
+    await choose(new File([exportLog([UART_LINE], DEVICE)], "my log.json"));
+    expect(uploads[0]!.path).toBe(
+      "/api/daikin_heat_pump_control/debug/import?name=my%20log.json",
+    );
+    // compressed on the way
+    const head = new Uint8Array(
+      await uploads[0]!.body.slice(0, 2).arrayBuffer(),
+    );
+    expect([...head]).toEqual([0x1f, 0x8b]);
+    // like a loaded recording: the live log stops
+    expect(
+      checkboxes(element)
+        .slice(0, 2)
+        .map((box) => box.checked),
+    ).toEqual([false, false]);
+
+    // resuming leaves the imported log: the store goes back to live
+    await click(element, ".pause");
+    expect(
+      hass.calls.some(
+        (call) => call.type === "daikin_heat_pump_control/debug/store/clear",
+      ),
+    ).toBe(true);
+    expect(
+      checkboxes(element)
+        .slice(0, 2)
+        .map((box) => box.checked),
+    ).toEqual([true, false]);
+
+    status = 400;
+    await choose(new File([exportLog([UART_LINE], DEVICE)], "x.json"));
+    expect(root(element).querySelector(".note")!.textContent).toContain(
+      "no_lines",
+    );
+    hass.fetchWithAuth = () => Promise.reject(new Error("offline"));
+    await choose(new File([exportLog([UART_LINE], DEVICE)], "x.json"));
+    expect(root(element).querySelector(".note")!.textContent).toContain(
+      "failed",
+    );
+  });
+
+  it("keeps compressed files as they are for the upload", async () => {
+    const packed = new Blob([new Uint8Array([0x1f, 0x8b, 1, 2])]);
+    expect(await gzipped(packed)).toBe(packed);
   });
 
   it("puts the head only into the copy, not into the list", async () => {
