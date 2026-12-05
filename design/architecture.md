@@ -783,16 +783,15 @@ Nutzers, als Log und als Kennlinien.
   4. „Langzeitaufzeichnungen“ (Ablage, 10.2) und „CAN-Nachricht senden“ (10.3), aufklappbar.
 - Reiter Log: Checkboxen CAN und UART (reine Anzeigefilter des Logs; ein Bus, der
   nicht eingerichtet ist und im Bestand fehlt, ist gesperrt), Textfilter (findet auch Schlüssel und
-  Frames; sucht im Backend), Auswahl „Werte“ (Name oder Schlüssel), „Neueste zuerst“ (Standard an),
-  „Kopieren“ (Kopf und die geladenen Zeilen in der Reihenfolge der Liste), die Liste (10.4).
-  Checkboxen, „Werte“ und „Neueste zuerst“ merkt sich der Browser (`localStorage`, Schlüssel
-  `daikin_heat_pump_control.debugger`).
-- Werte: Name = Entity-Name aus den Übersetzungen der Integration
-  (`component.<domain>.entity.<platform>.<key>.name` über `hass.localize`, in der Sprache des
-  Nutzers, nicht der in HA umbenannte Name), ohne Übersetzung der Schlüssel; Schlüssel = Schlüssel
-  der Werte-Tabelle (z. B. `defrost_operation`), zugleich `translation_key` und Ende der unique_id
-  `<entry_id>_<bus>_<key>`. Die Auswahl ändert nur die Anzeige; die Zeilen tragen immer den
-  Schlüssel. Ereignistexte im Bundle (de/en/fr/it).
+  Frames; sucht im Backend), „Neueste zuerst“ (Standard an), „Kopieren“ (Kopf und die geladenen
+  Zeilen in der Reihenfolge der Liste), die Liste (10.4). Checkboxen und „Neueste zuerst“ merkt
+  sich der Browser (`localStorage`, Schlüssel `daikin_heat_pump_control.debugger`).
+- Werte heißen in Log und Kennlinien immer mit dem Entity-Namen aus den Übersetzungen der
+  Integration (`component.<domain>.entity.<platform>.<key>.name` über `hass.localize`, in der
+  Sprache des Nutzers, nicht der in HA umbenannte Name), ohne Übersetzung mit dem Schlüssel der
+  Werte-Tabelle (z. B. `defrost_operation`, zugleich `translation_key` und Ende der unique_id
+  `<entry_id>_<bus>_<key>`). Die Zeilen tragen immer den Schlüssel. Ereignistexte im Bundle
+  (de/en/fr/it).
 - Dateiformat (Export, Langzeitaufzeichnung, Import): JSON, gzip-komprimiert, mit `format` =
   `daikin_heat_pump_control.debug_log`, `version` 1, `exported`, `device` (Kopf mit Gerätedaten und
   Bestandsaufnahme, 6.2.1) und `lines` (älteste zuerst, eine Zeile je Textzeile); Aufzeichnungen
@@ -1038,8 +1037,8 @@ Reiter Kennlinien:
   - Die Gruppe liefert das Backend je Wert (`group`: `dashboard`/`measurement`/`setting`/
     `equipment`), die Zuordnung hängt nur von Bus und Schlüssel ab, also auch für geladene und
     importierte Logs; ohne `group` gilt ein Wert als Messwert.
-  - In den Listen alphabetisch nach dem angezeigten Text (Name bzw. Schlüssel wie die Auswahl
-    „Werte“, dahinter „(CAN)“ / „(UART)“), bei gleichem Text CAN vor UART.
+  - In den Listen alphabetisch nach dem angezeigten Text (Name wie im Log, dahinter „(CAN)“ /
+    „(UART)“), bei gleichem Text CAN vor UART.
   - Die gewählten Werte stehen darunter als Chips (Text mit ×), in der Reihenfolge der Wahl;
     daneben „Auswahl leeren“ und „x von y Werten gewählt“.
   - Die Auswahl merkt sich der Browser (`daikin_heat_pump_control.charts`); gewählte Werte, die der

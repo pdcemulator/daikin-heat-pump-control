@@ -190,7 +190,6 @@ describe("settings", () => {
       can: true,
       uart: true,
       newestFirst: true,
-      names: "name",
       tab: "log",
     });
   });
@@ -202,10 +201,10 @@ describe("settings", () => {
       SETTINGS_KEY,
       JSON.stringify({ can: "yes", uart: false, names: "label", tab: "x" }),
     );
-    expect(loadSettings()).toMatchObject({
+    expect(loadSettings()).toEqual({
       can: true,
       uart: false,
-      names: "name",
+      newestFirst: true,
       tab: "log",
     });
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tab: "charts" }));
@@ -226,7 +225,7 @@ describe("settings", () => {
     expect(loadSettings(blocked).newestFirst).toBe(true);
     expect(() =>
       saveSettings(
-        { can: true, uart: true, newestFirst: true, names: "key", tab: "log" },
+        { can: true, uart: true, newestFirst: true, tab: "log" },
         blocked,
       ),
     ).not.toThrow();
@@ -669,22 +668,18 @@ describe("debugger panel", () => {
     expect(loadSettings().tab).toBe("charts");
   });
 
-  it("names the values by entity name or key and copies the list", async () => {
+  it("names the values by entity name and copies the list", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     STORE_LINES.push({ ...CAN_LINE, time: STORE.last! + 500 });
     try {
       const { element } = await panel();
       expect(shownLines(element)[0]).toContain("Max. Ladezeit: 60 min");
-      const names = root(element).querySelector<HTMLSelectElement>(".names")!;
-      names.value = "key";
-      names.dispatchEvent(new Event("change"));
-      await element.updateComplete;
-      expect(shownLines(element)[0]).toContain("max_dhw_loading: 60 min");
+      expect(root(element).querySelector(".names")).toBeNull();
       await click(element, ".copy");
       const copied = (writeText.mock.calls[0] as unknown as [string])[0];
       expect(copied.split("\n")[0]).toContain("Indoor unit");
-      expect(copied).toContain("max_dhw_loading");
+      expect(copied).toContain("Max. Ladezeit: 60 min");
       expect(text(element, ".copy")).toContain("Copied");
     } finally {
       STORE_LINES.pop();

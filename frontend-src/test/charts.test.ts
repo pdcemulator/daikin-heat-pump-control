@@ -348,15 +348,6 @@ describe("charts tab", () => {
       root(element).querySelector(".chosen .muted")?.textContent,
     ).toContain("2 of 4");
 
-    // keys instead of names
-    element.names = "key";
-    await update(element);
-    expect(labels(element)).toEqual([
-      "mode_of_operating (CAN)",
-      "tv (CAN)",
-      "tv (UART)",
-    ]);
-
     // a chip takes its value out
     root(element).querySelector<HTMLButtonElement>(".chip .remove")!.click();
     await update(element);

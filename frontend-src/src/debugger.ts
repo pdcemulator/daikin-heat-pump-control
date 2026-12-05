@@ -210,18 +210,14 @@ export function formatDevice(
 /** Key of the panel settings in the local storage of the browser. */
 export const SETTINGS_KEY = "daikin_heat_pump_control.debugger";
 
-/** How the values are named: entity name or key of the integration. */
-export type NameMode = "name" | "key";
-
 /** The tabs of the page. */
 export type Tab = "log" | "charts";
 
-/** The filters and the naming of the page; kept per browser. */
+/** The filters and the tab of the page; kept per browser. */
 export interface DebuggerSettings {
   can: boolean;
   uart: boolean;
   newestFirst: boolean;
-  names: NameMode;
   tab: Tab;
 }
 
@@ -229,7 +225,6 @@ const DEFAULT_SETTINGS: DebuggerSettings = {
   can: true,
   uart: true,
   newestFirst: true,
-  names: "name",
   tab: "log",
 };
 
@@ -254,10 +249,6 @@ export function loadSettings(
     can: flag("can"),
     uart: flag("uart"),
     newestFirst: flag("newestFirst"),
-    names:
-      stored.names === "name" || stored.names === "key"
-        ? stored.names
-        : DEFAULT_SETTINGS.names,
     tab: stored.tab === "charts" ? "charts" : "log",
   };
 }
@@ -322,7 +313,6 @@ export class DaikinDebuggerPanel extends LitElement {
     uart: this.settings.uart,
   };
   @state() private newestFirst = this.settings.newestFirst;
-  @state() private names: NameMode = this.settings.names;
   @state() private tab: Tab = this.settings.tab;
   @state() private filter = "";
   /** Length of the time span (ms); undefined: the whole store. */
@@ -452,7 +442,6 @@ export class DaikinDebuggerPanel extends LitElement {
       can: this.show.can,
       uart: this.show.uart,
       newestFirst: this.newestFirst,
-      names: this.names,
       tab: this.tab,
     };
     saveSettings(this.settings);
@@ -632,7 +621,7 @@ export class DaikinDebuggerPanel extends LitElement {
   }
 
   private entityName = (key: string): string =>
-    this.names === "name" ? (this.hass?.localize?.(key) ?? "") : "";
+    this.hass?.localize?.(key) ?? "";
 
   /** The loaded lines as text, in the order of the list. */
   private get shown(): { line: DebugLine; text: string }[] {
@@ -1008,24 +997,6 @@ export class DaikinDebuggerPanel extends LitElement {
               />`
           : nothing
       }
-      <label>
-        ${this.t("names")}
-        <select
-          class="names"
-          .value=${this.names}
-          @change=${(event: Event) => {
-            this.names = (event.target as HTMLSelectElement).value as NameMode;
-            this.save();
-          }}
-        >
-          <option value="name" ?selected=${this.names === "name"}>
-            ${this.t("names_name")}
-          </option>
-          <option value="key" ?selected=${this.names === "key"}>
-            ${this.t("names_key")}
-          </option>
-        </select>
-      </label>
       ${
         this.tab === "log"
           ? html`<label>
@@ -1143,7 +1114,6 @@ export class DaikinDebuggerPanel extends LitElement {
                     ? this.renderLog()
                     : html`<daikin-debugger-charts
                         .hass=${this.hass}
-                        .names=${this.names}
                         .store=${store}
                         .range=${this.range}
                       ></daikin-debugger-charts>`

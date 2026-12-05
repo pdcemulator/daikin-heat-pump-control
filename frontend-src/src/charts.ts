@@ -253,8 +253,6 @@ function saveSelection(selected: string[]): void {
  */
 export class DaikinDebuggerCharts extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
-  /** How the values are named: entity name or key (setting of the debugger). */
-  @property() names: "name" | "key" = "name";
   /** State of the data store. */
   @property({ attribute: false }) store?: StoreState;
   /** Time span of the page. */
@@ -303,8 +301,6 @@ export class DaikinDebuggerCharts extends LitElement {
       this.shadowRoot
         ?.querySelector<HTMLInputElement>(".panel .filter")
         ?.focus();
-    if (changed.has("names") && changed.get("names") !== undefined)
-      this.rebuild();
     this.refreshIfNeeded();
   }
 
@@ -353,9 +349,7 @@ export class DaikinDebuggerCharts extends LitElement {
       (key && this.hass?.localize?.(key)) || "";
     return {
       label: (value) =>
-        `${
-          (this.names === "name" && localizeKey(value.name)) || value.key
-        } (${value.bus.toUpperCase()})`,
+        `${localizeKey(value.name) || value.key} (${value.bus.toUpperCase()})`,
       state: (value, state) => {
         if (value.kind === "binary")
           return (
