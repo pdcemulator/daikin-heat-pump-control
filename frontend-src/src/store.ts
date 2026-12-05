@@ -19,7 +19,12 @@ export interface StoreValue {
 }
 
 /** Groups of the value list, in their order; the first is always open. */
-export const VALUE_GROUPS = ["dashboard", "measurement", "setting"] as const;
+export const VALUE_GROUPS = [
+  "dashboard",
+  "measurement",
+  "setting",
+  "equipment",
+] as const;
 export type ValueGroup = (typeof VALUE_GROUPS)[number];
 
 /** Group of a value; unknown groups count as measurements. */

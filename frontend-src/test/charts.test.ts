@@ -387,9 +387,16 @@ describe("charts tab", () => {
       group: "setting",
     };
     const ALPHA: StoreValue = { ...PUMP, id: "can.alpha", key: "alpha" };
+    const VALVES: StoreValue = {
+      ...TV_UART,
+      id: "uart.outdoor_4_way_valves",
+      key: "outdoor_4_way_valves",
+      name: "",
+      group: "equipment",
+    };
     const { element } = await tab({}, ["can.heizkurve"], {
       ...STORE,
-      values: [TV_UART, PUMP, SLOPE, TV, ALPHA, MODE],
+      values: [TV_UART, PUMP, SLOPE, TV, ALPHA, MODE, VALVES],
     });
     const buttons = () =>
       [...root(element).querySelectorAll(".combo-button")].map((button) =>
@@ -399,6 +406,7 @@ describe("charts tab", () => {
       "Dashboard 0/3 ▾",
       "Measurements 0/2 ▾",
       "Settings 1/1 ▾",
+      "Equipment 0/1 ▾",
     ]);
 
     // opening one closes the other; the filter gets the focus
@@ -473,6 +481,9 @@ describe("charts tab", () => {
         ".combo.setting .combo-button",
       )!.disabled,
     ).toBe(true);
+    // the equipment of the outdoor unit has a list of its own
+    await toggle(element, "equipment");
+    expect(labels(element)).toEqual(["outdoor_4_way_valves (UART)"]);
     element.remove();
   });
 

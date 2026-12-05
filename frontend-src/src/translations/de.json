@@ -260,6 +260,7 @@
     "group_measurement": "Messwerte",
     "group_setting": "Einstellungen",
     "remove": "Entfernen",
-    "no_match": "Keine Treffer"
+    "no_match": "Keine Treffer",
+    "group_equipment": "Ausstattung"
   }
 }

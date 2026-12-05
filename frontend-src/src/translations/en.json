@@ -260,6 +260,7 @@
     "group_measurement": "Measurements",
     "group_setting": "Settings",
     "remove": "Remove",
-    "no_match": "No matches"
+    "no_match": "No matches",
+    "group_equipment": "Equipment"
   }
 }

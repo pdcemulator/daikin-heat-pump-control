@@ -1016,21 +1016,24 @@ Reiter Log:
 
 Reiter Kennlinien:
 
-- Auswahl der Werte des Bestands (aus `debug/store/subscribe`, gefiltert nach CAN/UART) über drei
-  Klapplisten nebeneinander: „Dashboard“, „Messwerte“, „Einstellungen“, jede mit „n/m“ (gewählt /
-  Werte). Ein Klick öffnet die Liste darunter (eine zur Zeit): Filterfeld (Fokus beim Öffnen, sucht
-  im angezeigten Text und in `<bus>.<key>`), darunter Kästchen. Schließen per erneutem Klick,
-  Escape oder Klick daneben; der Filtertext bleibt je Liste erhalten. Eine Liste ohne Werte ist
-  gesperrt.
+- Auswahl der Werte des Bestands (aus `debug/store/subscribe`, gefiltert nach CAN/UART) über vier
+  Klapplisten nebeneinander: „Dashboard“, „Messwerte“, „Einstellungen“, „Ausstattung“, jede mit
+  „n/m“ (gewählt / Werte). Ein Klick öffnet die Liste darunter (eine zur Zeit): Filterfeld (Fokus
+  beim Öffnen, sucht im angezeigten Text und in `<bus>.<key>`), darunter Kästchen. Schließen per
+  erneutem Klick, Escape oder Klick daneben; der Filtertext bleibt je Liste erhalten. Eine Liste
+  ohne Werte ist gesperrt.
   - „Dashboard“: die Werte, die das Dashboard zeigt (`BUS_VALUES`, je Bus der dort genannte
     Schlüssel), außer „Warmwasser bereiten“ und Anzahl Lüfter; dazu gehören Betriebsart und
     Betriebsmodus.
   - „Messwerte“: alle übrigen Werte, auch Zustände, Zähler, Diagnose und Werte ohne
     Tabelleneintrag.
   - „Einstellungen“: übrige CAN-Werte der Gruppe Einstellung (UART kennt keine).
-  - Die Gruppe liefert das Backend je Wert (`group`: `dashboard`/`measurement`/`setting`), die
-    Zuordnung hängt nur von Bus und Schlüssel ab, also auch für geladene und importierte Logs;
-    ohne `group` gilt ein Wert als Messwert.
+  - „Ausstattung“: die Ausstattung des Außengeräts aus UART 0x00 (Anzahl Verdichter, Lüfter,
+    Ventile, Inneneinheiten), damit die Anzahl nicht mit dem Wert verwechselt wird (z. B.
+    Anzahl 4-Wege-Ventile mit dem 4-Wege-Ventil).
+  - Die Gruppe liefert das Backend je Wert (`group`: `dashboard`/`measurement`/`setting`/
+    `equipment`), die Zuordnung hängt nur von Bus und Schlüssel ab, also auch für geladene und
+    importierte Logs; ohne `group` gilt ein Wert als Messwert.
   - In den Listen alphabetisch nach dem angezeigten Text (Name bzw. Schlüssel wie die Auswahl
     „Werte“, dahinter „(CAN)“ / „(UART)“), bei gleichem Text CAN vor UART.
   - Die gewählten Werte stehen darunter als Chips (Text mit ×), in der Reihenfolge der Wahl;

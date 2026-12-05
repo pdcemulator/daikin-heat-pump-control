@@ -992,7 +992,8 @@ var Ze = {
 		group_measurement: "Messwerte",
 		group_setting: "Einstellungen",
 		remove: "Entfernen",
-		no_match: "Keine Treffer"
+		no_match: "Keine Treffer",
+		group_equipment: "Ausstattung"
 	}
 }, Qe = {
 	label: {
@@ -1254,7 +1255,8 @@ var Ze = {
 		group_measurement: "Measurements",
 		group_setting: "Settings",
 		remove: "Remove",
-		no_match: "No matches"
+		no_match: "No matches",
+		group_equipment: "Equipment"
 	}
 }, $e = {
 	de: Ze,
@@ -1519,7 +1521,8 @@ var Ze = {
 			group_measurement: "Mesures",
 			group_setting: "Réglages",
 			remove: "Retirer",
-			no_match: "Aucun résultat"
+			no_match: "Aucun résultat",
+			group_equipment: "Équipement"
 		}
 	},
 	it: {
@@ -1782,7 +1785,8 @@ var Ze = {
 			group_measurement: "Misure",
 			group_setting: "Impostazioni",
 			remove: "Rimuovi",
-			no_match: "Nessun risultato"
+			no_match: "Nessun risultato",
+			group_equipment: "Dotazione"
 		}
 	}
 };
@@ -3058,7 +3062,8 @@ M([O({ attribute: !1 })], q.prototype, "hass", void 0), M([k()], q.prototype, "o
 var Ut = [
 	"dashboard",
 	"measurement",
-	"setting"
+	"setting",
+	"equipment"
 ];
 function Wt(e) {
 	return Ut.includes(e.group) ? e.group : "measurement";

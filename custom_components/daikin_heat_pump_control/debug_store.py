@@ -44,6 +44,7 @@ from .const import DOMAIN, Bus
 from .dashboard import BUS_VALUES
 from .debug import Line, bus_log
 from .device import device_info
+from .uart.table import UART_VALUES, Feature
 
 if TYPE_CHECKING:
     from .runtime import DaikinConfigEntry
@@ -103,6 +104,7 @@ def parse_value(text: str) -> tuple[str | None, Value, str | None]:
 GROUP_DASHBOARD: Final = "dashboard"
 GROUP_MEASUREMENT: Final = "measurement"
 GROUP_SETTING: Final = "setting"
+GROUP_EQUIPMENT: Final = "equipment"
 
 # Dashboard values that are no history worth a chart: a button and a count.
 _NOT_FREQUENT: Final = frozenset({"dhw_run", "outdoor_fans"})
@@ -115,8 +117,21 @@ _DASHBOARD_KEYS: Final = frozenset(
 )
 
 
+# Equipment of the outdoor unit: counts, not the parts themselves.
+_EQUIPMENT_KEYS: Final = frozenset(
+    value.key
+    for value in UART_VALUES
+    if any(
+        layout is not None and layout.feature is Feature.EQUIPMENT
+        for layout in (value.i, value.s)
+    )
+)
+
+
 def value_group(bus: str, key: str) -> str:
     """Return the group of a value in the list of the charts tab."""
+    if bus == Bus.UART and key in _EQUIPMENT_KEYS:
+        return GROUP_EQUIPMENT
     if (bus, key) in _DASHBOARD_KEYS:
         return GROUP_DASHBOARD
     if (
