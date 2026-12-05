@@ -232,6 +232,10 @@ def test_profiles() -> None:
         assert "refrigerant_pressure" not in unit_values(unit, Protocol.I)
     assert OUTDOOR_UNIT_PROFILES["RRLQ006CAV3"].pressure_side is PressureSide.HIGH
     assert OUTDOOR_UNIT_PROFILES["RRLQ008CAV3"].pressure_side is PressureSide.HIGH
+    # fan speed factor: 10 for the 230 V units, 100 for the W1 units
+    assert OUTDOOR_UNIT_PROFILES["RRGA08DAV3"].fan_factor == 10.0
+    assert OUTDOOR_UNIT_PROFILES["ERGA08EAV3"].fan_factor == 10.0
+    assert OUTDOOR_UNIT_PROFILES["RRLQ011CAW1"].fan_factor == 100.0
     assert OUTDOOR_UNIT_PROFILES["ERLQ016CAW1"].pressure_side is PressureSide.LOW
     assert OUTDOOR_UNIT_PROFILES["RRLQ011CAW1"].pressure_side is PressureSide.LOW
     cav3 = unit_values(OUTDOOR_UNIT_PROFILES["RRLQ006CAV3"], Protocol.I)

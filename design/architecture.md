@@ -346,6 +346,8 @@ testbar.
   stehendem Verdichter, steigen mit der Frequenz); die Spannung (Byte 4–5) stimmt nur bei laufendem
   Verdichter (226–244 V, im Stillstand 35 V) und bleibt `unconfirmed`. Weitere Werte aus 0x20
   (Bytes 2, 6, 10 bei W1) erst, wenn mehr Logs ihre Bedeutung belegen.
+- Lüfterfaktor (Drehzahl = 0x30 Byte 1 × Faktor): 100 bei den W1-Geräten und ERGA08DAV3, sonst 10;
+  RRGA08DAV3 10 nach der Anzeige eines Nutzers (mit 100 zehnfach zu hoch).
 - Einheiten: Kältemitteldruck bar. Durchfluss: 0x62 Byte 9–10
   liefert l/min ×10 (Register-Beschreibungen der Daikin-Geräte; echter ERGA-E-Frame 14,8 l/min ≈ CAN
   868 L/h an derselben Anlage); die Integration rechnet in L/h um (×60), gleiche Einheit wie der

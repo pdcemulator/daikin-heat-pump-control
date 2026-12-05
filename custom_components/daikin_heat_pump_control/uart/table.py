@@ -756,9 +756,8 @@ OUTDOOR_UNIT_PROFILES: Final[dict[str, OutdoorUnit]] = {
             refrigerant=Refrigerant.R32,
             fan_factor=100.0,
         ),
-        _unit(
-            "RRGA08DAV3", _UNCONFIRMED, refrigerant=Refrigerant.R32, fan_factor=100.0
-        ),
+        # A user's display shows a tenth of the fan speed with factor 100.
+        _unit("RRGA08DAV3", _UNCONFIRMED, refrigerant=Refrigerant.R32),
         # Older indoor units with the S protocol.
         _unit("RRLQ008BAV3", _UNCONFIRMED),
         _unit("RDLQ014AA6V3", _UNCONFIRMED),
