@@ -4,6 +4,7 @@
 import { CARD_TYPE, DaikinHeatPumpCard, EDITOR_TYPE } from "./card";
 import { DaikinHeatPumpCardEditor } from "./editor";
 import { DaikinDebuggerCanSend } from "./can-send";
+import { DaikinDebuggerCharts } from "./charts";
 import { DaikinDebuggerPanel } from "./debugger";
 import { DaikinDebuggerRecordings } from "./recordings";
 import { bundleLanguage, localize } from "./localize";
@@ -21,6 +22,7 @@ define("daikin-heat-pump-panel", DaikinHeatPumpPanel);
 define("daikin-debugger-panel", DaikinDebuggerPanel);
 define("daikin-debugger-recordings", DaikinDebuggerRecordings);
 define("daikin-debugger-can-send", DaikinDebuggerCanSend);
+define("daikin-debugger-charts", DaikinDebuggerCharts);
 
 interface CustomCard {
   type: string;
@@ -54,5 +56,6 @@ declare global {
     "daikin-debugger-panel": DaikinDebuggerPanel;
     "daikin-debugger-recordings": DaikinDebuggerRecordings;
     "daikin-debugger-can-send": DaikinDebuggerCanSend;
+    "daikin-debugger-charts": DaikinDebuggerCharts;
   }
 }

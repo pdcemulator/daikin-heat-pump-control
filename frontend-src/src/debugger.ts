@@ -697,6 +697,7 @@ export class DaikinDebuggerPanel extends LitElement {
         .hass=${this.hass}
         @recording-finished=${this.loadInfo}
       ></daikin-debugger-recordings>
+      <daikin-debugger-charts .hass=${this.hass}></daikin-debugger-charts>
       ${
         this.dev && this.buses.includes("can")
           ? html`<daikin-debugger-can-send
@@ -739,14 +740,20 @@ export class DaikinDebuggerPanel extends LitElement {
   }
 
   static override styles = css`
+    /* The page scrolls when the open sections (charts) are high; the list
+       keeps at least half the screen and scrolls inside. */
     :host {
       display: flex;
       flex-direction: column;
       height: 100vh;
+      overflow-y: auto;
       background: var(--primary-background-color);
       color: var(--primary-text-color);
     }
     .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 2;
       display: flex;
       align-items: center;
       height: var(--header-height, 56px);
@@ -808,7 +815,8 @@ export class DaikinDebuggerPanel extends LitElement {
       font-size: 13px;
     }
     .list {
-      flex: 1;
+      flex: 1 0 0;
+      min-height: 50vh;
       overflow: auto;
       margin: 0 16px 16px;
       padding: 8px;

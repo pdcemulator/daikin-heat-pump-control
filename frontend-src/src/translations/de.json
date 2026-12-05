@@ -208,5 +208,11 @@
     "dhw_run": "Warmwasser bereiten",
     "dhw_run_started": "Warmwasser wird bereitet",
     "dhw_run_failed": "Warmwasser bereiten fehlgeschlagen"
+  },
+  "charts": {
+    "title": "Kennlinien",
+    "loading": "Diagramme werden geladen …",
+    "unavailable": "Die Diagramme von Home Assistant sind nicht verfügbar.",
+    "sample": "Testdaten (Versuch): noch nicht aus dem Log."
   }
 }

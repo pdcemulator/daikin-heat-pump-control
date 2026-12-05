@@ -208,5 +208,11 @@
     "dhw_run": "Prepara acqua calda",
     "dhw_run_started": "Preparazione dell'acqua calda avviata",
     "dhw_run_failed": "Preparazione dell'acqua calda non riuscita"
+  },
+  "charts": {
+    "title": "Curve",
+    "loading": "Caricamento dei grafici …",
+    "unavailable": "I grafici di Home Assistant non sono disponibili.",
+    "sample": "Dati di prova (test): non ancora dal log."
   }
 }

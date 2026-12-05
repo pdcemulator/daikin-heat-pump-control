@@ -208,5 +208,11 @@
     "dhw_run": "Make hot water",
     "dhw_run_started": "Hot water is being made",
     "dhw_run_failed": "Make hot water failed"
+  },
+  "charts": {
+    "title": "Charts",
+    "loading": "Loading the charts …",
+    "unavailable": "The charts of Home Assistant are not available.",
+    "sample": "Test data (trial): not from the log yet."
   }
 }

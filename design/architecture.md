@@ -752,7 +752,8 @@ und ohne Firmware-Änderung.
 - Die Log-Zeilen entstehen in der Integration: sie bekommt jeden CAN-Frame (gesendet und empfangen)
   und jedes UART-Stück mit ESP-Zeitstempel und dekodiert sie selbst. Die Bridge bleibt unverändert.
 - Aufgezeichnet wird nur, solange ein Debug-Panel zuhört und die Checkbox des Busses an ist; sonst
-  entstehen keine Zeilen (keine Last, kein Puffer in der Integration).
+  entstehen keine Zeilen (keine Last, kein Puffer in der Integration). Mit dem Datenbestand (10.4,
+  ab Teil 2) entstehen die Zeilen, solange das Debug-Panel eingeschaltet ist.
 - WebSocket (nur Admins):
   - `daikin_heat_pump_control/debug/info` → `{"buses": ["can", "uart"], "device": {…}, "dev": bool}`
     (eingerichtete Busse, Kopf 6.2.1, Entwicklungsinstanz 10.3; ohne geladenen Eintrag Fehler
@@ -911,6 +912,69 @@ um zu prüfen, ob Softwarestände lesbar sind. Nur in einer Entwicklungsinstanz 
   Tabelle das Register kennt, der dekodierte Wert; sonst „keine Antwort (3 s)“ oder der Fehler. Ein
   Klick auf eine Zeile übernimmt den Frame ins Textfeld.
 - Gesendete Frames und Antworten erscheinen wie alle anderen im CAN-Log (10.1).
+
+### 10.4 Kennlinien und Datenbestand des Debuggers
+
+Anforderung: die im Log erkannten Werte (CAN und UART) als Kennlinien sehen, allein aus den
+Log-Zeilen (nicht aus den Entities), gleich ob live oder importiert; Zeitraum wählbar; der Browser
+hängt auch bei 24 h Log nicht.
+
+- Ein Datenbestand in der Integration (nicht im Browser), für alle offenen Seiten gleich. Er füllt
+  sich, solange das Debug-Panel eingeschaltet ist (`show_debug_panel`), auch ohne offene Seite (das
+  ändert 10.1: die Integration erzeugt die Zeilen dann immer). Live reicht er 24 h zurück (älteres
+  fällt gleitend weg).
+- Ersetzen statt mischen (eine Quelle zur Zeit):
+  - Import: die Datei wird ins Backend hochgeladen (HTTP, nur Admins; WebSocket-Nachrichten sind zu
+    klein für 24-h-Dateien) und ersetzt den Bestand. Solange ein Import gezeigt wird, kommen keine
+    Live-Zeilen dazu; „Zurück zu Live“ leert ihn, Live beginnt neu.
+  - Start einer Langzeitaufzeichnung leert den Bestand; danach entspricht er der laufenden
+    Aufzeichnung. Die Aufzeichnung schreibt unabhängig davon in ihre Datei (10.2).
+  - „Leeren“ leert den Bestand (Liste, Entitäten, Kennlinien).
+  Kopf (Gerät, 6.2.1) und Quelle (`live` | `import` mit Dateiname | `recording`) gehören zum Bestand.
+- Inhalt:
+  - Werte-Verlauf je Wert und Bus (`<bus>.<key>`): nur Änderungen (Zeit, Wert), vollständig. Art aus
+    dem Text des Werts: Zahl mit Einheit, Ein/Aus (`on`/`off`) oder Text (Zustandsschlüssel). Live
+    und Import gleich, weil beide nur die Zeilen haben.
+  - Rohzeilen für die Liste: ohne Begrenzung in einer Datei der Integration (eine JSON-Zeile je
+    Log-Zeile, im Speicherordner der Integration), nicht im Arbeitsspeicher (24 h sind ~680 000
+    Zeilen, als Python-Objekte 0,5–1 GB); Live ebenfalls gleitend 24 h. Ersetzen tauscht, Leeren
+    löscht die Datei. Der Werte-Verlauf (nur Änderungen, wenige MB) bleibt im Arbeitsspeicher und
+    wird beim Ersetzen aus der neuen Quelle aufgebaut.
+- WebSocket (nur Admins):
+  - `debug/series/keys` → Quelle, Zeitraum des Bestands, je Wert `id` (`<bus>.<key>`), `bus`, `key`,
+    `name` (Übersetzungsschlüssel wie in den Zeilen), `kind` (`number` | `binary` | `text`), `unit`;
+    abonnierbar: Änderungen der Liste (neue Werte, Leeren, Ersetzen) kommen als Ereignis.
+  - `debug/series/get` mit `ids`, `start`, `end`, `points` (Standard 1000) → je Wert die Punkte im
+    Zeitraum, dazu der Wert davor (Anfangszustand). Zahlen ausgedünnt auf höchstens `points` je
+    Wert: je Zeitabschnitt erster, kleinster, größter und letzter Wert (Spitzen bleiben); Ein/Aus
+    und Text vollständig als Wechsel (Zeitstreifen).
+  - `debug/lines` mit Zeitraum bzw. Seite und Filter → Rohzeilen seitenweise aus der Datei.
+- Bereich „Kennlinien“ im Debug-Panel (auf- und zuklappbar wie 10.2, Zustand im Browser gemerkt):
+  - Zeitraum: HA-Zeitraum-Wähler (`ha-date-range-picker`), Standard der ganze Bestand.
+  - Liste der Werte des Bestands (Name bzw. Schlüssel wie die Auswahl „Werte“, mit „(CAN)“ /
+    „(UART)“; CAN und UART getrennt), Mehrfachauswahl, Filter; Auswahl im Browser gemerkt. Werte, die
+    verschwinden, fallen aus der Auswahl.
+  - Ist der Bereich offen, scrollt die Seite; die Liste behält mindestens die halbe Bildschirmhöhe
+    (die Kopfleiste bleibt oben).
+  - Diagramm: HA-Verlauf (`state-history-charts`): Text und Ein/Aus als Zeitstreifen, Zahlen als
+    Kennlinien, ein Diagramm je Einheit, gemeinsamer Zoom. Das Frontend baut aus der Antwort das
+    Format `HistoryResult` (`line` je Einheit, `timeline` je Wert; übersetzter Zustand über die
+    Entity-Übersetzungen der Integration). Live: neue Punkte alle 10 s.
+  - Die Log-Werte sind keine Entities; die HA-Diagramme schlagen den Zustand aber nach (ohne ihn
+    zeichnet der Zeitstreifen in der Farbe „nicht verfügbar“, also unsichtbar). Der Bereich
+    beantwortet deshalb die Anfrage der Diagramme nach den Zuständen (Lit-Context `states`) selbst:
+    die HA-Zustände plus je Log-Wert ein Zustand (Zahl: Einheit, `state_class` `measurement`;
+    Ein/Aus: `binary_sensor`; Text: `sensor` mit `device_class` `enum` und den vorkommenden Zuständen
+    als `options`, je Zustand eine Farbe). Klicks öffnen keinen More-Info-Dialog.
+  - Die HA-Elemente sind keine öffentliche Schnittstelle: das Panel lässt den Router des Frontends
+    (`partial-panel-resolver`) die Panels „history“ (Diagramme) und, wo die Karten-Helfer fehlen,
+    „lovelace“ laden und erzeugt über die Karten-Helfer eine History-Graph- und die
+    Energie-Zeitraum-Karte (Zeitraum-Wähler); fehlen sie danach, nennt der Bereich die fehlenden
+    Elemente (dann nachziehen).
+- Reihenfolge der Umsetzung: (1) Versuch, ob die HA-Elemente im Panel laden und mit Testdaten
+  zeichnen; sonst eigene Diagramme mit nachgeladenem ECharts; (2) Datenbestand und WebSocket;
+  (3) Bereich „Kennlinien“; (4) Liste des Debuggers aus dem Bestand (seitenweise, statt 5000 Zeilen
+  im Browser) und Import über das Backend.
 
 ## 11. Tests (ohne Hardware)
 
