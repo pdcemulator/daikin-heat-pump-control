@@ -558,12 +558,12 @@ describe("debugger panel", () => {
     await click(element, ".clear");
     expect(hass.calls).toContainEqual({ type: `${P}/store/clear` });
 
-    // during a long recording the recording cannot be stopped
+    // while a recording runs, taking the live lines cannot be stopped
     await push(element, hass, { ...STORE, recording_locked: true });
     expect(
       root(element).querySelector<HTMLButtonElement>(".record-stop")!.disabled,
     ).toBe(true);
-    expect(text(element, ".source")).toContain("long recording");
+    expect(text(element, ".source")).toContain("(recording)");
   });
 
   it("tells why an action did not work", async () => {

@@ -165,7 +165,7 @@ export function formatSize(bytes: number | null): string {
 }
 
 /**
- * The long recordings: a button that opens the section and shows a running
+ * The recordings: a button that opens the section and shows a running
  * recording, inside start/stop, duration and the list with the running one on top.
  */
 export class DaikinDebuggerRecordings extends LitElement {

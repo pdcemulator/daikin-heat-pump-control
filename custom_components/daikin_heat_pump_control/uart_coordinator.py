@@ -253,7 +253,7 @@ class UartCoordinator:
         self._by_register: dict[int, list[ActiveValue]] = defaultdict(list)
         for value in self._polled.values():
             self._by_register[value.layout.register].append(value)
-        # Extra registers of a long recording: their values are only logged.
+        # Extra registers of a recording: their values are only logged.
         self._extra: dict[int, list[ActiveValue]] = {}
         self._detector = ProtocolDetector()
         # Answer read along while another instance polls and no protocol is known.

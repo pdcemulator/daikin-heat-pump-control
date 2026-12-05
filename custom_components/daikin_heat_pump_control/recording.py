@@ -1,4 +1,4 @@
-"""Long recordings of the CAN and UART traffic.
+"""Recordings of the CAN and UART traffic.
 
 A recording takes every log line of the buses for a chosen time (at most
 `MAX_MINUTES`) without a panel being open, or until the heat pump went through

@@ -294,7 +294,7 @@ interface LinesPage {
  * Sidebar panel of the debugger (administrators only): a view on the data
  * store of the integration. The source bar says what the store holds, the
  * time span filters both tabs, the tab "Log" shows the lines, "Charts" the
- * values; below the archive of the long recordings.
+ * values; below the archive of the recordings.
  */
 export class DaikinDebuggerPanel extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;

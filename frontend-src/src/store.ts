@@ -42,7 +42,7 @@ export interface StoreState {
   name?: string | null;
   /** Whether live lines are taken. */
   recording?: boolean;
-  /** A long recording runs: the live lines cannot be stopped. */
+  /** A recording runs: the live lines cannot be stopped. */
   recording_locked?: boolean;
   /** Times of the oldest and the newest line. */
   first: number | null;

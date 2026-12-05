@@ -368,7 +368,7 @@ testbar.
   Intervall 5 s. Nach 3 Fehlschlägen in Folge (NAK, keine Antwort, Prüfsummenfehler) gilt ein
   Register als ausgefallen: es wird nur noch alle 10 min angefragt, seine Werte sind `unavailable`,
   einmal Warnung im Log (Info, sobald es wieder antwortet), Zustand in der Diagnose.
-- Zusatzregister (nur während einer Langzeitaufzeichnung, 10.2): weitere Register mit festem
+- Zusatzregister (nur während einer Aufzeichnung, 10.2): weitere Register mit festem
   Intervall 60 s im selben Planer. Sie reihen sich in dieselbe Warteschlange ein (weiter genau eine
   offene Anfrage, nie gleichzeitig mit einer regulären), ändern keine Entity und keine Verfügbarkeit
   des Busses (zählen nicht für „alle Register ausgefallen“); ihre Ausfälle folgen derselben Regel
@@ -436,7 +436,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
   wählbar („<Schlüssel> (nicht mehr in der Liste)“, Text in der Systemsprache) und wird beim
   Speichern nicht verworfen. Steuert das Innengerät später etwas, braucht ein Umbenennen eine
   Migration des Eintrags.
-- Bestandsaufnahme (nur UART, nur der Master; sie läuft zu Beginn jeder Langzeitaufzeichnung, 10.2,
+- Bestandsaufnahme (nur UART, nur der Master; sie läuft zu Beginn jeder Aufzeichnung, 10.2,
   einen eigenen Knopf gibt es nicht):
   - Die normale Abfrage ruht; die Integration fragt nacheinander alle 256 Register 0x00–0xFF im
     erkannten bzw. gewählten Protokoll ab (I: `03 40 <reg> <crc>`, S: `02 <reg> <crc>`), immer nur
@@ -449,7 +449,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
     Register und Prüfsumme, das letzte Byte als Prüfsumme (SumAndInvert wie bei I). Sonst fehlen
     beide. `length` ist bei beiden Protokollen die Länge der Nutzdaten.
   - Dauer: 256 × (Antwort ~0,1–0,3 s bzw. 1 s ohne Antwort), höchstens etwa 5 min; Fortschritt im
-    Panel, Abbrechen möglich. Danach läuft die normale Abfrage weiter, in einer Langzeitaufzeichnung
+    Panel, Abbrechen möglich. Danach läuft die normale Abfrage weiter, in einer Aufzeichnung
     zusätzlich mit den Registern, die geantwortet haben (Zusatzregister, 6.2 und 10.2).
   - Das Ergebnis liegt im Store `daikin_heat_pump_control.<entry_id>.survey` (übersteht Neustarts,
     wird mit dem Eintrag entfernt), steht in der Diagnose und im Log-Export. Eine Instanz ohne
@@ -465,7 +465,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
   (`rocon_software`, `rocon_c0b4`, 6.1; `null` ohne CAN oder solange nicht gelesen); die
   Bestandsaufnahme (Zeitpunkt, Protokoll und je Register das Ergebnis). Ihn liefert `debug/info` als `device`. Der Debugger zeigt ihn nicht in der Liste;
   er steht im Export und am Anfang der Kopie (drei Textzeilen; ohne Bestandsaufnahme der Hinweis,
-  dass sie zu Beginn jeder Langzeitaufzeichnung läuft). Endet eine Aufzeichnung, liest das Panel den
+  dass sie zu Beginn jeder Aufzeichnung läuft). Endet eine Aufzeichnung, liest das Panel den
   Kopf neu. Eine importierte Datei bringt ihren eigenen Kopf mit.
 - Auswertung (nicht Teil der Integration): eingeschickte Exporte liegen unter `data/devices/` im Repo
   (per `.gitignore` ausgeschlossen, also nicht veröffentlicht). `scripts/analyze_logs.py` liest alle
@@ -764,7 +764,7 @@ Nutzers, als Log und als Kennlinien.
 - Die Log-Zeilen entstehen in der Integration: sie bekommt jeden CAN-Frame (gesendet und empfangen)
   und jedes UART-Stück mit ESP-Zeitstempel und dekodiert sie selbst. Die Bridge bleibt unverändert.
   Zeilen entstehen, solange jemand zuhört: der Datenbestand bei laufender Aufnahme (10.4) oder eine
-  Langzeitaufzeichnung (10.2); sonst keine (keine Last).
+  Aufzeichnung (10.2); sonst keine (keine Last).
 - Eine Zeile: `bus`, `dir` (`rx`, `tx` oder `event`), `time` (HA-Uhr in ms, aus dem ESP-Zeitstempel
   zurückgerechnet), `esp` (ESP-Zeit in ms), bei Frames `data` (hex; CAN zusätzlich `can_id`), dazu
   `values` (dekodierte Werte: `key`, `name` = Übersetzungsschlüssel des Entity-Namens oder leer,
@@ -784,7 +784,7 @@ Nutzers, als Log und als Kennlinien.
      Reiter Log wie bisher.
   2. Zeitraum: Filter der Ansicht auf den Bestand, gemeinsam für beide Reiter (10.4).
   3. Reiter „Kennlinien“ und „Log“ (Standard „Kennlinien“, gewählter Reiter im Browser gemerkt).
-  4. „Langzeitaufzeichnungen“ (Ablage, 10.2) und „CAN-Nachricht senden“ (10.3), aufklappbar.
+  4. „Aufzeichnungen“ (Ablage, 10.2) und „CAN-Nachricht senden“ (10.3), aufklappbar.
 - Reiter Log: Checkboxen CAN und UART (reine Anzeigefilter des Logs; ein Bus, der
   nicht eingerichtet ist und im Bestand fehlt, ist gesperrt), Textfilter (findet auch Schlüssel und
   Frames; sucht im Backend), „Neueste zuerst“ (Standard an), „Kopieren“ (Kopf und die geladenen
@@ -796,7 +796,7 @@ Nutzers, als Log und als Kennlinien.
   Werte-Tabelle (z. B. `defrost_operation`, zugleich `translation_key` und Ende der unique_id
   `<entry_id>_<bus>_<key>`). Die Zeilen tragen immer den Schlüssel. Ereignistexte im Bundle
   (de/en/fr/it).
-- Dateiformat (Export, Langzeitaufzeichnung, Import): JSON, gzip-komprimiert, mit `format` =
+- Dateiformat (Export, Aufzeichnung, Import): JSON, gzip-komprimiert, mit `format` =
   `daikin_heat_pump_control.debug_log`, `version` 1, `exported`, `device` (Kopf mit Gerätedaten und
   Bestandsaufnahme, 6.2.1) und `lines` (älteste zuerst, eine Zeile je Textzeile); Aufzeichnungen
   zusätzlich `recording`, `contents`, `goals`, `master` (10.2). `version` ist die Version des
@@ -808,12 +808,12 @@ Nutzers, als Log und als Kennlinien.
   "device": {…}, "dev": bool}` (eingerichtete Busse, Kopf 6.2.1, Entwicklungsinstanz 10.3; ohne
   geladenen Eintrag Fehler `not_loaded`); alles Weitere 10.2 und 10.4.
 
-### 10.2 Langzeitaufzeichnung
+### 10.2 Aufzeichnungen
 
 Anforderung: CAN und UART über Stunden aufzeichnen (z. B. bis ein Abtauvorgang dabei ist), ohne dass
 das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
 
-- Im Debug-Panel ein Knopf „Langzeitaufzeichnungen“ (die Ablage), der einen umrahmten Bereich auf- und zuklappt
+- Im Debug-Panel ein Knopf „Aufzeichnungen“ (die Ablage), der einen umrahmten Bereich auf- und zuklappt
   (Zustand im Browser gemerkt, `daikin_heat_pump_control.recordings`). Läuft eine Aufzeichnung,
   zeigt schon der Knopf „● HH:MM:SS“. Zeiten in der Liste: Beginn im Format der Sprache, zweistellig
   mit Sekunden, Dauer `HH:MM:SS`.
@@ -901,7 +901,7 @@ um zu prüfen, ob Softwarestände lesbar sind. Nur in einer Entwicklungsinstanz 
   `2027.1.0.dev0`, nächtliche Builds `….devJJJJMMTThhmm`; Releases und Betas nie). `debug/info`
   meldet `dev: true|false`. Der Bereich erscheint nur bei `dev` und eingerichtetem CAN; das Backend
   prüft es beim Senden ebenfalls (`not_dev`).
-- Im Debug-Panel ein Knopf „CAN-Nachricht senden“ unter „Langzeitaufzeichnung“, der einen
+- Im Debug-Panel ein Knopf „CAN-Nachricht senden“ unter „Aufzeichnungen“, der einen
   umrahmten Bereich auf- und zuklappt (Zustand und zuletzt eingegebener Text im Browser gemerkt,
   `daikin_heat_pump_control.can_send`).
 - Eingabe: ein Textfeld für die Hex-Bytes (z. B. `31 00 FA 01 99`; Trennung durch Leerzeichen
@@ -938,13 +938,13 @@ ausgeschaltetem Debug-Panel):
 - Eine Quelle zur Zeit, jede ersetzt die vorige:
   - `live`: die Zeilen der Busse, solange die Aufnahme läuft (Standard an); gleitend 24 h (älteres
     fällt stündlich weg, in ganzen Blöcken des Index zu 1000 Zeilen).
-  - `recording`: eine fertige Langzeitaufzeichnung („Laden“ in der Ablage, 10.2).
+  - `recording`: eine fertige Aufzeichnung („Laden“ in der Ablage, 10.2).
   - `import`: eine hochgeladene Log-Datei (anderer Nutzer).
   Laden und Import verwerfen den Live-Bestand; solange sie geladen sind, kommen keine Live-Zeilen
   dazu. „Zurück zu Live“ leert den Bestand und schaltet die Aufnahme an.
 - Aufnahme Start/Stopp (nur bei `live`): Stopp = der Bestand bleibt, wie er ist (nichts kommt dazu,
   nichts fällt nach 24 h heraus); Start = es geht weiter (mit Lücke). Der Start einer
-  Langzeitaufzeichnung leert den Bestand und schaltet die Aufnahme an (der Bestand ist dann die
+  Aufzeichnung leert den Bestand und schaltet die Aufnahme an (der Bestand ist dann die
   laufende Aufzeichnung); Stopp ist gesperrt, solange sie läuft. „Leeren“ leert, die Aufnahme bleibt,
   wie sie ist.
 - Inhalt:
@@ -970,17 +970,17 @@ ausgeschaltetem Debug-Panel):
 - Export: `GET /api/daikin_heat_pump_control/debug/export` (nur Admins, signierter Pfad über
   `auth/sign_path`): der ganze Bestand im Dateiformat (10.1) als `daikin-debug-<Zeit>.json.gz`, Kopf
   wie oben, unabhängig von Zeitraum und Filtern.
-- Als Aufzeichnung speichern (nur `live`, nicht während einer Langzeitaufzeichnung): der Bestand wird
+- Als Aufzeichnung speichern (nur `live`, nicht während einer Aufzeichnung): der Bestand wird
   eine neue Aufzeichnung der Ablage (10.2; Beginn = älteste Zeile, Ende = jetzt, Grund `saved`
   „gespeichert“, `contents`, `goals` und `master` leer); zählt zu den höchstens 5 (`too_many`).
 - WebSocket (nur Admins; ohne Debug-Panel Fehler `no_store`):
   - `debug/store/subscribe` → Zustand jetzt und bei Änderung (höchstens einmal je Sekunde): `source`,
-    `name`, `recording` (Aufnahme an/aus), `recording_locked` (Langzeitaufzeichnung läuft), `first`,
+    `name`, `recording` (Aufnahme an/aus), `recording_locked` (Aufzeichnung läuft), `first`,
     `last`, `lines`, `buses` (Busse im Bestand), `device` (Kopf) und `values`: je Wert `id`
     (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel), `kind` (`number` | `binary` |
     `text`), `unit`.
   - `debug/store/record` mit `on` (Aufnahme Start/Stopp; `locked` während einer
-    Langzeitaufzeichnung, `not_live` bei einer geladenen Quelle).
+    Aufzeichnung, `not_live` bei einer geladenen Quelle).
   - `debug/store/clear` (leert; bei `recording`/`import` zurück zu Live mit Aufnahme an),
     `debug/store/load` mit `recording_id` (`not_found`), `debug/store/save` (`not_live`, `busy`,
     `too_many`).
@@ -1197,10 +1197,10 @@ Tests und Frontend-Build.
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
 | Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange jemand zuhört (10.1) |
 | Datenbestand des Debuggers | eine Quelle zur Zeit im Backend (Live mit Aufnahme Start/Stopp, geladene Aufzeichnung, Import); Log und Kennlinien sind Ansichten darauf, gemeinsamer Zeitraum als Filter; Export des ganzen Bestands; Live als Aufzeichnung speicherbar (10.4) |
-| Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät: Protokoll, Schritt von T-WW-Soll, sonst Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Langzeitaufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
-| Langzeitaufzeichnung | in der Integration, 1/10/30 min, 1/2/5 h oder bis vollständig (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; max. 24 h), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
+| Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät: Protokoll, Schritt von T-WW-Soll, sonst Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Aufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
+| Aufzeichnung | in der Integration, 1/10/30 min, 1/2/5 h oder bis vollständig (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; max. 24 h), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
 | Inhalt einer Aufzeichnung | Heizen, WW und Abtauen während der Aufnahme gezählt (`contents`); „TX / Master“ ja/nein; beides in Liste und Datei (10.2) |
-| Zusatzregister | in der Langzeitaufzeichnung alle UART-Register mit gültiger Antwort der Bestandsaufnahme, die nicht regulär laufen, 1/min im selben Planer, dekodiert soweit bekannt; nur UART, keine Bestandsaufnahme beim CAN (6.2, 10.2) |
+| Zusatzregister | in der Aufzeichnung alle UART-Register mit gültiger Antwort der Bestandsaufnahme, die nicht regulär laufen, 1/min im selben Planer, dekodiert soweit bekannt; nur UART, keine Bestandsaufnahme beim CAN (6.2, 10.2) |
 | CAN-Senden im Debugger | nur Leseanfragen, nur Entwicklungsinstanz (HA-Version mit `dev`), über die Warteschlange des Planers (10.3) |
 | Kältemitteldruck | Druckseite je Außengerät nur aus Logs; neutral (Druck, Sättigung) immer, Rollen (Hoch-/Niederdruck, Kondensation/Verdampfung) nur solange gültig, sonst unbekannt; neue Rolle ab dem ersten neuen Außengeräte-Frame; ohne belegte Seite kein Druck (6.2) |
 | Softwarestand Regler | per CAN `FA 01 99`/`01 9A`/`02 4B` am Regler, stündlich, Diagnose-Entity, Kopf der Aufzeichnung (6.1) |
