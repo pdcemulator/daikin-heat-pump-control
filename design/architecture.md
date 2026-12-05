@@ -333,7 +333,11 @@ testbar.
   angelegt und aktiv), `unconfirmed` (laut Protokoll vorhanden, aber für diese Baureihe nicht belegt →
   angelegt, standardmäßig deaktiviert) oder `absent` (gibt es nicht → nicht angelegt, z. B. 0x62 auf
   RRLQ006CAV3, Druck in 0x20 und 4-Wege-Ventil auf ERGA E). Weitere Geräte brauchen nur einen
-  Tabelleneintrag. Werte des Innengeräts (0x60, 0x61, S-Register) sind für alle Außengeräte belegt.
+  Tabelleneintrag. Das Bit des 4-Wege-Ventils (0x30 Byte 7, 0x80) heißt je Außengerät „Heizen“
+  oder „Kühlen“: gesetzt = Heizen bei den CA-Geräten (Heizen gesetzt, Abtauen nicht); beim
+  RRGA08DAV3 umgekehrt (im Heizbetrieb nicht gesetzt, beim Abtauen gesetzt, während der
+  Außen-Wärmetauscher warm wird), dort bestätigt. Andere D-Geräte bleiben wie die CA-Geräte, bis
+  ein Log es zeigt. Werte des Innengeräts (0x60, 0x61, S-Register) sind für alle Außengeräte belegt.
   Thermische Leistung roh/geglättet gibt es nur, wenn das Profil den Durchfluss hat (aktiv wie dieser).
   Kältemitteldruck und alles daraus nur bei Geräten, deren Druckseite belegt ist (siehe unten);
   `discharge_pressure` (0x62, Seite unbelegt) entfällt. Die Zielwerte aus 0x10 sind zwei eigene

@@ -143,6 +143,28 @@ def test_other_hpsu_states() -> None:
     assert states["mode_of_operating"] == "standby"
 
 
+def test_four_way_valve_inverted() -> None:
+    """RRGA08DAV3 sets the valve bit in the cooling position, the CA units in heating."""
+    heating = bytes.fromhex("40 30 0D 1C 44 00 C1 00 00 00 00 00 00 00 61")
+    defrost = bytes.fromhex("40 30 0D 14 13 00 F4 01 00 00 80 00 00 00 E6")
+    unit = OUTDOOR_UNIT_PROFILES["RRGA08DAV3"]
+    assert unit.four_way_valve_inverted
+    assert _decode_all(unit, Protocol.I, (heating,))["4_way_valve"] == "heating"
+    assert _decode_all(unit, Protocol.I, (defrost,))["4_way_valve"] == "cooling"
+    assert unit_values(unit, Protocol.I)["4_way_valve"].status is Status.CONFIRMED
+    # the other units read the bit as before
+    for model in ("RRLQ008CAV3", "ERGA08DAV3"):
+        assert not OUTDOOR_UNIT_PROFILES[model].four_way_valve_inverted
+    cav3 = _decode_all("RRLQ008CAV3", Protocol.I, (defrost,))
+    assert cav3["4_way_valve"] == "heating"
+    assert (
+        unit_values(OUTDOOR_UNIT_PROFILES["ERGA08DAV3"], Protocol.I)[
+            "4_way_valve"
+        ].status
+        is Status.UNCONFIRMED
+    )
+
+
 def test_erga_e_frames() -> None:
     """ERGA E: flow rate in L/h; the pressure in 0x62 only with a known side."""
     states = _decode_all("ERGA06EAV3", Protocol.I, ERGA_FRAMES)
