@@ -17,6 +17,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .bridge.client import BridgeAuthError, BridgeConnectionError, Firmware
 from .bridge.node import BridgeNode, CanChannel, UartChannel
+from .can.table import can_values
 from .const import (
     BUS_CONF,
     CONF_INDOOR_UNIT,
@@ -47,7 +48,7 @@ from .entity import (
     bus_device_identifier,
     bus_unique_id,
 )
-from .indoor import indoor_protocol
+from .indoor import indoor_hot_water_step, indoor_protocol
 from .migration import LegacyMigration
 from .panel import async_register_panel, async_setup_frontend
 from .recording import RESTART, Recordings, RecordingView
@@ -160,6 +161,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
             storage=storage,
             settings=error_settings(entry.options),
             log=bus_log(hass),
+            values=can_values(
+                indoor_hot_water_step(entry.options.get(CONF_INDOOR_UNIT))
+            ),
         )
         entry.async_on_unload(can.async_start())
     uart = None

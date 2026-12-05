@@ -1,6 +1,6 @@
 """Indoor units for the selection in the options.
 
-The selection only names the unit; it changes nothing in the polling. The
+The selection names the unit; it changes nothing in the polling. The
 key is the model number on the type plate of a Rotex HPSU compact (V4, V5)
 or the type code of newer units. Generations and order numbers follow the
 Rotex manuals; every entry was seen on a type plate.
@@ -10,6 +10,9 @@ or removed; finer variants are added as new keys.
 
 `protocol` is the UART protocol of the unit (`i` or `s`) once logs of the
 unit show it, else None; with it the protocol need not be detected.
+
+`hot_water_step` is the step of the hot water setpoints 1-3 once a log of the
+unit shows a value outside the fixed list, else None (the fixed list).
 """
 
 from dataclasses import dataclass
@@ -26,6 +29,7 @@ class IndoorUnit:
     generation: str
     tank_litres: int
     protocol: str | None = None
+    hot_water_step: float | None = None
 
     @property
     def label(self) -> str:
@@ -89,6 +93,8 @@ INDOOR_UNITS: Final[tuple[IndoorUnit, ...]] = (
         type="8 kW",
         generation="HPSU compact Ultra",
         tank_litres=477,
+        # The controller holds 47.5 °C as hot water setpoint 1.
+        hot_water_step=0.5,
     ),
     IndoorUnit(
         model="EHSX08P50DA3",
@@ -116,6 +122,12 @@ def indoor_protocol(model: object) -> str | None:
     """Return the UART protocol of an indoor unit, None if it is not known."""
     unit = INDOOR_UNITS_BY_MODEL.get(model) if isinstance(model, str) else None
     return unit.protocol if unit is not None else None
+
+
+def indoor_hot_water_step(model: object) -> float | None:
+    """Return the step of the hot water setpoints of an indoor unit, None if fixed."""
+    unit = INDOOR_UNITS_BY_MODEL.get(model) if isinstance(model, str) else None
+    return unit.hot_water_step if unit is not None else None
 
 
 def indoor_unit_choices() -> list[tuple[str, str]]:

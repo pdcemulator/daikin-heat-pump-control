@@ -153,6 +153,52 @@ async def test_write_setting(
     assert sum(v for k, v in writes.attributes.items() if isinstance(v, int)) == 1
 
 
+@pytest.mark.parametrize(
+    ("indoor_unit", "requested_value", "stored", "state", "step"),
+    [
+        # the fixed list of the hot water setpoints
+        (None, 47.5, b"\x01\xd6", "47.0", 1),
+        ("141532", 47.5, b"\x01\xd6", "47.0", 1),
+        # an indoor unit whose controller holds half degrees
+        ("RHSX08P50D", 47.5, b"\x01\xdb", "47.5", 0.5),
+        ("RHSX08P50D", 47.3, b"\x01\xdb", "47.5", 0.5),
+        ("RHSX08P50D", 42.0, b"\x01\xa4", "42.0", 0.5),
+    ],
+)
+async def test_hot_water_setpoint_step(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+    indoor_unit: str | None,
+    requested_value: float,
+    stored: bytes,
+    state: str,
+    step: float,
+) -> None:
+    """The indoor unit sets the step of the hot water setpoints."""
+    options = {"indoor_unit": indoor_unit} if indoor_unit else {}
+    await _ready(hass, can_esp, freezer, options=options)
+    entity = hass.states.get(HOT_WATER_SETPOINT_1)
+    assert entity is not None
+    assert entity.attributes["step"] == step
+    assert entity.attributes["min"] == 35
+    assert entity.attributes["max"] == 70
+    await call_with_bus(
+        hass,
+        freezer,
+        _call(
+            hass,
+            NUMBER_DOMAIN,
+            SERVICE_SET_VALUE,
+            entity_id=HOT_WATER_SETPOINT_1,
+            value=requested_value,
+        ),
+    )
+    assert heat_pump.can_registers[(C, (0x13,))] == stored
+    assert state_of(hass, HOT_WATER_SETPOINT_1) == state
+
+
 async def test_unchanged_value_is_not_written(
     hass: HomeAssistant, can_esp: SimulatedEsp, freezer: FrozenDateTimeFactory
 ) -> None:

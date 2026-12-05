@@ -10,6 +10,12 @@ from custom_components.daikin_heat_pump_control.can.scheduler import (
 from custom_components.daikin_heat_pump_control.can.table import (
     CAN_VALUES,
     CAN_VALUES_BY_KEY,
+    HOT_WATER_SETPOINT_KEYS,
+    can_values,
+)
+from custom_components.daikin_heat_pump_control.indoor import (
+    INDOOR_UNITS,
+    indoor_hot_water_step,
 )
 from custom_components.daikin_heat_pump_control.services import parse_raw_frame
 
@@ -82,6 +88,30 @@ def test_encoded_value_decodes_to_itself() -> None:
 def test_normalize_numbers(key: str, requested: float, stored: float) -> None:
     """Numbers go to the nearest allowed value or the step grid within the limits."""
     assert CAN_VALUES_BY_KEY[key].normalize(requested) == stored
+
+
+def test_hot_water_step() -> None:
+    """A step replaces the fixed list of the hot water setpoints only."""
+    assert can_values() is CAN_VALUES_BY_KEY
+    values = can_values(0.5)
+    for key in HOT_WATER_SETPOINT_KEYS:
+        assert values[key].step == 0.5
+        assert values[key].allowed == ()
+        assert values[key].normalize(47.3) == 47.5
+        assert values[key].normalize(80) == 70.0
+        assert values[key].normalize(30) == 35.0
+        assert CAN_VALUES_BY_KEY[key].normalize(47.5) == 47.0
+    assert (
+        values["target_room1_temperature"]
+        is CAN_VALUES_BY_KEY["target_room1_temperature"]
+    )
+    assert indoor_hot_water_step("RHSX08P50D") == 0.5
+    assert indoor_hot_water_step("141532") is None
+    assert indoor_hot_water_step("unknown") is None
+    assert indoor_hot_water_step(None) is None
+    assert [unit.model for unit in INDOOR_UNITS if unit.hot_water_step] == [
+        "RHSX08P50D"
+    ]
 
 
 def test_invalid_states() -> None:

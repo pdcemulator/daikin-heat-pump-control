@@ -238,9 +238,15 @@ class CanCoordinator:
         storage: CanStorage,
         settings: ErrorSettings | None = None,
         log: BusLog | None = None,
+        values: Mapping[str, CanValue] = CAN_VALUES_BY_KEY,
     ) -> None:
-        """Initialize the coordinator for the given active entity keys."""
+        """Initialize the coordinator for the given active entity keys.
+
+        `values` are the values by key as this heat pump takes them when
+        written (see `can_values`).
+        """
         self.hass = hass
+        self.values = values
         self._log = log
         self._lines: LineBuilder | None = None
         self._overflows: int | None = None
@@ -571,7 +577,7 @@ class CanCoordinator:
     # ------------------------------------------------------------- writing
 
     def _queue_write(self, key: str, state: StateValue, done: Done) -> Job:
-        value = CAN_VALUES_BY_KEY[key]
+        value = self.values[key]
         job = self.scheduler.request_write(key, value.encode(state), done)
         self.channel.async_request_exchange()
         return job
@@ -616,7 +622,7 @@ class CanCoordinator:
         Nothing is written if the setting already has the value (after
         rounding to what the setting can store), unless `force` is set.
         """
-        value = CAN_VALUES_BY_KEY[key]
+        value = self.values[key]
         try:
             wanted = value.normalize(state)
             value.encode(wanted)
