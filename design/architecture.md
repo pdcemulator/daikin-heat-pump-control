@@ -817,14 +817,15 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
   (Zustand im Browser gemerkt, `daikin_heat_pump_control.recordings`). Läuft eine Aufzeichnung,
   zeigt schon der Knopf „● HH:MM:SS“. Zeiten in der Liste: Beginn im Format der Sprache, zweistellig
   mit Sekunden, Dauer `HH:MM:SS`.
-- Im Bereich: Dauer 1, 10 oder 30 min, 1, 2 oder 5 h bzw. „Heizen + WW + Abtauen“ (Standard,
-  gemerkt), ein Knopf „Aufzeichnung starten“ (gesperrt, solange eine läuft; der Start leert den
+- Im Bereich: Höchstdauer 1, 10 oder 30 min, 1, 2, 5, 12 oder 24 h (Standard 24 h), Ziele als
+  Kästchen „Warmwasserbereitung“, „30 min Heizen“, „Abtauen“ (keines, eines oder mehrere; Standard
+  alle drei; beides gemerkt), ein Knopf „Aufzeichnung starten“ (gesperrt, solange eine läuft; der Start leert den
   Datenbestand und schaltet dessen Aufnahme an, 10.4), Liste der Aufzeichnungen (Beginn, Dauer,
   Zeilen, Größe, Grund des Endes, Inhalt, „TX / Master“ ja/nein mit Erklärung als Tooltip;
   Laden in den Datenbestand (10.4; die geladene ist markiert, ihr Knopf „Geladen“ gesperrt),
   Herunterladen, Löschen mit Rückfrage). Die laufende Aufzeichnung ist die oberste Zeile: Laufzeit,
-  Zeilen, „läuft bis …“ (mit Fortschritt der Bestandsaufnahme), als Inhalt die Zählung bzw. bei
-  „Heizen + WW + Abtauen“ die Checkliste der Ziele, und der Knopf „Aufzeichnung beenden“.
+  Zeilen, „läuft bis …“ (mit Fortschritt der Bestandsaufnahme), als Inhalt die Zählung bzw. mit
+  Zielen die Checkliste der gewählten Ziele, und der Knopf „Aufzeichnung beenden“.
 - Master (`master`, jede Aufzeichnung): ja, solange diese Instanz Master aller verbundenen Bridges
   ist (Master-Status wie in 3.1; nur nein zählt, unbekannt etwa nach einem kurzen Neuverbinden
   nicht; beim Start und bei jeder Prüfung des Zustands); einmal nein bleibt nein, denn dann fehlen
@@ -860,25 +861,28 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
     „läuft bis …“ „+ n Zusatzregister (1/min)“.
 - Datei: Zeilen alle 10 s angehängt an `<config>/daikin_heat_pump_control/recordings/<id>.part`
   (id = Startzeit UTC `YYYYMMDDTHHMMSSZ`), am Ende komprimiert zu `<id>.json.gz` im Format des
-  Exports. Zusätzlich im Kopf `recording` (`started`, `minutes`, `until_complete`, `extra`) und am
-  Ende nach `lines`: `contents`, `goals` (nur „Heizen + WW + Abtauen“) und `master`. Die Liste liegt
+  Exports. Zusätzlich im Kopf `recording` (`started`, `minutes`, `goals_wanted`, `extra`) und am
+  Ende nach `lines`: `contents`, `goals` (nur mit Zielen) und `master`. Die Liste liegt
   im Store `daikin_heat_pump_control.<entry_id>.recordings`; Dateien und Liste werden mit dem Eintrag
   entfernt.
-- Dauer „Heizen + WW + Abtauen (max. 24 h)“ (`minutes: "complete"`, `logic/recording_goals.py`): endet
-  (`complete`), sobald je ein ganzer Durchlauf Warmwasser und Abtauen und 30 min Heizen am Stück mit
-  laufendem Verdichter erfasst sind; ein beim Start schon laufender Durchlauf zählt nicht. Abtauen
-  ist nur nötig, solange die Außentemperatur unter 7 °C liegt (ohne bekannte Außentemperatur immer).
-  Danach läuft die Aufzeichnung noch 20 min nach, spätestens endet sie nach 24 h (`done`). Zustände
+- Ziele (`goals_wanted`: `hot_water`, `heating`, `defrost`; `logic/recording_goals.py`): ohne Ziel
+  endet die Aufzeichnung nach der Höchstdauer. Mit Zielen endet sie (`complete`), sobald alle
+  gewählten erfasst sind: ein ganzer Durchlauf Warmwasser, 30 min Heizen am Stück mit laufendem
+  Verdichter, ein ganzer Durchlauf Abtauen; ein beim Start schon laufender Durchlauf zählt nicht.
+  Abtauen ist nur nötig, solange die Außentemperatur unter 7 °C liegt (ohne bekannte
+  Außentemperatur immer). Danach läuft die Aufzeichnung noch 20 min nach. Die Höchstdauer gewinnt
+  immer: sie beendet auch den Nachlauf und eine Aufzeichnung mit offenen Zielen (`done`). Zustände
   aus CAN (Betriebsart, Verdichter, Außentemperatur), sonst aus UART (Betriebsart, 3-Wege-Ventil,
-  Abtau-Bit, Verdichterdrehzahl, Außentemperatur). Die Zeile zeigt eine Checkliste; die Datei
-  enthält `recording.until_complete` und am Ende `goals`.
+  Abtau-Bit, Verdichterdrehzahl, Außentemperatur). Die Zeile zeigt eine Checkliste der gewählten
+  Ziele; die Datei enthält `recording.goals_wanted` und am Ende `goals`. Ältere Aufzeichnungen mit
+  `until_complete: true` gelten als alle drei Ziele.
 - Inhalt (`contents`, jede Aufzeichnung, `RecordingContents`): während der Aufzeichnung gezählt aus
   denselben Zuständen – Minuten Heizen mit laufendem Verdichter, Durchläufe und Minuten Warmwasser
   und Abtauen (ein beim Start laufender Durchlauf zählt mit; ein unbekannter Zustand behält den
   letzten). Steht in der Liste und am Ende der Datei; `null`, solange kein Bus den Zustand kennt.
   Ältere Aufzeichnungen ohne `contents` zeigen „–“.
-- Ende: nach der Dauer (`done`, Anzeige „vollständig“; bei „Heizen + WW + Abtauen“ „nach 24 h
-  unvollständig“), Ziele erreicht (`complete`), per Knopf (`stopped`, „abgebrochen“), beim Entladen
+- Ende: nach der Höchstdauer (`done`, Anzeige „vollständig“; mit offenen Zielen „Höchstdauer
+  erreicht, Ziele offen“), Ziele erreicht (`complete`), per Knopf (`stopped`, „abgebrochen“), beim Entladen
   des Eintrags oder Stopp von Home Assistant (`restart`, „unterbrochen“). Eine beim
   Einrichten gefundene offene Datei (Absturz) wird abgeschlossen (`interrupted`, ebenfalls
   „unterbrochen“, Ende = letzte Änderung der Datei).
@@ -1198,7 +1202,7 @@ Tests und Frontend-Build.
 | Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange jemand zuhört (10.1) |
 | Datenbestand des Debuggers | eine Quelle zur Zeit im Backend (Live mit Aufnahme Start/Stopp, geladene Aufzeichnung, Import); Log und Kennlinien sind Ansichten darauf, gemeinsamer Zeitraum als Filter; Export des ganzen Bestands; Live als Aufzeichnung speicherbar (10.4) |
 | Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät: Protokoll, Schritt von T-WW-Soll, sonst Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Aufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
-| Aufzeichnung | in der Integration, 1/10/30 min, 1/2/5 h oder bis vollständig (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; max. 24 h), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
+| Aufzeichnung | in der Integration, Höchstdauer 1/10/30 min, 1/2/5/12/24 h, dazu wählbare Ziele (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; Ende, sobald erreicht, + 20 min, die Höchstdauer gewinnt), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
 | Inhalt einer Aufzeichnung | Heizen, WW und Abtauen während der Aufnahme gezählt (`contents`); „TX / Master“ ja/nein; beides in Liste und Datei (10.2) |
 | Zusatzregister | in der Aufzeichnung alle UART-Register mit gültiger Antwort der Bestandsaufnahme, die nicht regulär laufen, 1/min im selben Planer, dekodiert soweit bekannt; nur UART, keine Bestandsaufnahme beim CAN (6.2, 10.2) |
 | CAN-Senden im Debugger | nur Leseanfragen, nur Entwicklungsinstanz (HA-Version mit `dev`), über die Warteschlange des Planers (10.3) |

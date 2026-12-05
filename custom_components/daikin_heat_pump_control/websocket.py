@@ -24,13 +24,13 @@ from .debug_store import (
     StoreError,
 )
 from .device import device_info, master_status
+from .logic.recording_goals import GOALS
 from .panel import APPEARANCE_SCHEMA
 from .recording import MINUTES, RecordingError, Recordings
 from .runtime import DaikinConfigEntry
 
 ERR_NOT_LOADED: Final = "not_loaded"
 # The duration of a recording, or "complete": until hot water, heating and defrost.
-UNTIL_COMPLETE: Final = "complete"
 
 
 @callback
@@ -239,7 +239,8 @@ def ws_recordings_subscribe(
 @websocket_api.websocket_command(
     {
         probatio.Required("type"): f"{DOMAIN}/debug/recording/start",
-        probatio.Required("minutes"): probatio.In([*MINUTES, UNTIL_COMPLETE]),
+        probatio.Required("minutes"): probatio.In(MINUTES),
+        probatio.Optional("goals", default=[]): [probatio.In(GOALS)],
     }
 )
 @websocket_api.async_response
@@ -248,15 +249,11 @@ async def ws_recording_start(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Start a long recording of the buses."""
+    """Start a recording of the buses, with goals if chosen."""
     if (recordings := _recordings(hass, connection, msg["id"])) is None:
         return
     try:
-        minutes = msg["minutes"]
-        if minutes == UNTIL_COMPLETE:
-            await recordings.async_start(0, until_complete=True)
-        else:
-            await recordings.async_start(minutes)
+        await recordings.async_start(msg["minutes"], msg["goals"])
     except RecordingError as err:
         connection.send_error(msg["id"], err.code, f"Recording not started: {err.code}")
         return

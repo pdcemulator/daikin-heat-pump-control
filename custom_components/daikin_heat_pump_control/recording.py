@@ -1,9 +1,9 @@
 """Recordings of the CAN and UART traffic.
 
-A recording takes every log line of the buses for a chosen time (at most
-`MAX_MINUTES`) without a panel being open, or until the heat pump went through
-hot water, heating and defrost (`logic.recording_goals`, at most
-`UNTIL_COMPLETE_MINUTES`). Each recording counts its heating, hot water and
+A recording takes every log line of the buses for a chosen maximum time
+(`MINUTES`) without a panel being open; with goals it ends earlier, once the
+heat pump went through the chosen ones of hot water, heating and defrost
+(`logic.recording_goals`). The maximum time always ends it. Each recording counts its heating, hot water and
 defrost (`contents`) and whether this instance was the master all the time
 (`master`: without it the requests of the other instance are missing), kept
 in the list and at the end of the file. It starts with a survey of the UART
@@ -17,7 +17,7 @@ Assistant did not stop cleanly) is finished when the entry is set up again.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import gzip
@@ -43,6 +43,7 @@ from .debug import Line, bus_log
 from .debug_store import LIVE, LOG_FORMAT, LOG_VERSION
 from .device import device_info, master_status
 from .logic.recording_goals import (
+    GOALS,
     PumpState,
     RecordingContents,
     RecordingGoals,
@@ -56,9 +57,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-MINUTES: Final = (1, 10, 30, 60, 120, 300)
+MINUTES: Final = (1, 10, 30, 60, 120, 300, 720, 1440)
 MAX_MINUTES: Final = max(MINUTES)
-UNTIL_COMPLETE_MINUTES: Final = 24 * 60
 EXTRA_INTERVAL_S: Final = EXTRA_INTERVAL_MS // 1000
 MAX_RECORDINGS: Final = 5
 FLUSH_INTERVAL: Final = timedelta(seconds=10)
@@ -172,6 +172,10 @@ class _Active:
     unsubs: list[CALLBACK_TYPE] = field(default_factory=list)
 
 
+def _wanted(active: _Active) -> list[str]:
+    return list(active.goals.wanted) if active.goals else []
+
+
 class Recordings:
     """The recordings of a config entry and the one running."""
 
@@ -256,7 +260,7 @@ class Recordings:
                 "started": active.item["started"],
                 "ends": active.item["ends"],
                 "minutes": active.minutes,
-                "until_complete": active.goals is not None,
+                "goals_wanted": _wanted(active),
                 "goals": active.goals.status() if active.goals else None,
                 "contents": active.contents.status(),
                 "master": active.item["master"],
@@ -307,18 +311,17 @@ class Recordings:
 
     # ------------------------------------------------------------- record
 
-    async def async_start(self, minutes: int, *, until_complete: bool = False) -> None:
-        """Start a recording of the buses for `minutes`.
+    async def async_start(self, minutes: int, goals: Iterable[str] = ()) -> None:
+        """Start a recording of the buses for at most `minutes`.
 
-        `until_complete` records until the goals are reached, at most
-        `UNTIL_COMPLETE_MINUTES`; `minutes` is then not used.
+        With `goals` (of `GOALS`) it ends once they are reached and the tail
+        is over; `minutes` ends it in any case.
         """
         if self.active is not None:
             raise RecordingError("active")
-        if until_complete:
-            minutes = UNTIL_COMPLETE_MINUTES
-        elif minutes not in MINUTES:
+        if minutes not in MINUTES:
             raise RecordingError("minutes")
+        goals = [goal for goal in GOALS if goal in set(goals)]
         if len(self.items) >= MAX_RECORDINGS:
             raise RecordingError("too_many")
         started = dt_util.utcnow().replace(microsecond=0)
@@ -336,7 +339,7 @@ class Recordings:
             "started": started.isoformat(),
             "ends": (started + timedelta(minutes=minutes)).isoformat(),
             "minutes": minutes,
-            "until_complete": until_complete,
+            "goals_wanted": goals,
             "buses": buses,
             "lines": 0,
             "master": master_status(self.entry)["master"] is not False,
@@ -350,7 +353,7 @@ class Recordings:
             minutes=minutes,
             started=started,
             part=part,
-            goals=RecordingGoals() if until_complete else None,
+            goals=RecordingGoals(goals) if goals else None,
         )
         await self._store.async_save(self._data())
         active.unsubs.append(
@@ -438,7 +441,7 @@ class Recordings:
         return {
             "started": active.started.isoformat(),
             "minutes": active.minutes,
-            "until_complete": active.goals is not None,
+            "goals_wanted": _wanted(active),
             "extra": active.extra,
         }
 
@@ -595,7 +598,7 @@ class Recordings:
             "recording": {
                 "started": started.isoformat(),
                 "minutes": minutes,
-                "until_complete": False,
+                "goals_wanted": [],
                 "saved": True,
             },
             "device": store.device,
@@ -608,7 +611,7 @@ class Recordings:
             "started": started.isoformat(),
             "ends": now.isoformat(),
             "minutes": minutes,
-            "until_complete": False,
+            "goals_wanted": [],
             "buses": keys["buses"],
             "lines": keys["lines"],
             "master": None,

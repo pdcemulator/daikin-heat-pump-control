@@ -106,14 +106,35 @@ describe("formatting", () => {
   });
 
   it("reads stored section settings", () => {
-    expect(loadSection()).toEqual({ open: false, minutes: "complete" });
+    expect(loadSection()).toEqual({
+      open: false,
+      minutes: 1440,
+      goals: ["hot_water", "heating", "defrost"],
+    });
     localStorage.setItem(
       RECORDINGS_KEY,
-      JSON.stringify({ open: true, minutes: 10 }),
+      JSON.stringify({
+        open: true,
+        minutes: 10,
+        goals: ["defrost", "x", "hot_water"],
+      }),
     );
-    expect(loadSection()).toEqual({ open: true, minutes: 10 });
-    localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ minutes: 3 }));
-    expect(loadSection().minutes).toBe("complete");
+    expect(loadSection()).toEqual({
+      open: true,
+      minutes: 10,
+      goals: ["hot_water", "defrost"],
+    });
+    // the former "until complete" is 24 h with all goals
+    localStorage.setItem(
+      RECORDINGS_KEY,
+      JSON.stringify({ minutes: "complete" }),
+    );
+    expect(loadSection()).toMatchObject({
+      minutes: 1440,
+      goals: ["hot_water", "heating", "defrost"],
+    });
+    localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ goals: [] }));
+    expect(loadSection().goals).toEqual([]);
     localStorage.setItem(RECORDINGS_KEY, "{broken");
     expect(loadSection().open).toBe(false);
     localStorage.setItem(RECORDINGS_KEY, "null");
@@ -157,16 +178,26 @@ describe("recordings section", () => {
       "1 h",
       "2 h",
       "5 h",
-      "Heating + DHW + defrost (max. 24 h)",
+      "12 h",
+      "24 h",
     ]);
     minutes.value = "1";
     minutes.dispatchEvent(new Event("change"));
+    // no goals: the recording runs its time
+    for (const goal of ["hot_water", "heating", "defrost"]) {
+      const box = root(element).querySelector<HTMLInputElement>(
+        `.goal-${goal}`,
+      )!;
+      box.checked = false;
+      box.dispatchEvent(new Event("change"));
+    }
     await click(element, "button.start");
     expect(hass.calls.at(-1)).toEqual({
       type: "daikin_heat_pump_control/debug/recording/start",
       minutes: 1,
+      goals: [],
     });
-    expect(loadSection().minutes).toBe(1);
+    expect(loadSection()).toMatchObject({ minutes: 1, goals: [] });
   });
 
   it("shows the contents and the reason of finished recordings", async () => {
@@ -184,7 +215,7 @@ describe("recordings section", () => {
       recordings: [
         { ...ITEM, reason: "done", contents, master: true },
         { ...ITEM, id: "b", reason: "done", until_complete: true },
-        { ...ITEM, id: "c", reason: "complete", until_complete: true },
+        { ...ITEM, id: "c", reason: "complete", goals_wanted: ["heating"] },
         { ...ITEM, id: "d", reason: "restart" },
         { ...ITEM, id: "e", reason: "interrupted" },
       ],
@@ -197,7 +228,7 @@ describe("recordings section", () => {
       "Heating 2 h 10 min · DHW 1× (35 min) · Defrost 2× (9 min)",
     );
     expect(text(element, "tbody td.master")).toBe("yes");
-    expect(rows[1]).toContain("incomplete after 24 h");
+    expect(rows[1]).toContain("maximum duration reached, goals open");
     expect(rows[2]).toContain("goals reached");
     expect(rows[3]).toContain("interrupted");
     expect(rows[4]).toContain("interrupted");
@@ -340,23 +371,26 @@ describe("recordings section", () => {
     expect(text(element, ".error")).toContain("did not work");
   });
 
-  it("starts a recording until complete and shows its goals", async () => {
+  it("starts a recording with goals and shows them", async () => {
     localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ open: true }));
     const { element, hass } = await section();
-    const minutes = root(element).querySelector<HTMLSelectElement>(".minutes")!;
-    minutes.value = "complete";
-    minutes.dispatchEvent(new Event("change"));
+    const box = root(element).querySelector<HTMLInputElement>(".goal-heating")!;
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
     await click(element, "button.start");
     expect(hass.calls.at(-1)).toEqual({
       type: "daikin_heat_pump_control/debug/recording/start",
-      minutes: "complete",
+      minutes: 1440,
+      goals: ["hot_water", "defrost"],
     });
-    expect(loadSection().minutes).toBe("complete");
+    box.checked = true;
+    box.dispatchEvent(new Event("change"));
+    expect(loadSection().goals).toEqual(["hot_water", "heating", "defrost"]);
     await push(element, hass, {
       ...RUNNING,
       active: {
         ...RUNNING.active!,
-        until_complete: true,
+        goals_wanted: ["hot_water", "heating", "defrost"],
         goals: {
           hot_water: "done",
           heating: "running",
@@ -391,7 +425,24 @@ describe("recordings section", () => {
     });
     expect(text(element, ".goals")).toContain("◻ Defrost");
     expect(text(element, ".goals")).toContain("✔ 30 min heating");
-    expect(text(element, ".goals")).toContain("complete – ends in 20 min");
+    expect(text(element, ".goals")).toContain("goals reached – ends in 20 min");
+    expect(
+      root(element).querySelector<HTMLInputElement>(".goal-defrost")!.disabled,
+    ).toBe(true);
+    // only the chosen goals are listed
+    await push(element, hass, {
+      ...RUNNING,
+      active: {
+        ...RUNNING.active!,
+        goals_wanted: ["defrost"],
+        goals: { defrost: "open", outdoor: 2, complete: false },
+      },
+    });
+    expect(
+      [...root(element).querySelectorAll(".goal")].map((goal) =>
+        goal.textContent?.replace(/\s+/g, " ").trim(),
+      ),
+    ).toEqual(["◻ Defrost"]);
   });
 
   it("tells when a recording has finished", async () => {

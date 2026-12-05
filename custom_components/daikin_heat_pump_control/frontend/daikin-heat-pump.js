@@ -854,7 +854,8 @@ var Ze = {
 		recording_title: "Aufzeichnungen",
 		recording_start: "Aufzeichnung starten",
 		recording_stop: "Aufzeichnung beenden",
-		recording_duration: "Dauer:",
+		recording_duration: "Höchstdauer:",
+		recording_goals: "Ziele:",
 		recording_running: "läuft bis {end}",
 		recording_survey: "Bestandsaufnahme der UART-Register {progress}/{total}",
 		recording_not_master: "Nein: Diese Instanz war nicht die ganze Zeit Master, die Anfragen (TX) der anderen Instanz fehlen in der Aufzeichnung.",
@@ -878,15 +879,14 @@ var Ze = {
 		recording_error_not_loaded: "Daikin Heat Pump Control ist nicht geladen.",
 		recording_error_failed: "Das hat nicht geklappt.",
 		recording_error_minutes: "Diese Dauer ist nicht möglich.",
-		recording_until_complete: "Heizen + WW + Abtauen (max. 24 h)",
 		recording_goal_hot_water: "Warmwasserbereitung",
 		recording_goal_heating: "30 min Heizen",
 		recording_goal_heating_progress: "30 min Heizen ({minutes} min)",
 		recording_goal_defrost: "Abtauen",
 		recording_goal_defrost_not_needed: "Abtauen (nicht nötig, ≥ 7 °C)",
-		recording_goal_complete: "vollständig – endet in 20 min",
+		recording_goal_complete: "Ziele erreicht – endet in 20 min",
 		recording_reason_complete: "Ziele erreicht",
-		recording_reason_done_incomplete: "nach 24 h unvollständig",
+		recording_reason_done_incomplete: "Höchstdauer erreicht, Ziele offen",
 		recording_col_contents: "Inhalt",
 		recording_contents_heating: "Heizen {duration}",
 		recording_contents_hot_water: "WW {count}× ({duration})",
@@ -1114,7 +1114,8 @@ var Ze = {
 		recording_title: "Recordings",
 		recording_start: "Start recording",
 		recording_stop: "Stop recording",
-		recording_duration: "Duration:",
+		recording_duration: "Maximum duration:",
+		recording_goals: "Goals:",
 		recording_running: "running until {end}",
 		recording_survey: "Survey of the UART registers {progress}/{total}",
 		recording_not_master: "No: this instance was not the master all the time; the requests (TX) of the other instance are missing from the recording.",
@@ -1138,15 +1139,14 @@ var Ze = {
 		recording_error_not_loaded: "Daikin Heat Pump Control is not loaded.",
 		recording_error_failed: "That did not work.",
 		recording_error_minutes: "This duration is not possible.",
-		recording_until_complete: "Heating + DHW + defrost (max. 24 h)",
 		recording_goal_hot_water: "Hot water run",
 		recording_goal_heating: "30 min heating",
 		recording_goal_heating_progress: "30 min heating ({minutes} min)",
 		recording_goal_defrost: "Defrost",
 		recording_goal_defrost_not_needed: "Defrost (not needed, ≥ 7 °C)",
-		recording_goal_complete: "complete – ends in 20 min",
+		recording_goal_complete: "goals reached – ends in 20 min",
 		recording_reason_complete: "goals reached",
-		recording_reason_done_incomplete: "incomplete after 24 h",
+		recording_reason_done_incomplete: "maximum duration reached, goals open",
 		recording_col_contents: "Contents",
 		recording_contents_heating: "Heating {duration}",
 		recording_contents_hot_water: "DHW {count}× ({duration})",
@@ -1377,7 +1377,8 @@ var Ze = {
 			recording_title: "Enregistrements",
 			recording_start: "Démarrer l'enregistrement",
 			recording_stop: "Arrêter l'enregistrement",
-			recording_duration: "Durée :",
+			recording_duration: "Durée maximale :",
+			recording_goals: "Objectifs :",
 			recording_running: "en cours jusqu'à {end}",
 			recording_survey: "Inventaire des registres UART {progress}/{total}",
 			recording_not_master: "Non : cette instance n'était pas maître tout le temps ; les requêtes (TX) de l'autre instance manquent dans l'enregistrement.",
@@ -1401,15 +1402,14 @@ var Ze = {
 			recording_error_not_loaded: "Daikin Heat Pump Control n'est pas chargé.",
 			recording_error_failed: "Cela n'a pas fonctionné.",
 			recording_error_minutes: "Cette durée n'est pas possible.",
-			recording_until_complete: "Chauffage + ECS + dégivrage (max. 24 h)",
 			recording_goal_hot_water: "Production d'eau chaude",
 			recording_goal_heating: "30 min de chauffage",
 			recording_goal_heating_progress: "30 min de chauffage ({minutes} min)",
 			recording_goal_defrost: "Dégivrage",
 			recording_goal_defrost_not_needed: "Dégivrage (inutile, ≥ 7 °C)",
-			recording_goal_complete: "complet – se termine dans 20 min",
+			recording_goal_complete: "objectifs atteints – se termine dans 20 min",
 			recording_reason_complete: "objectifs atteints",
-			recording_reason_done_incomplete: "incomplet après 24 h",
+			recording_reason_done_incomplete: "durée maximale atteinte, objectifs ouverts",
 			recording_col_contents: "Contenu",
 			recording_contents_heating: "Chauffage {duration}",
 			recording_contents_hot_water: "ECS {count}× ({duration})",
@@ -1638,7 +1638,8 @@ var Ze = {
 			recording_title: "Registrazioni",
 			recording_start: "Avvia registrazione",
 			recording_stop: "Termina registrazione",
-			recording_duration: "Durata:",
+			recording_duration: "Durata massima:",
+			recording_goals: "Obiettivi:",
 			recording_running: "in corso fino a {end}",
 			recording_survey: "Rilevamento dei registri UART {progress}/{total}",
 			recording_not_master: "No: questa istanza non è stata master per tutto il tempo; le richieste (TX) dell'altra istanza mancano nella registrazione.",
@@ -1662,15 +1663,14 @@ var Ze = {
 			recording_error_not_loaded: "Daikin Heat Pump Control non è caricato.",
 			recording_error_failed: "Non ha funzionato.",
 			recording_error_minutes: "Questa durata non è possibile.",
-			recording_until_complete: "Riscaldamento + ACS + sbrinamento (max. 24 h)",
 			recording_goal_hot_water: "Produzione di acqua calda",
 			recording_goal_heating: "30 min di riscaldamento",
 			recording_goal_heating_progress: "30 min di riscaldamento ({minutes} min)",
 			recording_goal_defrost: "Sbrinamento",
 			recording_goal_defrost_not_needed: "Sbrinamento (non necessario, ≥ 7 °C)",
-			recording_goal_complete: "completo – termina tra 20 min",
+			recording_goal_complete: "obiettivi raggiunti – termina tra 20 min",
 			recording_reason_complete: "obiettivi raggiunti",
-			recording_reason_done_incomplete: "incompleta dopo 24 h",
+			recording_reason_done_incomplete: "durata massima raggiunta, obiettivi aperti",
 			recording_col_contents: "Contenuto",
 			recording_contents_heating: "Riscaldamento {duration}",
 			recording_contents_hot_water: "ACS {count}× ({duration})",
@@ -4392,34 +4392,41 @@ var bn = [
 	60,
 	120,
 	300,
-	"complete"
+	720,
+	1440
+], xn = [
+	"hot_water",
+	"heating",
+	"defrost"
 ];
-function xn(e) {
+function Sn(e) {
 	return e < 60 ? `${e} min` : `${e / 60} h`;
 }
-function Sn(e) {
+function Cn(e) {
 	let t = Math.floor(e / 60), n = e % 60;
 	return t === 0 ? `${n} min` : n === 0 ? `${t} h` : `${t} h ${n} min`;
 }
-var Cn = "daikin_heat_pump_control.recordings";
-function wn(e = localStorage) {
+var wn = "daikin_heat_pump_control.recordings";
+function Tn(e = localStorage) {
 	let t = {};
 	try {
 		let n = JSON.parse(e.getItem("daikin_heat_pump_control.recordings") ?? "{}");
 		n && typeof n == "object" && (t = n);
 	} catch {}
+	let n = Array.isArray(t.goals) ? xn.filter((e) => t.goals.includes(e)) : [...xn];
 	return {
 		open: t.open === !0,
-		minutes: bn.includes(t.minutes) ? t.minutes : "complete"
+		minutes: bn.includes(t.minutes) ? t.minutes : 1440,
+		goals: n
 	};
 }
-function Tn(e) {
+function En(e) {
 	try {
-		localStorage.setItem(Cn, JSON.stringify(e));
+		localStorage.setItem(wn, JSON.stringify(e));
 	} catch {}
 }
-var En = (e) => String(e).padStart(2, "0");
-function Dn(e, t) {
+var Dn = (e) => String(e).padStart(2, "0");
+function On(e, t) {
 	let n = new Date(e);
 	return n.toLocaleDateString(t, {
 		day: "2-digit",
@@ -4431,16 +4438,16 @@ function Dn(e, t) {
 		second: "2-digit"
 	});
 }
-function On(e) {
-	let t = Math.max(0, Math.floor(e / 1e3));
-	return `${En(Math.floor(t / 3600))}:${En(Math.floor(t / 60) % 60)}:${En(t % 60)}`;
-}
 function kn(e) {
+	let t = Math.max(0, Math.floor(e / 1e3));
+	return `${Dn(Math.floor(t / 3600))}:${Dn(Math.floor(t / 60) % 60)}:${Dn(t % 60)}`;
+}
+function An(e) {
 	return e === null ? "–" : e < 1048576 ? `${(e / 1024).toFixed(0)} kB` : `${(e / 1024 / 1024).toFixed(1)} MB`;
 }
 var Z = class extends O {
 	constructor(...e) {
-		super(...e), this.open = wn().open, this.minutes = wn().minutes, this.now = Date.now();
+		super(...e), this.open = Tn().open, this.minutes = Tn().minutes, this.goals = Tn().goals, this.now = Date.now();
 	}
 	get language() {
 		return P(this.hass?.locale?.language ?? this.hass?.language);
@@ -4466,9 +4473,10 @@ var Z = class extends O {
 		}, { type: `${G}/debug/recordings/subscribe` }).catch(() => void 0));
 	}
 	saveSection() {
-		Tn({
+		En({
 			open: this.open,
-			minutes: this.minutes
+			minutes: this.minutes,
+			goals: this.goals
 		});
 	}
 	toggleOpen() {
@@ -4488,7 +4496,8 @@ var Z = class extends O {
 	async start() {
 		await this.call({
 			type: `${G}/debug/recording/start`,
-			minutes: this.minutes
+			minutes: this.minutes,
+			goals: this.goals
 		});
 	}
 	async stop() {
@@ -4531,11 +4540,11 @@ var Z = class extends O {
 		});
 	}
 	time(e) {
-		return Dn(e, this.language);
+		return On(e, this.language);
 	}
 	get elapsed() {
 		let e = this.recordings?.active;
-		return e ? On(this.now - Date.parse(e.started)) : "";
+		return e ? kn(this.now - Date.parse(e.started)) : "";
 	}
 	renderActive(e) {
 		return C`<tr class="active">
@@ -4560,17 +4569,17 @@ var Z = class extends O {
     </tr>`;
 	}
 	renderGoals(e) {
-		let t = (e) => e === "done" ? "✔" : e === "not_needed" ? "–" : e === "running" ? "●" : "◻", n = (e, n) => C`<li class="goal ${e}">${t(e)} ${n}</li>`, r = e.heating === "done" ? this.t("goal_heating") : this.t("goal_heating_progress").replace("{minutes}", String(e.heating_minutes));
+		let t = (e) => e === "done" ? "✔" : e === "not_needed" ? "–" : e === "running" ? "●" : "◻", n = (e, n) => C`<li class="goal ${e}">${t(e)} ${n}</li>`, r = e.heating === "done" ? this.t("goal_heating") : this.t("goal_heating_progress").replace("{minutes}", String(e.heating_minutes ?? 0));
 		return C`<ul class="goals">
-      ${n(e.hot_water, this.t("goal_hot_water"))}
-      ${n(e.heating, r)}
-      ${n(e.defrost, e.defrost === "not_needed" ? this.t("goal_defrost_not_needed") : this.t("goal_defrost"))}
+      ${e.hot_water ? n(e.hot_water, this.t("goal_hot_water")) : T}
+      ${e.heating ? n(e.heating, r) : T}
+      ${e.defrost ? n(e.defrost, e.defrost === "not_needed" ? this.t("goal_defrost_not_needed") : this.t("goal_defrost")) : T}
       ${e.complete ? C`<li class="goal done">${this.t("goal_complete")}</li>` : T}
     </ul>`;
 	}
 	contents(e) {
 		if (!e) return "–";
-		let t = (e, t, n) => this.t(e).replace("{count}", String(t)).replace("{duration}", Sn(n));
+		let t = (e, t, n) => this.t(e).replace("{count}", String(t)).replace("{duration}", Cn(n));
 		return [
 			t("contents_heating", 0, e.heating_minutes),
 			t("contents_hot_water", e.hot_water, e.hot_water_minutes),
@@ -4578,8 +4587,8 @@ var Z = class extends O {
 		].join(" · ");
 	}
 	reason(e) {
-		let t = e.reason ?? "done";
-		return this.t(t === "done" && e.until_complete ? "reason_done_incomplete" : `reason_${t}`);
+		let t = e.reason ?? "done", n = (e.goals_wanted?.length ?? 0) > 0 || e.until_complete === !0;
+		return this.t(t === "done" && n && e.goals?.complete !== !0 ? "reason_done_incomplete" : `reason_${t}`);
 	}
 	renderList() {
 		let e = this.recordings, t = e?.recordings ?? [], n = e?.active;
@@ -4604,10 +4613,10 @@ var Z = class extends O {
                 ${t.map((e) => C`<tr class=${e.id === this.loaded ? "loaded" : ""}>
                       <td>${this.time(e.started)}</td>
                       <td>
-                        ${e.ended ? On(Date.parse(e.ended) - Date.parse(e.started)) : "–"}
+                        ${e.ended ? kn(Date.parse(e.ended) - Date.parse(e.started)) : "–"}
                       </td>
                       <td>${e.lines.toLocaleString(this.language)}</td>
-                      <td>${kn(e.size)}</td>
+                      <td>${An(e.size)}</td>
                       <td>${this.reason(e)}</td>
                       <td class="contents">${this.contents(e.contents)}</td>
                       <td class="master">${this.master(e.master)}</td>
@@ -4661,17 +4670,33 @@ var Z = class extends O {
                     ?disabled=${!!e}
                     @change=${(e) => {
 			let t = e.target.value;
-			this.minutes = t === "complete" ? t : Number(t), this.saveSection();
+			this.minutes = Number(t), this.saveSection();
 		}}
                   >
                     ${bn.map((e) => C`<option
                           value=${e}
                           ?selected=${e === this.minutes}
                         >
-                          ${e === "complete" ? this.t("until_complete") : xn(e)}
+                          ${Sn(e)}
                         </option>`)}
                   </select>
                 </label>
+                <span class="goal-choice">
+                  ${this.t("goals")}
+                  ${xn.map((t) => C`<label>
+                        <input
+                          type="checkbox"
+                          class="goal-${t}"
+                          ?disabled=${!!e}
+                          .checked=${this.goals.includes(t)}
+                          @change=${(e) => {
+			let n = e.target.checked;
+			this.goals = xn.filter((e) => e === t ? n : this.goals.includes(e)), this.saveSection();
+		}}
+                        />
+                        ${this.t(`goal_${t}`)}
+                      </label>`)}
+                </span>
                 <button
                   type="button"
                   class="start"
@@ -4731,6 +4756,12 @@ var Z = class extends O {
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 16px;
+    }
+    .goal-choice {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
     }
     label {
       display: inline-flex;
@@ -4793,9 +4824,9 @@ var Z = class extends O {
   `;
 	}
 };
-N([k({ attribute: !1 })], Z.prototype, "hass", void 0), N([k({ attribute: !1 })], Z.prototype, "loaded", void 0), N([A()], Z.prototype, "open", void 0), N([A()], Z.prototype, "minutes", void 0), N([A()], Z.prototype, "recordings", void 0), N([A()], Z.prototype, "now", void 0), N([A()], Z.prototype, "error", void 0);
+N([k({ attribute: !1 })], Z.prototype, "hass", void 0), N([k({ attribute: !1 })], Z.prototype, "loaded", void 0), N([A()], Z.prototype, "open", void 0), N([A()], Z.prototype, "minutes", void 0), N([A()], Z.prototype, "goals", void 0), N([A()], Z.prototype, "recordings", void 0), N([A()], Z.prototype, "now", void 0), N([A()], Z.prototype, "error", void 0);
 // src/panel.ts
-var An = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z", Q = class extends O {
+var jn = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z", Q = class extends O {
 	constructor(...e) {
 		super(...e), this.narrow = !1, this.appearance = {}, this.saveError = !1, this.loaded = !1;
 	}
@@ -4821,7 +4852,7 @@ var An = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,
         ></ha-menu-button>
         <div class="title">${e("panel.title")}</div>
         ${this.hass?.user?.is_admin ? C`<ha-icon-button
-                .path=${An}
+                .path=${jn}
                 .label=${e("panel.settings")}
                 @click=${this.openSettings}
               ></ha-icon-button>` : ""}
@@ -4966,10 +4997,10 @@ var $ = (e, t) => {
 	customElements.get(e) || customElements.define(e, t);
 };
 $("daikin-heat-pump-view", K), $(qe, Ye), $(Je, it), $("daikin-heat-pump-panel", Q), $("daikin-debugger-panel", X), $("daikin-debugger-recordings", Z), $("daikin-debugger-can-send", q), $("daikin-debugger-charts", Y);
-var jn = window;
-if (jn.customCards ??= [], !jn.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
+var Mn = window;
+if (Mn.customCards ??= [], !Mn.customCards.some((e) => e.type === "daikin-heat-pump-card")) {
 	let e = P(document.documentElement.lang || navigator.language);
-	jn.customCards.push({
+	Mn.customCards.push({
 		type: qe,
 		name: F(e, "card.name"),
 		description: F(e, "card.description"),
