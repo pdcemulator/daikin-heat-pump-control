@@ -1041,10 +1041,13 @@ Reiter Kennlinien:
   - Die Gruppe liefert das Backend je Wert (`group`: `dashboard`/`measurement`/`setting`/
     `equipment`), die Zuordnung hängt nur von Bus und Schlüssel ab, also auch für geladene und
     importierte Logs; ohne `group` gilt ein Wert als Messwert.
-  - In den Listen alphabetisch nach dem angezeigten Text (Name wie im Log, dahinter „(CAN)“ /
-    „(UART)“), bei gleichem Text CAN vor UART.
-  - Die gewählten Werte stehen darunter als Chips (Text mit ×), in der Reihenfolge der Wahl;
-    daneben „Auswahl leeren“ und „x von y Werten gewählt“.
+  - In den Listen erst die CAN-, dann die UART-Werte, jeweils unter einem Trennstrich mit dem Bus
+    als Titel (nur wenn der Bus Werte hat; Titel mittig, in der Farbe des Knopfs „Warmwasser
+    bereiten“ im Dashboard, hell bzw. dunkel nach dem Dark-Mode von HA); darin alphabetisch nach
+    dem Namen wie im Log, ohne Bus dahinter.
+  - Die gewählten Werte stehen darunter als Chips (Name mit „(CAN)“ / „(UART)“ und ×), in der
+    Reihenfolge der Wahl; daneben „Auswahl leeren“ und „x von y Werten gewählt“. Auch die
+    Diagramme nennen den Bus hinter dem Namen.
   - Die Auswahl merkt sich der Browser (`daikin_heat_pump_control.charts`); gewählte Werte, die der
     Bestand nicht hat, bleiben gemerkt, erscheinen aber nicht.
 - Die Checkboxen CAN/UART des Logs gibt es hier nicht: die Kennlinien zeigen immer alle

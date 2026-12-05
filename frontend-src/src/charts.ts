@@ -296,6 +296,11 @@ export class DaikinDebuggerCharts extends LitElement {
     document.removeEventListener("pointerdown", this.onPointerDown, true);
   }
 
+  protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has("hass"))
+      this.toggleAttribute("dark", this.hass?.themes?.darkMode ?? false);
+  }
+
   protected override updated(changed: PropertyValues): void {
     if (changed.has("openGroup") && this.openGroup)
       this.shadowRoot
@@ -440,15 +445,21 @@ export class DaikinDebuggerCharts extends LitElement {
     }
   }
 
+  /** Name of a value without its bus. */
+  private valueName(value: StoreValue): string {
+    return (value.name && this.hass?.localize?.(value.name)) || value.key;
+  }
+
   private renderValues() {
     const texts = this.texts();
     const collator = new Intl.Collator(this.language);
+    // in the lists: CAN before UART, by name; the bus is the title
     const items = this.shownValues
-      .map((value) => ({ value, label: texts.label(value) }))
+      .map((value) => ({ value, label: this.valueName(value) }))
       .sort(
         (a, b) =>
-          collator.compare(a.label, b.label) ||
-          a.value.bus.localeCompare(b.value.bus),
+          a.value.bus.localeCompare(b.value.bus) ||
+          collator.compare(a.label, b.label),
       );
     const chosen = this.selected.flatMap((id) => {
       const value = this.shownValues.find((item) => item.id === id);
@@ -549,8 +560,15 @@ export class DaikinDebuggerCharts extends LitElement {
               <div class="list" role="listbox" aria-multiselectable="true">
                 ${
                   shown.length > 0
-                    ? shown.map(({ value, label }) =>
-                        this.renderValue(value, label),
+                    ? shown.map(
+                        ({ value, label }, index) =>
+                          html`${
+                            shown[index - 1]?.value.bus !== value.bus
+                              ? html`<div class="bus-title">
+                                  ${value.bus.toUpperCase()}
+                                </div>`
+                              : nothing
+                          }${this.renderValue(value, label)}`,
                       )
                     : html`<span class="muted">${this.t("no_match")}</span>`
                 }
@@ -686,6 +704,30 @@ export class DaikinDebuggerCharts extends LitElement {
     }
     .list > * {
       flex-shrink: 0;
+    }
+    /* centred title between two lines, in the colour of the buttons of the
+       dashboard (light and dark layout) */
+    .bus-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+      font-size: 1.05em;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: #a67c00;
+    }
+    :host([dark]) .bus-title {
+      color: #ffd166;
+    }
+    .bus-title::before,
+    .bus-title::after {
+      content: "";
+      flex: 1;
+      border-top: 1px solid var(--divider-color);
+    }
+    .bus-title:first-child {
+      margin-top: 0;
     }
     .chosen {
       min-height: 28px;

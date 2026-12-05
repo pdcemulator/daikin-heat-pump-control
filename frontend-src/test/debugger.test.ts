@@ -595,13 +595,20 @@ describe("debugger panel", () => {
       .mockImplementation(() => undefined);
     await click(element, ".import");
     expect(chooser).toHaveBeenCalled();
+    // compressing runs outside the microtasks: wait until the import is done
     const choose = async (file: File): Promise<void> => {
       Object.defineProperty(input, "files", {
         value: [file],
         configurable: true,
       });
       input.dispatchEvent(new Event("change"));
-      for (let i = 0; i < 5; i++) await settle();
+      await vi.waitFor(async () => {
+        await element.updateComplete;
+        expect(
+          (element as unknown as { importing?: string }).importing,
+        ).toBeUndefined();
+      });
+      await settle();
       await element.updateComplete;
     };
     await choose(new File(["{}"], "my log.json"));

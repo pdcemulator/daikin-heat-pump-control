@@ -3219,6 +3219,9 @@ var Y = class extends O {
 	disconnectedCallback() {
 		super.disconnectedCallback(), document.removeEventListener("pointerdown", this.onPointerDown, !0);
 	}
+	willUpdate(e) {
+		e.has("hass") && this.toggleAttribute("dark", this.hass?.themes?.darkMode ?? !1);
+	}
 	updated(e) {
 		e.has("openGroup") && this.openGroup && this.shadowRoot?.querySelector(".panel .filter")?.focus(), this.refreshIfNeeded();
 	}
@@ -3301,11 +3304,14 @@ var Y = class extends O {
 		let n = t.callback;
 		t.subscribe ? (this.stateSubscribers.add(n), n(this.chartStates, () => this.stateSubscribers.delete(n))) : n(this.chartStates);
 	}
+	valueName(e) {
+		return e.name && this.hass?.localize?.(e.name) || e.key;
+	}
 	renderValues() {
-		let e = this.texts(), t = new Intl.Collator(this.language), n = this.shownValues.map((t) => ({
-			value: t,
-			label: e.label(t)
-		})).sort((e, n) => t.compare(e.label, n.label) || e.value.bus.localeCompare(n.value.bus)), r = this.selected.flatMap((t) => {
+		let e = this.texts(), t = new Intl.Collator(this.language), n = this.shownValues.map((e) => ({
+			value: e,
+			label: this.valueName(e)
+		})).sort((e, n) => e.value.bus.localeCompare(n.value.bus) || t.compare(e.label, n.label)), r = this.selected.flatMap((t) => {
 			let n = this.shownValues.find((e) => e.id === t);
 			return n ? [{
 				value: n,
@@ -3374,7 +3380,9 @@ var Y = class extends O {
 		}}
               />
               <div class="list" role="listbox" aria-multiselectable="true">
-                ${a.length > 0 ? a.map(({ value: e, label: t }) => this.renderValue(e, t)) : C`<span class="muted">${this.t("no_match")}</span>`}
+                ${a.length > 0 ? a.map(({ value: e, label: t }, n) => C`${a[n - 1]?.value.bus === e.bus ? T : C`<div class="bus-title">
+                                  ${e.bus.toUpperCase()}
+                                </div>`}${this.renderValue(e, t)}`) : C`<span class="muted">${this.t("no_match")}</span>`}
               </div>
             </div>` : T}
     </div>`;
@@ -3493,6 +3501,30 @@ var Y = class extends O {
     }
     .list > * {
       flex-shrink: 0;
+    }
+    /* centred title between two lines, in the colour of the buttons of the
+       dashboard (light and dark layout) */
+    .bus-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+      font-size: 1.05em;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: #a67c00;
+    }
+    :host([dark]) .bus-title {
+      color: #ffd166;
+    }
+    .bus-title::before,
+    .bus-title::after {
+      content: "";
+      flex: 1;
+      border-top: 1px solid var(--divider-color);
+    }
+    .bus-title:first-child {
+      margin-top: 0;
     }
     .chosen {
       min-height: 28px;

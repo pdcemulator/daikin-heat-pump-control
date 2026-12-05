@@ -288,10 +288,13 @@ describe("charts tab", () => {
     await update(element);
   }
 
-  /** Texts of the values in the open list. */
+  /** Bus titles and value names of the open list, in order. */
   const labels = (element: DaikinDebuggerCharts) =>
-    [...root(element).querySelectorAll(".panel .value")].map((label) =>
-      label.textContent?.trim(),
+    [...root(element).querySelectorAll(".panel .bus-title, .panel .value")].map(
+      (item) =>
+        item.classList.contains("bus-title")
+          ? `— ${item.textContent?.trim()} —`
+          : item.textContent?.trim(),
     );
   const chips = (element: DaikinDebuggerCharts) =>
     [...root(element).querySelectorAll(".chip")].map((chip) =>
@@ -322,10 +325,17 @@ describe("charts tab", () => {
 
     // choose the mode: a time line with the translated state
     await toggle(element, "dashboard");
+    // CAN first, then UART, each under its title, without the bus behind
+    expect(element.hasAttribute("dark")).toBe(false);
+    element.hass = { ...hass, themes: { darkMode: true } };
+    await update(element);
+    expect(element.hasAttribute("dark")).toBe(true);
     expect(labels(element)).toEqual([
-      "mode_of_operating (CAN)",
-      "Vorlauf (CAN)",
-      "Vorlauf (UART)",
+      "— CAN —",
+      "mode_of_operating",
+      "Vorlauf",
+      "— UART —",
+      "Vorlauf",
     ]);
     await tick(element, 0);
     expect(loadSelection()).toEqual([
@@ -397,10 +407,7 @@ describe("charts tab", () => {
     await toggle(element, "dashboard");
     await toggle(element, "measurement");
     expect(root(element).querySelectorAll(".panel")).toHaveLength(1);
-    expect(labels(element)).toEqual([
-      "alpha (CAN)",
-      "status_kesselpumpe (CAN)",
-    ]);
+    expect(labels(element)).toEqual(["— CAN —", "alpha", "status_kesselpumpe"]);
     const filter =
       root(element).querySelector<HTMLInputElement>(".panel .filter")!;
     expect(root(element).activeElement).toBe(filter);
@@ -414,11 +421,11 @@ describe("charts tab", () => {
     filter.value = "STATUS";
     filter.dispatchEvent(new Event("input"));
     await update(element);
-    expect(labels(element)).toEqual(["status_kesselpumpe (CAN)"]);
+    expect(labels(element)).toEqual(["— CAN —", "status_kesselpumpe"]);
     filter.value = "can.alpha";
     filter.dispatchEvent(new Event("input"));
     await update(element);
-    expect(labels(element)).toEqual(["alpha (CAN)"]);
+    expect(labels(element)).toEqual(["— CAN —", "alpha"]);
     filter.value = "nothing";
     filter.dispatchEvent(new Event("input"));
     await update(element);
@@ -467,7 +474,7 @@ describe("charts tab", () => {
     ).toBe(true);
     // the equipment of the outdoor unit has a list of its own
     await toggle(element, "equipment");
-    expect(labels(element)).toEqual(["outdoor_4_way_valves (UART)"]);
+    expect(labels(element)).toEqual(["— UART —", "outdoor_4_way_valves"]);
     element.remove();
   });
 
