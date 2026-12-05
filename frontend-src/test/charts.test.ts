@@ -30,6 +30,7 @@ const TV: StoreValue = {
   name: "component.daikin_heat_pump_control.entity.sensor.tv.name",
   kind: "number",
   unit: "°C",
+  group: "dashboard",
 };
 const TV_UART: StoreValue = { ...TV, id: "uart.tv", bus: "uart" };
 const PRESSURE: StoreValue = {
@@ -55,6 +56,7 @@ const MODE: StoreValue = {
   name: "component.daikin_heat_pump_control.entity.sensor.mode_of_operating.name",
   kind: "text",
   unit: null,
+  group: "dashboard",
 };
 
 const TEXTS: ValueTexts = {
@@ -177,6 +179,8 @@ describe("charts", () => {
       JSON.stringify({ selected: ["can.tv", 3] }),
     );
     expect(loadSelection()).toEqual(["can.tv"]);
+    localStorage.setItem(CHARTS_KEY, "null");
+    expect(loadSelection()).toEqual([]);
   });
 
   it("works out the time span of the views", () => {
@@ -276,18 +280,39 @@ describe("charts tab", () => {
     await element.updateComplete;
   }
 
+  /** Click the button of a value list. */
+  async function toggle(element: DaikinDebuggerCharts, group: string) {
+    root(element)
+      .querySelector<HTMLButtonElement>(`.combo.${group} .combo-button`)!
+      .click();
+    await update(element);
+  }
+
+  /** Texts of the values in the open list. */
+  const labels = (element: DaikinDebuggerCharts) =>
+    [...root(element).querySelectorAll(".panel .value")].map((label) =>
+      label.textContent?.trim(),
+    );
+  const chips = (element: DaikinDebuggerCharts) =>
+    [...root(element).querySelectorAll(".chip")].map((chip) =>
+      chip.textContent?.replace("×", "").trim(),
+    );
+
+  /** Tick a value in the open list. */
+  async function tick(element: DaikinDebuggerCharts, index: number) {
+    const box = root(element).querySelectorAll<HTMLInputElement>(
+      ".panel .value input",
+    )[index]!;
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event("change"));
+    await update(element);
+  }
+
   it("lists the values of the shown buses and draws the chosen ones", async () => {
     const { element, hass } = await tab({}, ["can.tv", "gone"]);
-    const labels = () =>
-      [...root(element).querySelectorAll(".value")].map((label) =>
-        label.textContent?.trim(),
-      );
-    expect(labels()).toEqual([
-      "mode_of_operating (CAN)",
-      "status_kesselpumpe (CAN)",
-      "Vorlauf (CAN)",
-      "Vorlauf (UART)",
-    ]);
+    // closed lists; the chosen values as chips
+    expect(root(element).querySelector(".panel")).toBeNull();
+    expect(chips(element)).toEqual(["Vorlauf (CAN)"]);
     expect(gets(hass).at(-1)).toMatchObject({ ids: ["can.tv"] });
     expect(gets(hass).at(-1)).not.toHaveProperty("start");
     expect(gets(hass).at(-1)).not.toHaveProperty("span");
@@ -296,15 +321,21 @@ describe("charts tab", () => {
     expect(chart?.historyData?.line).toHaveLength(1);
 
     // choose the mode: a time line with the translated state
-    const boxes =
-      root(element).querySelectorAll<HTMLInputElement>(".value input");
-    boxes[0]!.checked = true;
-    boxes[0]!.dispatchEvent(new Event("change"));
-    await update(element);
+    await toggle(element, "dashboard");
+    expect(labels(element)).toEqual([
+      "mode_of_operating (CAN)",
+      "Vorlauf (CAN)",
+      "Vorlauf (UART)",
+    ]);
+    await tick(element, 0);
     expect(loadSelection()).toEqual([
       "can.tv",
       "gone",
       "can.mode_of_operating",
+    ]);
+    expect(chips(element)).toEqual([
+      "Vorlauf (CAN)",
+      "mode_of_operating (CAN)",
     ]);
     const history = (
       root(element).querySelector("state-history-charts") as HTMLElement & {
@@ -316,30 +347,133 @@ describe("charts tab", () => {
     // only the shown buses
     element.buses = ["uart"];
     await update(element);
-    expect(labels()).toEqual(["Vorlauf (UART)"]);
-    expect(root(element).querySelector(".muted")?.textContent).toContain(
-      "0 of 1",
-    );
+    expect(labels(element)).toEqual(["Vorlauf (UART)"]);
+    expect(chips(element)).toEqual([]);
+    expect(
+      root(element).querySelector(".chosen .muted")?.textContent,
+    ).toContain("0 of 1");
     element.buses = ["can", "uart"];
     await update(element);
-
-    // the filter narrows the list
-    const filter = root(element).querySelector<HTMLInputElement>(".filter")!;
-    filter.value = "uart";
-    filter.dispatchEvent(new Event("input"));
-    await element.updateComplete;
-    expect(labels()).toHaveLength(1);
 
     // keys instead of names
     element.names = "key";
     await update(element);
-    expect(labels()[0]).toBe("tv (UART)");
+    expect(labels(element)).toEqual([
+      "mode_of_operating (CAN)",
+      "tv (CAN)",
+      "tv (UART)",
+    ]);
+
+    // a chip takes its value out
+    root(element).querySelector<HTMLButtonElement>(".chip .remove")!.click();
+    await update(element);
+    expect(loadSelection()).toEqual(["gone", "can.mode_of_operating"]);
 
     // clearing the selection
     root(element).querySelector<HTMLButtonElement>(".none")!.click();
     await update(element);
     expect(root(element).querySelector("state-history-charts")).toBeNull();
     expect(loadSelection()).toEqual([]);
+  });
+
+  it("opens one value list at a time, with its own filter", async () => {
+    const SLOPE: StoreValue = {
+      id: "can.heizkurve",
+      bus: "can",
+      key: "heizkurve",
+      name: "",
+      kind: "number",
+      unit: null,
+      group: "setting",
+    };
+    const ALPHA: StoreValue = { ...PUMP, id: "can.alpha", key: "alpha" };
+    const { element } = await tab({}, ["can.heizkurve"], {
+      ...STORE,
+      values: [TV_UART, PUMP, SLOPE, TV, ALPHA, MODE],
+    });
+    const buttons = () =>
+      [...root(element).querySelectorAll(".combo-button")].map((button) =>
+        button.textContent?.replace(/\s+/g, " ").trim(),
+      );
+    expect(buttons()).toEqual([
+      "Dashboard 0/3 ▾",
+      "Measurements 0/2 ▾",
+      "Settings 1/1 ▾",
+    ]);
+
+    // opening one closes the other; the filter gets the focus
+    await toggle(element, "dashboard");
+    await toggle(element, "measurement");
+    expect(root(element).querySelectorAll(".panel")).toHaveLength(1);
+    expect(labels(element)).toEqual([
+      "alpha (CAN)",
+      "status_kesselpumpe (CAN)",
+    ]);
+    const filter =
+      root(element).querySelector<HTMLInputElement>(".panel .filter")!;
+    expect(root(element).activeElement).toBe(filter);
+    expect(
+      root(element)
+        .querySelector(".combo.measurement .combo-button")!
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+
+    // the filter searches text and id and stays with its list
+    filter.value = "STATUS";
+    filter.dispatchEvent(new Event("input"));
+    await update(element);
+    expect(labels(element)).toEqual(["status_kesselpumpe (CAN)"]);
+    filter.value = "can.alpha";
+    filter.dispatchEvent(new Event("input"));
+    await update(element);
+    expect(labels(element)).toEqual(["alpha (CAN)"]);
+    filter.value = "nothing";
+    filter.dispatchEvent(new Event("input"));
+    await update(element);
+    expect(root(element).querySelector(".panel")?.textContent).toContain(
+      "No matches",
+    );
+    await toggle(element, "measurement");
+    expect(root(element).querySelector(".panel")).toBeNull();
+    await toggle(element, "measurement");
+    expect(
+      root(element).querySelector<HTMLInputElement>(".panel .filter")!.value,
+    ).toBe("nothing");
+
+    // Escape and a click outside close the list; a click inside does not
+    root(element)
+      .querySelector(".panel .filter")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    await update(element);
+    expect(root(element).querySelector(".panel")).toBeNull();
+    await toggle(element, "setting");
+    root(element)
+      .querySelector(".panel .filter")!
+      .dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, composed: true }),
+      );
+    await update(element);
+    expect(root(element).querySelector(".panel")).not.toBeNull();
+    document.body.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true }),
+    );
+    await update(element);
+    expect(root(element).querySelector(".panel")).toBeNull();
+    document.body.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true }),
+    );
+
+    // a list without values is locked
+    element.buses = ["uart"];
+    await update(element);
+    expect(
+      root(element).querySelector<HTMLButtonElement>(
+        ".combo.setting .combo-button",
+      )!.disabled,
+    ).toBe(true);
+    element.remove();
   });
 
   it("asks the time span of the page", async () => {
@@ -392,11 +526,8 @@ describe("charts tab", () => {
     expect(
       (answers[0] as Record<string, unknown>)["sensor.daikin_log_can_tv"],
     ).toBeDefined();
-    const boxes =
-      root(element).querySelectorAll<HTMLInputElement>(".value input");
-    boxes[1]!.checked = true;
-    boxes[1]!.dispatchEvent(new Event("change"));
-    await update(element);
+    await toggle(element, "dashboard");
+    await tick(element, 0);
     expect(answers.length).toBeGreaterThan(1);
     chart.dispatchEvent(
       Object.assign(

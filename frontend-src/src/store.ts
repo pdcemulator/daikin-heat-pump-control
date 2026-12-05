@@ -14,6 +14,19 @@ export interface StoreValue {
   name: string;
   kind: ValueKind;
   unit: string | null;
+  /** Group in the value list of the charts tab. */
+  group?: ValueGroup;
+}
+
+/** Groups of the value list, in their order; the first is always open. */
+export const VALUE_GROUPS = ["dashboard", "measurement", "setting"] as const;
+export type ValueGroup = (typeof VALUE_GROUPS)[number];
+
+/** Group of a value; unknown groups count as measurements. */
+export function valueGroup(value: StoreValue): ValueGroup {
+  return VALUE_GROUPS.includes(value.group as ValueGroup)
+    ? (value.group as ValueGroup)
+    : "measurement";
 }
 
 /** State of the data store (WebSocket `debug/store/subscribe`). */

@@ -255,6 +255,11 @@
     "filter": "Filtrer les valeurs",
     "none": "Vider la sélection",
     "count": "{chosen} sur {count} valeurs choisies",
-    "unknown": "Inconnu"
+    "unknown": "Inconnu",
+    "group_dashboard": "Tableau de bord",
+    "group_measurement": "Mesures",
+    "group_setting": "Réglages",
+    "remove": "Retirer",
+    "no_match": "Aucun résultat"
   }
 }

@@ -1,8 +1,15 @@
-import { LitElement, css, html, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 
 import { bundleLanguage, localize } from "./localize";
-import type { StoreState, StoreValue, TimeRange } from "./store";
+import {
+  VALUE_GROUPS,
+  valueGroup,
+  type StoreState,
+  type StoreValue,
+  type TimeRange,
+  type ValueGroup,
+} from "./store";
 import type { HassEntity, HomeAssistant } from "./types";
 import { DOMAIN } from "./view";
 
@@ -256,7 +263,10 @@ export class DaikinDebuggerCharts extends LitElement {
   @property({ attribute: false }) buses: string[] = ["can", "uart"];
 
   @state() private selected = loadSelection();
-  @state() private filter = "";
+  /** The open value list. */
+  @state() private openGroup?: ValueGroup;
+  /** Filter text of each value list. */
+  @state() private filters: Partial<Record<ValueGroup, string>> = {};
   @state() private missing?: string[];
   @state() private error?: string;
   @state() private history?: HistoryData;
@@ -277,6 +287,7 @@ export class DaikinDebuggerCharts extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    document.addEventListener("pointerdown", this.onPointerDown, true);
     if (this.missing === undefined) {
       void loadHaCharts().then((missing) => {
         this.missing = missing;
@@ -284,7 +295,16 @@ export class DaikinDebuggerCharts extends LitElement {
     }
   }
 
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    document.removeEventListener("pointerdown", this.onPointerDown, true);
+  }
+
   protected override updated(changed: PropertyValues): void {
+    if (changed.has("openGroup") && this.openGroup)
+      this.shadowRoot
+        ?.querySelector<HTMLInputElement>(".panel .filter")
+        ?.focus();
     if (changed.has("names") && changed.get("names") !== undefined)
       this.rebuild();
     this.refreshIfNeeded();
@@ -393,6 +413,18 @@ export class DaikinDebuggerCharts extends LitElement {
     saveSelection(selected);
   }
 
+  private toggleGroup(group: ValueGroup): void {
+    this.openGroup = this.openGroup === group ? undefined : group;
+  }
+
+  /** Close the open list on a click outside of it. */
+  private readonly onPointerDown = (event: Event): void => {
+    if (!this.openGroup) return;
+    const combo = this.shadowRoot?.querySelector(`.combo.${this.openGroup}`);
+    if (combo && !event.composedPath().includes(combo))
+      this.openGroup = undefined;
+  };
+
   /** The states of the charts, with the values of the history added. */
   private get chartStates(): Record<string, HassEntity | undefined> {
     return {
@@ -420,55 +452,138 @@ export class DaikinDebuggerCharts extends LitElement {
 
   private renderValues() {
     const texts = this.texts();
-    const filter = this.filter.trim().toLowerCase();
-    const shown = this.shownValues;
-    const values = shown.filter(
-      (value) =>
-        !filter ||
-        texts.label(value).toLowerCase().includes(filter) ||
-        value.id.toLowerCase().includes(filter),
-    );
-    return html`<div class="row">
-        <input
-          class="filter"
-          type="search"
-          .value=${this.filter}
-          placeholder=${this.t("filter")}
-          @input=${(event: Event) => {
-            this.filter = (event.target as HTMLInputElement).value;
-          }}
-        />
+    const collator = new Intl.Collator(this.language);
+    const items = this.shownValues
+      .map((value) => ({ value, label: texts.label(value) }))
+      .sort(
+        (a, b) =>
+          collator.compare(a.label, b.label) ||
+          a.value.bus.localeCompare(b.value.bus),
+      );
+    const chosen = this.selected.flatMap((id) => {
+      const value = this.shownValues.find((item) => item.id === id);
+      return value ? [{ value, label: texts.label(value) }] : [];
+    });
+    return html`<div class="row combos">
+        ${VALUE_GROUPS.map((group) =>
+          this.renderCombo(
+            group,
+            items.filter((item) => valueGroup(item.value) === group),
+          ),
+        )}
+      </div>
+      <div class="row chosen">
+        ${chosen.map(
+          ({ value, label }) =>
+            html`<span class="chip" title=${value.id}>
+              ${label}
+              <button
+                type="button"
+                class="remove"
+                aria-label=${this.t("remove")}
+                @click=${() =>
+                  this.choose(this.selected.filter((id) => id !== value.id))}
+              >
+                ×
+              </button>
+            </span>`,
+        )}
         <button
           type="button"
           class="none"
-          ?disabled=${this.chosen.length === 0}
+          ?disabled=${chosen.length === 0}
           @click=${() => this.choose([])}
         >
           ${this.t("none")}
         </button>
         <span class="muted">
           ${this.t("count")
-            .replace("{chosen}", String(this.chosen.length))
-            .replace("{count}", String(shown.length))}
+            .replace("{chosen}", String(chosen.length))
+            .replace("{count}", String(items.length))}
         </span>
-      </div>
-      <div class="values">
-        ${values.map(
-          (value) =>
-            html`<label class="value" title=${value.id}>
+      </div>`;
+  }
+
+  /** A value list that opens below its button, with its own filter. */
+  private renderCombo(
+    group: ValueGroup,
+    items: { value: StoreValue; label: string }[],
+  ) {
+    const open = this.openGroup === group && items.length > 0;
+    const count = items.filter((item) =>
+      this.selected.includes(item.value.id),
+    ).length;
+    const filter = (this.filters[group] ?? "").trim().toLowerCase();
+    const shown = items.filter(
+      ({ value, label }) =>
+        !filter ||
+        label.toLowerCase().includes(filter) ||
+        value.id.toLowerCase().includes(filter),
+    );
+    return html`<div
+      class="combo ${group}"
+      @keydown=${(event: KeyboardEvent) => {
+        if (event.key === "Escape" && open) {
+          event.stopPropagation();
+          this.openGroup = undefined;
+        }
+      }}
+    >
+      <button
+        type="button"
+        class="combo-button"
+        aria-haspopup="listbox"
+        aria-expanded=${open ? "true" : "false"}
+        ?disabled=${items.length === 0}
+        @click=${() => this.toggleGroup(group)}
+      >
+        <span>${this.t(`group_${group}`)}</span>
+        <span class="muted">${count}/${items.length}</span>
+        <span class="arrow">${open ? "▴" : "▾"}</span>
+      </button>
+      ${
+        open
+          ? html`<div class="panel">
               <input
-                type="checkbox"
-                .checked=${this.selected.includes(value.id)}
-                @change=${(event: Event) => {
-                  const checked = (event.target as HTMLInputElement).checked;
-                  const others = this.selected.filter((id) => id !== value.id);
-                  this.choose(checked ? [...others, value.id] : others);
+                class="filter"
+                type="search"
+                .value=${this.filters[group] ?? ""}
+                placeholder=${this.t("filter")}
+                @input=${(event: Event) => {
+                  this.filters = {
+                    ...this.filters,
+                    [group]: (event.target as HTMLInputElement).value,
+                  };
                 }}
               />
-              ${texts.label(value)}
-            </label>`,
-        )}
-      </div>`;
+              <div class="list" role="listbox" aria-multiselectable="true">
+                ${
+                  shown.length > 0
+                    ? shown.map(({ value, label }) =>
+                        this.renderValue(value, label),
+                      )
+                    : html`<span class="muted">${this.t("no_match")}</span>`
+                }
+              </div>
+            </div>`
+          : nothing
+      }
+    </div>`;
+  }
+
+  private renderValue(value: StoreValue, label: string) {
+    return html`<label class="value" title=${value.id}>
+      <input
+        type="checkbox"
+        .checked=${this.selected.includes(value.id)}
+        @change=${(event: Event) => {
+          const checked = (event.target as HTMLInputElement).checked;
+          const others = this.selected.filter((id) => id !== value.id);
+          this.choose(checked ? [...others, value.id] : others);
+        }}
+      />
+      ${label}
+    </label>`;
   }
 
   private renderCharts() {
@@ -536,22 +651,68 @@ export class DaikinDebuggerCharts extends LitElement {
     .filter {
       font: inherit;
       padding: 4px 8px;
-      min-width: 200px;
       border-radius: 6px;
       border: 1px solid var(--divider-color);
       background: var(--card-background-color);
       color: var(--primary-text-color);
     }
-    .values {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 2px 16px;
-      max-height: 220px;
-      overflow: auto;
-      margin-bottom: 12px;
-      padding: 4px;
+    .combo {
+      position: relative;
+    }
+    .combo-button {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font: inherit;
+      padding: 4px 10px;
       border: 1px solid var(--divider-color);
-      border-radius: 4px;
+      border-radius: 6px;
+      color: var(--primary-text-color);
+    }
+    .combo-button[aria-expanded="true"] {
+      border-color: var(--primary-color);
+    }
+    .panel {
+      position: absolute;
+      z-index: 5;
+      top: calc(100% + 4px);
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: min(360px, 90vw);
+      padding: 8px;
+      border: 1px solid var(--divider-color);
+      border-radius: 6px;
+      background: var(--card-background-color, #fff);
+      box-shadow: var(--ha-card-box-shadow, 0 2px 8px rgba(0, 0, 0, 0.25));
+    }
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 320px;
+      overflow: auto;
+    }
+    .list > * {
+      flex-shrink: 0;
+    }
+    .chosen {
+      min-height: 28px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0 2px 0 10px;
+      border-radius: 14px;
+      background: var(--secondary-background-color, #eee);
+      white-space: nowrap;
+    }
+    .remove {
+      padding: 0 6px;
+      font-size: 1.1em;
+      color: var(--secondary-text-color);
     }
     .value {
       display: flex;

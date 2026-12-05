@@ -255,6 +255,11 @@
     "filter": "Filtra valori",
     "none": "Svuota selezione",
     "count": "{chosen} di {count} valori scelti",
-    "unknown": "Sconosciuto"
+    "unknown": "Sconosciuto",
+    "group_dashboard": "Dashboard",
+    "group_measurement": "Misure",
+    "group_setting": "Impostazioni",
+    "remove": "Rimuovi",
+    "no_match": "Nessun risultato"
   }
 }

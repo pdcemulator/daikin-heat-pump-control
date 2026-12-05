@@ -1016,11 +1016,27 @@ Reiter Log:
 
 Reiter Kennlinien:
 
-- Liste der Werte des Bestands (aus `debug/store/subscribe`, gefiltert nach CAN/UART): Name bzw.
-  Schlüssel wie die Auswahl „Werte“, dahinter „(CAN)“ / „(UART)“, Kästchen, Filterfeld, „Auswahl
-  leeren“, „x von y Werten gewählt“. Die Auswahl merkt sich der Browser
-  (`daikin_heat_pump_control.charts`); gewählte Werte, die der Bestand nicht hat, bleiben gemerkt,
-  erscheinen aber nicht.
+- Auswahl der Werte des Bestands (aus `debug/store/subscribe`, gefiltert nach CAN/UART) über drei
+  Klapplisten nebeneinander: „Dashboard“, „Messwerte“, „Einstellungen“, jede mit „n/m“ (gewählt /
+  Werte). Ein Klick öffnet die Liste darunter (eine zur Zeit): Filterfeld (Fokus beim Öffnen, sucht
+  im angezeigten Text und in `<bus>.<key>`), darunter Kästchen. Schließen per erneutem Klick,
+  Escape oder Klick daneben; der Filtertext bleibt je Liste erhalten. Eine Liste ohne Werte ist
+  gesperrt.
+  - „Dashboard“: die Werte, die das Dashboard zeigt (`BUS_VALUES`, je Bus der dort genannte
+    Schlüssel), außer „Warmwasser bereiten“ und Anzahl Lüfter; dazu gehören Betriebsart und
+    Betriebsmodus.
+  - „Messwerte“: alle übrigen Werte, auch Zustände, Zähler, Diagnose und Werte ohne
+    Tabelleneintrag.
+  - „Einstellungen“: übrige CAN-Werte der Gruppe Einstellung (UART kennt keine).
+  - Die Gruppe liefert das Backend je Wert (`group`: `dashboard`/`measurement`/`setting`), die
+    Zuordnung hängt nur von Bus und Schlüssel ab, also auch für geladene und importierte Logs;
+    ohne `group` gilt ein Wert als Messwert.
+  - In den Listen alphabetisch nach dem angezeigten Text (Name bzw. Schlüssel wie die Auswahl
+    „Werte“, dahinter „(CAN)“ / „(UART)“), bei gleichem Text CAN vor UART.
+  - Die gewählten Werte stehen darunter als Chips (Text mit ×), in der Reihenfolge der Wahl;
+    daneben „Auswahl leeren“ und „x von y Werten gewählt“.
+  - Die Auswahl merkt sich der Browser (`daikin_heat_pump_control.charts`); gewählte Werte, die der
+    Bestand nicht hat, bleiben gemerkt, erscheinen aber nicht.
 - Abfrage `debug/series/get` für den Zeitraum, `points` = Breite in Pixeln (200–2000); solange der
   Zeitraum folgt, alle 10 s neu.
 - Diagramm: HA-Verlauf (`state-history-charts`): Text und Ein/Aus als Zeitstreifen, Zahlen als

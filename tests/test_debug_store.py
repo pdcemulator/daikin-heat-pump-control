@@ -22,6 +22,7 @@ from custom_components.daikin_heat_pump_control.debug_store import (
     Series,
     Values,
     parse_value,
+    value_group,
 )
 from homeassistant.core import HomeAssistant
 
@@ -100,6 +101,26 @@ def test_values_keep_changes_per_bus() -> None:
     assert values.series["uart.tv"].value(0) == 30.2
 
 
+@pytest.mark.parametrize(
+    ("bus", "key", "group"),
+    [
+        ("can", "tv", "dashboard"),
+        ("uart", "tv", "dashboard"),
+        ("can", "operating_mode", "dashboard"),
+        ("can", "mode_of_operating", "dashboard"),
+        ("uart", "mode_of_operating", "dashboard"),
+        ("can", "dhw_run", "measurement"),
+        ("uart", "outdoor_fans", "measurement"),
+        ("can", "building_insulation", "setting"),
+        ("uart", "building_insulation", "measurement"),
+        ("can", "unknown", "measurement"),
+    ],
+)
+def test_value_group(bus: str, key: str, group: str) -> None:
+    """The value list groups dashboard values, settings and the other values."""
+    assert value_group(bus, key) == group
+
+
 def test_series_window_and_trim() -> None:
     """The value in force at the start comes first; numbers keep their peaks."""
     series = Series(id="can.tv", bus="can", key="tv", name="", kind=NUMBER, unit="°C")
@@ -152,6 +173,7 @@ async def test_store_takes_lines_and_serves_them(
         "name": tv["name"],
         "kind": NUMBER,
         "unit": "°C",
+        "group": "dashboard",
     }
     assert tv["name"].endswith(".tv.name")
     assert keys["lines"] > 0
