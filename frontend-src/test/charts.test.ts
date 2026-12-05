@@ -9,6 +9,8 @@ import {
   historyStates,
   loadCharts,
   loadHaCharts,
+  recordingTime,
+  spanText,
   type StoreKeys,
   type StoreValue,
   type ValueTexts,
@@ -84,10 +86,7 @@ afterEach(() => {
 
 describe("charts", () => {
   it("names the elements it could not load", async () => {
-    expect(await loadHaCharts(10, {})).toEqual([
-      "state-history-charts",
-      "ha-date-range-picker",
-    ]);
+    expect(await loadHaCharts(10, {})).toEqual(["state-history-charts"]);
   });
 
   it("loads the charts through the card helpers", async () => {
@@ -97,18 +96,20 @@ describe("charts", () => {
         Promise.resolve({
           createCardElement: (config: Record<string, unknown>) => {
             created.push(config.type as string);
-            for (const name of ["state-history-charts", "ha-date-range-picker"])
-              if (!customElements.get(name))
-                customElements.define(name, class extends HTMLElement {});
+            if (!customElements.get("state-history-charts"))
+              customElements.define(
+                "state-history-charts",
+                class extends HTMLElement {},
+              );
             return document.createElement("div");
           },
         }),
     };
     expect(await loadHaCharts(100, scope)).toEqual([]);
-    expect(created).toEqual(["history-graph", "energy-date-selection"]);
+    expect(created).toEqual(["history-graph"]);
     // once there, nothing is created again
     expect(await loadHaCharts(100, scope)).toEqual([]);
-    expect(created).toHaveLength(2);
+    expect(created).toHaveLength(1);
   });
 
   it("builds the history: lines per unit, time lines in order", () => {
@@ -190,14 +191,20 @@ describe("charts section", () => {
     selected: string[] = [],
     keysError?: string,
   ) {
-    for (const name of ["state-history-charts", "ha-date-range-picker"])
-      if (!customElements.get(name))
-        customElements.define(name, class extends HTMLElement {});
+    if (!customElements.get("state-history-charts"))
+      customElements.define(
+        "state-history-charts",
+        class extends HTMLElement {},
+      );
     localStorage.setItem(CHARTS_KEY, JSON.stringify({ open: true, selected }));
     const hass = mockHass([], {
       [GET]: (message: Record<string, unknown>) => ({
-        start: 1000,
-        end: 3000,
+        start:
+          (message.start as number | undefined) ??
+          (message.span ? 3000 - (message.span as number) : 1000),
+        end: (message.end as number | undefined) ?? 3000,
+        first: 1000,
+        last: 3000,
         series: Object.fromEntries(
           (message.ids as string[]).map((id) => [id, SERIES[id] ?? []]),
         ),
@@ -290,32 +297,90 @@ describe("charts section", () => {
     expect(loadCharts().selected).toEqual([]);
   });
 
-  it("asks a chosen time span and follows the store again", async () => {
+  it("shows the whole store or the newest part, paged", async () => {
     const { element, hass, send } = await section({}, ["can.tv"]);
     send(STORE);
     await settle();
     await element.updateComplete;
-    const picker = root(element).querySelector("ha-date-range-picker")!;
-    picker.dispatchEvent(
-      new CustomEvent("value-changed", {
-        detail: {
-          value: { startDate: new Date(1500), endDate: new Date(2500) },
-        },
-      }),
-    );
+    const last = () => hass.calls.filter((call) => call.type === GET).at(-1);
+    const button = (selector: string) =>
+      root(element).querySelector<HTMLButtonElement>(selector)!;
+    const spans = () => [
+      ...root(element).querySelectorAll<HTMLButtonElement>(".span"),
+    ];
+    expect(spans().map((span) => span.textContent?.trim())).toEqual([
+      "All",
+      "5 min",
+      "15 min",
+      "30 min",
+      "1 h",
+      "2 h",
+      "5 h",
+      "12 h",
+      "24 h",
+    ]);
+    // the whole store: no paging, following
+    expect(button(".previous").disabled).toBe(true);
+    expect(button(".next").disabled).toBe(true);
+    expect(root(element).querySelector(".live")).not.toBeNull();
+
+    // the newest 15 min of a store of 2 s ... here: a span of 1 s
+    element["chooseSpan"](1000);
     await settle();
-    expect(hass.calls.filter((call) => call.type === GET).at(-1)).toMatchObject(
-      {
-        start: 1500,
-        end: 2500,
-      },
-    );
     await element.updateComplete;
-    root(element).querySelector<HTMLButtonElement>(".whole")!.click();
+    expect(last()).toMatchObject({ span: 1000 });
+    expect(last()).not.toHaveProperty("start");
+    expect(button(".previous").disabled).toBe(false);
+    expect(button(".next").disabled).toBe(true);
+
+    // back: a fixed span, no more following
+    button(".previous").click();
+    await settle();
+    await element.updateComplete;
+    expect(last()).toMatchObject({ start: 1000, end: 2000 });
+    expect(button(".previous").disabled).toBe(true);
+    expect(button(".next").disabled).toBe(false);
+    expect(root(element).querySelector(".live")).toBeNull();
+    expect(root(element).querySelector(".range")?.textContent).toContain("–");
+
+    // forward to the newest line: following again
+    button(".next").click();
+    await settle();
+    await element.updateComplete;
+    expect(last()).toMatchObject({ span: 1000 });
+    expect(button(".next").disabled).toBe(true);
+
+    spans()[0]!.click();
+    await settle();
+    expect(last()).not.toHaveProperty("span");
+    expect(spans()[0]!.classList.contains("chosen")).toBe(true);
+  });
+
+  it("shows a loaded recording and goes back to live", async () => {
+    const { element, hass, send } = await section({}, ["can.tv"]);
+    send({ ...STORE, source: "recording", recording: "20261201T171915Z" });
+    await settle();
+    await element.updateComplete;
+    expect(root(element).querySelector(".source")?.textContent).toContain(
+      "Recording of",
+    );
+    expect(root(element).querySelector(".live")).toBeNull();
+    const events: string[] = [];
+    document.addEventListener("store-live", () => events.push("live"));
+    root(element).querySelector<HTMLButtonElement>(".live-again")!.click();
     await settle();
     expect(
-      hass.calls.filter((call) => call.type === GET).at(-1),
-    ).not.toHaveProperty("start");
+      hass.calls.some(
+        (call) => call.type === "daikin_heat_pump_control/debug/store/clear",
+      ),
+    ).toBe(true);
+    expect(events).toEqual(["live"]);
+    expect(recordingTime("20261201T171915Z")?.toISOString()).toBe(
+      "2026-12-01T17:19:15.000Z",
+    );
+    expect(recordingTime("x")).toBeUndefined();
+    expect(spanText(300000)).toBe("5 min");
+    expect(spanText(7200000)).toBe("2 h");
   });
 
   it("reloads the values every 10 s while open", async () => {

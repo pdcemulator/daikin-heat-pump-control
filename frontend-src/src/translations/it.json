@@ -199,7 +199,10 @@
     "can_send_error_failed": "Non ha funzionato.",
     "device_from_indoor": "secondo l'unità interna",
     "device_controller": "Regolatore",
-    "recording_extra": "+ {count} registri aggiuntivi (1/min)"
+    "recording_extra": "+ {count} registri aggiuntivi (1/min)",
+    "recording_load": "Carica",
+    "recording_load_title": "Carica nelle curve (sostituisce i dati live)",
+    "recording_load_error": "Caricamento non riuscito"
   },
   "short": {
     "hot_water": "Acqua calda"
@@ -220,7 +223,10 @@
     "filter": "Filtra valori",
     "none": "Svuota selezione",
     "count": "{chosen} di {count} valori scelti",
-    "whole": "Intero periodo",
-    "unknown": "Sconosciuto"
+    "whole": "Tutto",
+    "unknown": "Sconosciuto",
+    "live": "live",
+    "recording": "Registrazione del {start}",
+    "back_to_live": "Torna al live"
   }
 }

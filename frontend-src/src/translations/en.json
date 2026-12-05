@@ -199,7 +199,10 @@
     "can_send_error_failed": "That did not work.",
     "device_from_indoor": "from the indoor unit",
     "device_controller": "Controller",
-    "recording_extra": "+ {count} extra registers (1/min)"
+    "recording_extra": "+ {count} extra registers (1/min)",
+    "recording_load": "Load",
+    "recording_load_title": "Load into the charts (replaces the live data)",
+    "recording_load_error": "Loading failed"
   },
   "short": {
     "hot_water": "Hot water"
@@ -220,7 +223,10 @@
     "filter": "Filter values",
     "none": "Clear selection",
     "count": "{chosen} of {count} values chosen",
-    "whole": "Whole time span",
-    "unknown": "Unknown"
+    "whole": "All",
+    "unknown": "Unknown",
+    "live": "live",
+    "recording": "Recording of {start}",
+    "back_to_live": "Back to live"
   }
 }

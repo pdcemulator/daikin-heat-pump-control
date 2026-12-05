@@ -483,6 +483,25 @@ export class DaikinDebuggerPanel extends LitElement {
     if (this.paused) this.missed += lines.length;
   }
 
+  /** Buses read before a recording was loaded into the data store. */
+  private liveBuses?: Record<DebugBus, boolean>;
+
+  /** A recording replaced the live data: the live log stops as well. */
+  private storeLoaded(): void {
+    this.liveBuses ??= this.enabled;
+    this.enabled = { can: false, uart: false };
+    this.save();
+    this.restart();
+  }
+
+  /** Back to live: the buses read before come back. */
+  private storeLive(): void {
+    this.enabled = this.liveBuses ?? { can: true, uart: true };
+    this.liveBuses = undefined;
+    this.save();
+    this.restart();
+  }
+
   private toggleBus(bus: DebugBus, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     this.enabled = { ...this.enabled, [bus]: checked };
@@ -701,10 +720,12 @@ export class DaikinDebuggerPanel extends LitElement {
       <daikin-debugger-recordings
         .hass=${this.hass}
         @recording-finished=${this.loadInfo}
+        @store-loaded=${this.storeLoaded}
       ></daikin-debugger-recordings>
       <daikin-debugger-charts
         .hass=${this.hass}
         .names=${this.names}
+        @store-live=${this.storeLive}
       ></daikin-debugger-charts>
       ${
         this.dev && this.buses.includes("can")

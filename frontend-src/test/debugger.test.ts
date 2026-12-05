@@ -348,6 +348,46 @@ describe("settings", () => {
 });
 
 describe("debugger panel", () => {
+  it("stops the live log while a recording is loaded", async () => {
+    const { element } = await panel(["can", "uart"]);
+    await check(element, 0, true);
+    await check(element, 1, false);
+    root(element)
+      .querySelector("daikin-debugger-recordings")!
+      .dispatchEvent(
+        new CustomEvent("store-loaded", { bubbles: true, composed: true }),
+      );
+    await element.updateComplete;
+    expect(
+      checkboxes(element)
+        .slice(0, 2)
+        .map((box) => box.checked),
+    ).toEqual([false, false]);
+    root(element)
+      .querySelector("daikin-debugger-charts")!
+      .dispatchEvent(
+        new CustomEvent("store-live", { bubbles: true, composed: true }),
+      );
+    await element.updateComplete;
+    expect(
+      checkboxes(element)
+        .slice(0, 2)
+        .map((box) => box.checked),
+    ).toEqual([true, false]);
+    // without a recording loaded before, back to live reads both buses
+    root(element)
+      .querySelector("daikin-debugger-charts")!
+      .dispatchEvent(
+        new CustomEvent("store-live", { bubbles: true, composed: true }),
+      );
+    await element.updateComplete;
+    expect(
+      checkboxes(element)
+        .slice(0, 2)
+        .map((box) => box.checked),
+    ).toEqual([true, true]);
+  });
+
   it("keeps the checkboxes for the next visit", async () => {
     const first = await panel(["can", "uart"]);
     await check(first.element, 0);

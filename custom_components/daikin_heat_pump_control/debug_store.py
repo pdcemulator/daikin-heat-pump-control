@@ -8,6 +8,10 @@ charts of the panel are drawn. The live store reaches back `HOURS`; older
 lines and values fall away. Starting a long recording or clearing the store
 empties it. After a restart or a reload the store is read back from its file.
 
+A finished long recording can be loaded into the store instead: it replaces
+the live lines, and no live lines come in until the store goes back to live
+(which starts empty). Which one the store holds is kept next to its file.
+
 The value of a line is the text the log shows ("30.0 °C", "on", "heating");
 the history is built from it, so a log read from a file gives the same.
 """
@@ -17,6 +21,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import timedelta
+import gzip
 import json
 import logging
 import math
@@ -46,6 +51,9 @@ DEFAULT_POINTS: Final = 1000
 MAX_POINTS: Final = 10000
 MAX_LINES_PAGE: Final = 1000
 NOTIFY_DELAY: Final = 1.0
+
+LIVE: Final = "live"
+RECORDING: Final = "recording"
 
 NUMBER: Final = "number"
 BINARY: Final = "binary"
@@ -253,7 +261,7 @@ def _encode(line: Line) -> bytes:
     return (json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
 
 
-def _read_file(path: Path, since: int) -> tuple[list[Line], int]:
+def _read_file(path: Path, since: int | None) -> tuple[list[Line], int]:
     """Return the lines of the file from `since` on and the size of the file.
 
     Unreadable lines are skipped; older lines are dropped from the file.
@@ -272,7 +280,7 @@ def _read_file(path: Path, since: int) -> tuple[list[Line], int]:
             if not isinstance(line, dict) or not isinstance(line.get("time"), int):
                 dropped = True
                 continue
-            if line["time"] < since:
+            if since is not None and line["time"] < since:
                 dropped = True
                 continue
             lines.append(line)
@@ -311,6 +319,54 @@ def _clear(path: Path) -> None:
     path.write_bytes(b"")
 
 
+def _log_lines(log: Path) -> Iterable[Line]:
+    """Return the lines of a log file (export or recording), one by one.
+
+    The file has one log line per text line, between the head and the
+    entries after the lines; anything else is skipped.
+    """
+    with gzip.open(log, "rb") if log.suffix == ".gz" else log.open("rb") as file:
+        for raw in file:
+            text = raw.strip().rstrip(b",")
+            if not text.startswith(b'{"bus"'):
+                continue
+            try:
+                line = json.loads(text)
+            except ValueError:
+                continue
+            if isinstance(line, dict) and isinstance(line.get("time"), int):
+                yield line
+
+
+def _load_log(log: Path, path: Path) -> tuple[Values, _Index]:
+    """Write the lines of a log file to the store file; return values and index."""
+    values = Values()
+    index = _Index()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".tmp")
+    with temp.open("wb") as file:
+        for line in _log_lines(log):
+            data = _encode(line)
+            file.write(data)
+            index.add(line["time"], len(data))
+            values.add_lines([line])
+    temp.replace(path)
+    return values, index
+
+
+def _read_state(path: Path) -> dict[str, Any]:
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def _write_state(path: Path, state: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state), encoding="utf-8")
+
+
 def _read_block(path: Path, start: int, end: int | None) -> list[bytes]:
     with path.open("rb") as file:
         file.seek(start)
@@ -329,7 +385,9 @@ class DebugStore:
         self.entry = entry
         self.path = path or store_file(hass)
         self.values = Values()
-        self.source = "live"
+        self.source = LIVE
+        # id of the loaded recording while the source is RECORDING
+        self.recording: str | None = None
         self._index = _Index()
         self._buffer: list[bytes] = []
         self._listeners: list[KeysListener] = []
@@ -341,7 +399,11 @@ class DebugStore:
 
     async def async_start(self) -> None:
         """Read the file back and take the lines of the buses from now on."""
-        since = self._now() - HOURS * HOUR_MS
+        state = await self.hass.async_add_executor_job(_read_state, self._state_path)
+        if state.get("source") == RECORDING and isinstance(state.get("recording"), str):
+            self.source = RECORDING
+            self.recording = state["recording"]
+        since = self._now() - HOURS * HOUR_MS if self.source == LIVE else None
         lines, _size = await self.hass.async_add_executor_job(
             _read_file, self.path, since
         )
@@ -380,6 +442,18 @@ class DebugStore:
 
     def _unlink(self) -> None:
         self.path.unlink(missing_ok=True)
+        self._state_path.unlink(missing_ok=True)
+
+    @property
+    def _state_path(self) -> Path:
+        return self.path.with_name("state.json")
+
+    async def _async_save_state(self) -> None:
+        await self.hass.async_add_executor_job(
+            _write_state,
+            self._state_path,
+            {"source": self.source, "recording": self.recording},
+        )
 
     def _now(self) -> int:
         return round(time.time() * 1000)
@@ -395,6 +469,8 @@ class DebugStore:
 
     @callback
     def _on_lines(self, lines: list[Line]) -> None:
+        if self.source != LIVE:
+            return
         for line in lines:
             data = _encode(line)
             self._buffer.append(data)
@@ -414,7 +490,8 @@ class DebugStore:
         await self.async_flush()
 
     async def _on_trim(self, _now: Any) -> None:
-        await self.async_trim(self._now() - HOURS * HOUR_MS)
+        if self.source == LIVE:
+            await self.async_trim(self._now() - HOURS * HOUR_MS)
 
     async def async_trim(self, before: int) -> None:
         """Drop the lines and changes older than `before`."""
@@ -433,13 +510,28 @@ class DebugStore:
         index.size -= offset
         index.first = index.times[0]
 
-    async def async_clear(self, source: str = "live") -> None:
-        """Empty the store."""
+    async def async_clear(self) -> None:
+        """Empty the store; it takes live lines from now on."""
         self._buffer.clear()
         self.values = Values()
         self._index = _Index()
-        self.source = source
+        self.source = LIVE
+        self.recording = None
         await self.hass.async_add_executor_job(_clear, self.path)
+        await self._async_save_state()
+        self._notify()
+
+    async def async_load(self, log: Path, recording: str) -> None:
+        """Replace the store by the lines of a log file; no live lines from now on."""
+        self._buffer.clear()
+        self.source = RECORDING
+        self.recording = recording
+        values, index = await self.hass.async_add_executor_job(
+            _load_log, log, self.path
+        )
+        self.values = values
+        self._index = index
+        await self._async_save_state()
         self._notify()
 
     async def async_lines(
@@ -531,6 +623,7 @@ class DebugStore:
         index = self._index
         return {
             "source": self.source,
+            "recording": self.recording,
             "first": index.first,
             "last": index.last,
             "lines": index.lines,
@@ -546,15 +639,25 @@ class DebugStore:
         start: int | None = None,
         end: int | None = None,
         points: int = DEFAULT_POINTS,
+        span: int | None = None,
     ) -> dict[str, Any]:
-        """Return the changes of values in a time span, numbers thinned."""
+        """Return the changes of values in a time span, numbers thinned.
+
+        Without `end` the span ends with the newest line; without `start` it
+        starts `span` ms before its end, or with the oldest line.
+        """
         index = self._index
-        start = start if start is not None else (index.first or 0)
-        end = end if end is not None else (index.last or self._now())
+        first = index.first if index.first is not None else self._now()
+        last = index.last if index.last is not None else first
+        end = end if end is not None else last
+        if start is None:
+            start = end - span if span is not None else first
         points = max(4, min(points, MAX_POINTS))
         return {
             "start": start,
             "end": end,
+            "first": first,
+            "last": last,
             "series": {
                 series_id: series.window(start, end, points)
                 for series_id in ids

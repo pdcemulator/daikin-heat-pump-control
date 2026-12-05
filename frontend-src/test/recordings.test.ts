@@ -307,6 +307,26 @@ describe("recordings section", () => {
     vi.unstubAllGlobals();
   });
 
+  it("loads a recording into the charts", async () => {
+    localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ open: true }));
+    const { element, hass } = await section({
+      "daikin_heat_pump_control/debug/store/load": null,
+    });
+    await push(element, hass, IDLE);
+    const loaded: string[] = [];
+    element.addEventListener("store-loaded", () => loaded.push("loaded"));
+    await click(element, ".load");
+    expect(hass.calls.at(-1)).toEqual({
+      type: "daikin_heat_pump_control/debug/store/load",
+      recording_id: "20261130T100000Z",
+    });
+    expect(loaded).toEqual(["loaded"]);
+    hass.callWS = () => Promise.reject({ code: "not_found" });
+    await click(element, ".load");
+    expect(text(element, ".error")).toContain("Loading failed");
+    expect(loaded).toEqual(["loaded"]);
+  });
+
   it("tells why something did not work", async () => {
     localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ open: true }));
     const { element, hass } = await section({

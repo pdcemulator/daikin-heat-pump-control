@@ -199,7 +199,10 @@
     "can_send_error_failed": "Cela n'a pas fonctionné.",
     "device_from_indoor": "selon l'unité intérieure",
     "device_controller": "Régulateur",
-    "recording_extra": "+ {count} registres supplémentaires (1/min)"
+    "recording_extra": "+ {count} registres supplémentaires (1/min)",
+    "recording_load": "Charger",
+    "recording_load_title": "Charger dans les courbes (remplace les données en direct)",
+    "recording_load_error": "Échec du chargement"
   },
   "short": {
     "hot_water": "Eau chaude"
@@ -220,7 +223,10 @@
     "filter": "Filtrer les valeurs",
     "none": "Vider la sélection",
     "count": "{chosen} sur {count} valeurs choisies",
-    "whole": "Toute la période",
-    "unknown": "Inconnu"
+    "whole": "Tout",
+    "unknown": "Inconnu",
+    "live": "en direct",
+    "recording": "Enregistrement du {start}",
+    "back_to_live": "Retour au direct"
   }
 }

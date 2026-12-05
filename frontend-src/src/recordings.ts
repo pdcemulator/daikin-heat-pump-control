@@ -272,6 +272,24 @@ export class DaikinDebuggerRecordings extends LitElement {
     }
   }
 
+  /** Load a recording into the data store of the debugger (charts). */
+  private async load(item: RecordingItem): Promise<void> {
+    if (!this.hass) return;
+    this.error = undefined;
+    try {
+      await this.hass.callWS({
+        type: `${DOMAIN}/debug/store/load`,
+        recording_id: item.id,
+      });
+    } catch {
+      this.error = this.t("load_error");
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent("store-loaded", { bubbles: true, composed: true }),
+    );
+  }
+
   private async delete(item: RecordingItem): Promise<void> {
     if (
       !window.confirm(
@@ -445,6 +463,14 @@ export class DaikinDebuggerRecordings extends LitElement {
                       <td class="contents">${this.contents(item.contents)}</td>
                       <td class="master">${this.master(item.master)}</td>
                       <td class="actions">
+                        <button
+                          type="button"
+                          class="load"
+                          title=${this.t("load_title")}
+                          @click=${() => this.load(item)}
+                        >
+                          ${this.t("load")}
+                        </button>
                         <button
                           type="button"
                           class="download"

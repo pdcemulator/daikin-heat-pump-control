@@ -199,7 +199,10 @@
     "can_send_error_failed": "Das hat nicht geklappt.",
     "device_from_indoor": "laut Innengerät",
     "device_controller": "Regler",
-    "recording_extra": "+ {count} Zusatzregister (1/min)"
+    "recording_extra": "+ {count} Zusatzregister (1/min)",
+    "recording_load": "Laden",
+    "recording_load_title": "In die Kennlinien laden (ersetzt die Live-Daten)",
+    "recording_load_error": "Laden fehlgeschlagen"
   },
   "short": {
     "hot_water": "Warmwasser"
@@ -220,7 +223,10 @@
     "filter": "Werte filtern",
     "none": "Auswahl leeren",
     "count": "{chosen} von {count} Werten gewählt",
-    "whole": "Ganzer Zeitraum",
-    "unknown": "Unbekannt"
+    "whole": "Gesamt",
+    "unknown": "Unbekannt",
+    "live": "live",
+    "recording": "Aufzeichnung vom {start}",
+    "back_to_live": "Zurück zu Live"
   }
 }

@@ -808,7 +808,7 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
 - Im Bereich: Dauer 1, 10 oder 30 min, 1, 2 oder 5 h bzw. „Heizen + WW + Abtauen“ (Standard,
   gemerkt), ein Knopf „Aufzeichnung starten“ (gesperrt, solange eine läuft), Liste der Aufzeichnungen (Beginn, Dauer,
   Zeilen, Größe, Grund des Endes, Inhalt, „TX / Master“ ja/nein mit Erklärung als Tooltip;
-  Herunterladen, Löschen mit Rückfrage). Die laufende Aufzeichnung ist die oberste Zeile: Laufzeit,
+  Laden in die Kennlinien (10.4), Herunterladen, Löschen mit Rückfrage). Die laufende Aufzeichnung ist die oberste Zeile: Laufzeit,
   Zeilen, „läuft bis …“ (mit Fortschritt der Bestandsaufnahme), als Inhalt die Zählung bzw. bei
   „Heizen + WW + Abtauen“ die Checkliste der Ziele, und der Knopf „Aufzeichnung beenden“.
 - Master (`master`, jede Aufzeichnung): ja, solange diese Instanz Master aller verbundenen Bridges
@@ -933,6 +933,13 @@ hängt auch bei 24 h Log nicht.
     Live-Zeilen dazu; „Zurück zu Live“ leert ihn, Live beginnt neu.
   - Start einer Langzeitaufzeichnung leert den Bestand; danach entspricht er der laufenden
     Aufzeichnung. Die Aufzeichnung schreibt unabhängig davon in ihre Datei (10.2).
+  - Fertige Langzeitaufzeichnung „Laden“ (Knopf je Aufzeichnung in der Liste, 10.2): ersetzt den
+    Bestand durch ihre Zeilen (Quelle `recording`); die Live-Daten werden verworfen, solange sie
+    geladen ist kommen keine Live-Zeilen dazu, und die Checkboxen CAN/UART des Debuggers gehen aus.
+    Im Bereich „Kennlinien“ steht dann „Aufzeichnung vom …“ mit „Zurück zu Live“: leert den Bestand
+    (Live beginnt neu) und stellt die Checkboxen wieder her wie vor dem Laden (ohne gemerkten Stand
+    beide an). Die Quelle steht neben der Datei (`state.json`) und übersteht Neustart und Neuladen;
+    eine geladene Aufzeichnung wird dabei nicht auf 24 h gekürzt.
   - „Leeren“ leert den Bestand (Liste, Entitäten, Kennlinien).
   Kopf (Gerät, 6.2.1) und Quelle (`live` | `import` mit Dateiname | `recording`) gehören zum Bestand.
 - Inhalt:
@@ -948,18 +955,20 @@ hängt auch bei 24 h Log nicht.
     wird beim Ersetzen aus der neuen Quelle aufgebaut.
 - WebSocket (nur Admins):
   - `debug/series/keys` (Abo) → `source`, `first`/`last` (Zeit der ältesten/neuesten Zeile), `lines`
-    und `values`: je Wert `id` (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel wie in
+    `recording` (Id der geladenen Aufzeichnung oder null) und `values`: je Wert `id` (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel wie in
     den Zeilen), `kind` (`number` | `binary` | `text`), `unit`; neu beim Abonnieren und, höchstens
     einmal je Sekunde, wenn neue Werte auftauchen oder der Bestand geleert wird.
-  - `debug/series/get` mit `ids`, `start`, `end` (ms; Standard der ganze Bestand), `points`
-    (4–10 000, Standard 1000) → `start`, `end`, `series`: je bekanntem Wert `[[Zeit, Wert], …]`,
+  - `debug/series/get` mit `ids`, `start`, `end` (ms; ohne `end` die neueste Zeile, ohne `start`
+    `span` ms davor bzw. die älteste Zeile), `span`, `points` (4–10 000, Standard 1000) → `start`,
+    `end`, `first`/`last` (älteste/neueste Zeile), `series`: je bekanntem Wert `[[Zeit, Wert], …]`,
     zuerst der zu `start` geltende Wert (bei `start`). Zahlen ausgedünnt: ab mehr als `points`
     Wechseln je Zeitabschnitt (`points`/4 Abschnitte) erster, kleinster, größter und letzter Wert
     und eine Lücke (`null`), wenn eine darin liegt; Ein/Aus und Text vollständig.
   - `debug/lines` mit `before` bzw. `after` (ms), `limit` (1–1000, Standard 1000), `text` → `lines`
     (älteste zuerst; ohne `after` die neuesten vor `before`), `more_before`, `more_after`. `text`
     behält die Zeilen, deren JSON den Text enthält (Groß/Klein egal).
-  - `debug/store/clear` leert den Bestand.
+  - `debug/store/clear` leert den Bestand (zurück zu Live).
+  - `debug/store/load` mit `recording_id` lädt eine fertige Aufzeichnung (sonst `not_found`).
   Ohne Debug-Panel: Fehler `no_store`.
 - Bereich „Kennlinien“ im Debug-Panel (auf- und zuklappbar wie 10.2, Zustand im Browser gemerkt):
   - Liste der Werte des Bestands (Abo `debug/series/keys`, nur solange der Bereich offen ist): Name
@@ -968,10 +977,14 @@ hängt auch bei 24 h Log nicht.
     „x von y Werten gewählt“. Die Auswahl merkt sich der Browser
     (`daikin_heat_pump_control.charts`, mit dem Zustand auf/zu); gewählte Werte, die der Bestand nicht
     hat (z. B. nach „Leeren“), bleiben gemerkt, erscheinen aber nicht.
-  - Zeitraum: HA-Zeitraum-Wähler (`ha-date-range-picker`). Ohne Wahl der ganze Bestand (älteste bis
-    neueste Zeile), der mitläuft; eine Wahl hält den Zeitraum fest, „Ganzer Zeitraum“ hebt sie auf.
+  - Zeitraum (kein Kalender, nur der Zeitraum des Bestands): Knöpfe „Gesamt“, 5, 15, 30 min, 1, 2,
+    5, 12, 24 h. Eine Länge zeigt die neuesten Minuten bzw. Stunden und läuft mit (rechter Rand =
+    neueste Zeile, `span`); ◀ schiebt um die Länge zurück (fester Zeitraum, läuft nicht mehr mit),
+    ▶ vor; erreicht das Ende die neueste Zeile, läuft er wieder mit und ▶ ist gesperrt. ◀ gesperrt
+    am Anfang des Bestands; bei „Gesamt“ beide gesperrt (läuft mit). Daneben der Zeitraum
+    („05.12., 14:10:00 – 05.12., 14:25:00“) und, solange er bei Live mitläuft, „● live“.
   - Abfrage `debug/series/get` für die gewählten Werte, `points` = Breite des Bereichs in Pixeln
-    (200–2000); ohne festen Zeitraum ohne `start`/`end`, alle 10 s neu.
+    (200–2000); solange der Zeitraum mitläuft alle 10 s neu.
   - „Leeren“ des Debuggers leert live auch den Bestand (`debug/store/clear`); bei einem
     importierten Log nur die Liste der Seite (bis Teil 4).
   - Ist der Bereich offen, scrollt die Seite; die Liste behält mindestens die halbe Bildschirmhöhe
@@ -988,9 +1001,8 @@ hängt auch bei 24 h Log nicht.
     Ein/Aus: `binary_sensor`; Text: `sensor` mit `device_class` `enum` und den vorkommenden Zuständen
     als `options`, je Zustand eine Farbe). Klicks öffnen keinen More-Info-Dialog.
   - Die HA-Elemente sind keine öffentliche Schnittstelle: das Panel lässt den Router des Frontends
-    (`partial-panel-resolver`) die Panels „history“ (Diagramme) und, wo die Karten-Helfer fehlen,
-    „lovelace“ laden und erzeugt über die Karten-Helfer eine History-Graph- und die
-    Energie-Zeitraum-Karte (Zeitraum-Wähler); fehlen sie danach, nennt der Bereich die fehlenden
+    (`partial-panel-resolver`) das Panel „history“ laden, das die Diagramme mitbringt, sonst über
+    die Karten-Helfer eine History-Graph-Karte; fehlen sie danach, nennt der Bereich die fehlenden
     Elemente (dann nachziehen).
 - Reihenfolge der Umsetzung: (1) Versuch, ob die HA-Elemente im Panel laden und mit Testdaten
   zeichnen; sonst eigene Diagramme mit nachgeladenem ECharts; (2) Datenbestand und WebSocket;

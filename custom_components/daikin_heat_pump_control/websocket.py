@@ -45,6 +45,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_series_get)
     websocket_api.async_register_command(hass, ws_store_lines)
     websocket_api.async_register_command(hass, ws_store_clear)
+    websocket_api.async_register_command(hass, ws_store_load)
 
 
 def _loaded_entry(
@@ -422,6 +423,7 @@ def ws_series_keys(
         probatio.Optional("points"): probatio.All(
             int, probatio.Range(min=4, max=MAX_POINTS)
         ),
+        probatio.Optional("span"): probatio.All(int, probatio.Range(min=1)),
     }
 )
 @callback
@@ -433,7 +435,7 @@ def ws_series_get(
     """Send the changes of values in a time span, numbers thinned."""
     if (store := _debug_store(hass, connection, msg["id"])) is None:
         return
-    kwargs = {key: msg[key] for key in ("start", "end", "points") if key in msg}
+    kwargs = {key: msg[key] for key in ("start", "end", "points", "span") if key in msg}
     connection.send_result(msg["id"], store.series(msg["ids"], **kwargs))
 
 
@@ -478,4 +480,29 @@ async def ws_store_clear(
     if (store := _debug_store(hass, connection, msg["id"])) is None:
         return
     await store.async_clear()
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/store/load",
+        probatio.Required("recording_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_store_load(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Replace the data store of the debug panel by a finished recording."""
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+    recordings = store.entry.runtime_data.recordings
+    item = recordings.find(msg["recording_id"]) if recordings else None
+    if recordings is None or item is None or not item.get("ended"):
+        connection.send_error(msg["id"], "not_found", "No such finished recording")
+        return
+    await store.async_load(recordings.file(item["id"]), item["id"])
     connection.send_result(msg["id"])

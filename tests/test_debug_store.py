@@ -305,3 +305,66 @@ async def test_store_removed_with_the_entry(
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert not file.exists()
+
+
+async def test_store_loads_a_recording(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    file: Path,
+    tmp_path: Path,
+) -> None:
+    """A finished recording replaces the store; live lines stay out until live."""
+    from custom_components.daikin_heat_pump_control import recording  # noqa: PLC0415
+
+    entry = await _setup(hass, can=can_esp, options=DEBUG)
+    store = _store(entry)
+    recordings = entry.runtime_data.recordings
+    with patch.object(recording, "recordings_dir", return_value=tmp_path / "rec"):
+        recordings.folder = tmp_path / "rec"
+        await recordings.async_start(1)
+        await run_bus(hass, freezer, 30)
+        await recordings.async_stop()
+    [item] = recordings.items
+    await run_bus(hass, freezer, 30)
+    client = await hass_ws_client(hass)
+    missing = await _ws(
+        client, {"type": f"{PREFIX}/store/load", "recording_id": "nope"}
+    )
+    assert missing["error"]["code"] == "not_found"
+    loaded = await _ws(
+        client, {"type": f"{PREFIX}/store/load", "recording_id": item["id"]}
+    )
+    assert loaded["success"]
+    keys = store.keys()
+    assert keys["source"] == "recording"
+    assert keys["recording"] == item["id"]
+    assert keys["lines"] == item["lines"]
+    assert "can.tv" in {value["id"] for value in keys["values"]}
+
+    # no live lines while the recording is shown, also after a reload
+    await run_bus(hass, freezer, 30)
+    assert store.keys()["lines"] == item["lines"]
+    await store.async_trim(store.keys()["last"] + 1)
+    assert store.keys()["lines"] == item["lines"]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    store = _store(entry)
+    assert store.keys()["source"] == "recording"
+    assert store.keys()["lines"] == item["lines"]
+
+    # a span ending with the newest line
+    last = store.keys()["last"]
+    span = store.series(["can.tv"], span=5000)
+    assert span["end"] == last
+    assert span["start"] == last - 5000
+    assert span["first"] == store.keys()["first"]
+    assert span["last"] == last
+
+    # back to live: empty, live lines come in again
+    await store.async_clear()
+    assert store.keys()["source"] == "live"
+    assert store.keys()["recording"] is None
+    await run_bus(hass, freezer, 10)
+    assert store.keys()["lines"] > 0

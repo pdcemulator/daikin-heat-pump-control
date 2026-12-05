@@ -6,7 +6,7 @@ import type { HassEntity, HomeAssistant, UnsubscribeFunc } from "./types";
 import { DOMAIN } from "./view";
 
 /** Elements of the Home Assistant frontend that draw the charts. */
-const CHART_ELEMENTS = ["state-history-charts", "ha-date-range-picker"];
+const CHART_ELEMENTS = ["state-history-charts"];
 
 interface CardHelpers {
   createCardElement(config: Record<string, unknown>): HTMLElement;
@@ -46,9 +46,8 @@ export function missingChartElements(): string[] {
 }
 
 /**
- * Load the history charts and the date range picker of Home Assistant. They
- * are no public interface: the history panel brings the charts, the
- * dashboards (card helpers, energy period card) the date range picker.
+ * Load the history charts of Home Assistant. They are no public interface:
+ * the history panel brings them; a history graph card (card helpers) as well.
  * Resolves to the elements still missing (empty: all there).
  */
 export async function loadHaCharts(
@@ -57,13 +56,10 @@ export async function loadHaCharts(
 ): Promise<string[]> {
   if (missingChartElements().length === 0) return [];
   try {
-    // Older frontends define the card helpers only with the dashboards.
-    if (!scope.loadCardHelpers) await loadPanels(["lovelace"]);
     await loadPanels(["history"]);
-    const helpers = await scope.loadCardHelpers?.();
-    if (helpers) {
-      helpers.createCardElement({ type: "history-graph", entities: [] });
-      helpers.createCardElement({ type: "energy-date-selection" });
+    if (missingChartElements().length > 0) {
+      const helpers = await scope.loadCardHelpers?.();
+      helpers?.createCardElement({ type: "history-graph", entities: [] });
     }
     const missing = missingChartElements();
     await Promise.race([
@@ -78,6 +74,37 @@ export async function loadHaCharts(
 
 /** Time between two reloads of the shown values while they follow the store. */
 export const REFRESH_MS = 10000;
+
+const MINUTE = 60 * 1000;
+/** Lengths of the time span to choose (ms); undefined: the whole store. */
+export const SPANS: (number | undefined)[] = [
+  undefined,
+  5 * MINUTE,
+  15 * MINUTE,
+  30 * MINUTE,
+  60 * MINUTE,
+  120 * MINUTE,
+  300 * MINUTE,
+  720 * MINUTE,
+  1440 * MINUTE,
+];
+
+/** Short text of a span: "5 min", "2 h". */
+export function spanText(span: number): string {
+  return span < 60 * MINUTE
+    ? `${span / MINUTE} min`
+    : `${span / (60 * MINUTE)} h`;
+}
+
+/** Start time of a recording from its id, e.g. `20261201T171915Z`. */
+export function recordingTime(id: string): Date | undefined {
+  const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(id);
+  if (!match) return undefined;
+  const [y = 0, mo = 1, d = 1, h = 0, mi = 0, s = 0] = match
+    .slice(1)
+    .map(Number);
+  return new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+}
 
 /** Kind of a logged value (WebSocket `debug/series/keys`). */
 export type ValueKind = "number" | "binary" | "text";
@@ -96,7 +123,10 @@ export interface StoreValue {
 
 /** Answer of `debug/series/keys`. */
 export interface StoreKeys {
+  /** `live` or `recording` */
   source: string;
+  /** Id of the loaded recording. */
+  recording?: string | null;
   first: number | null;
   last: number | null;
   lines: number;
@@ -109,6 +139,9 @@ export type Point = [number, number | string | null];
 export interface SeriesAnswer {
   start: number;
   end: number;
+  /** Times of the oldest and the newest line of the store. */
+  first: number;
+  last: number;
   series: Record<string, Point[]>;
 }
 
@@ -276,8 +309,9 @@ function saveCharts(settings: ChartSettings): void {
 
 /**
  * Charts of the logged values: a button that opens the section; inside the
- * values of the data store of the debugger to choose from, the date range
- * picker and the history charts of Home Assistant.
+ * values of the data store of the debugger to choose from, the time span
+ * (whole store or the newest minutes and hours, paged) and the history charts
+ * of Home Assistant.
  */
 export class DaikinDebuggerCharts extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
@@ -290,9 +324,12 @@ export class DaikinDebuggerCharts extends LitElement {
   @state() private missing?: string[];
   @state() private keys?: StoreKeys;
   @state() private error?: string;
-  /** Chosen time span; without one the whole store, following new lines. */
-  @state() private range?: { start: number; end: number };
+  /** Length of the time span shown (ms); undefined: the whole store. */
+  @state() private span?: number;
+  /** End of the time span; undefined: the newest line (follows the store). */
+  @state() private end?: number;
   @state() private history?: HistoryData;
+  @state() private lastAnswer?: SeriesAnswer;
 
   private unsubscribeKeys?: Promise<UnsubscribeFunc | undefined>;
   private timer?: ReturnType<typeof setInterval>;
@@ -344,7 +381,7 @@ export class DaikinDebuggerCharts extends LitElement {
         return undefined;
       });
     this.timer = setInterval(() => {
-      if (!this.range) void this.refresh();
+      if (this.end === undefined) void this.refresh();
     }, REFRESH_MS);
   }
 
@@ -400,8 +437,6 @@ export class DaikinDebuggerCharts extends LitElement {
     };
   }
 
-  private lastAnswer?: SeriesAnswer;
-
   /** Fetch the chosen values for the time span shown. */
   private async refresh(): Promise<void> {
     if (!this.hass || !this.open) return;
@@ -415,7 +450,7 @@ export class DaikinDebuggerCharts extends LitElement {
       const answer = await this.hass.callWS<SeriesAnswer>({
         type: `${DOMAIN}/debug/series/get`,
         ids: chosen.map((value) => value.id),
-        ...(this.range ?? {}),
+        ...this.spanRequest(),
         points: Math.max(200, Math.min(2000, Math.round(this.clientWidth))),
       });
       if (request !== this.request) return;
@@ -471,11 +506,45 @@ export class DaikinDebuggerCharts extends LitElement {
     }
   }
 
-  private get span(): { start: number; end: number } {
-    if (this.range) return this.range;
-    const end = this.keys?.last ?? Date.now();
-    const start = this.keys?.first ?? end - 3600 * 1000;
-    return { start, end: Math.max(end, start + 60 * 1000) };
+  /** The time span to ask: the whole store, the newest part or a fixed one. */
+  private spanRequest(): Record<string, number> {
+    if (this.span === undefined) return {};
+    if (this.end === undefined) return { span: this.span };
+    return { start: this.end - this.span, end: this.end };
+  }
+
+  private chooseSpan(span: number | undefined): void {
+    this.span = span;
+    this.end = undefined;
+    void this.refresh();
+  }
+
+  /** Move the time span by its length; at the newest line it follows again. */
+  private page(direction: -1 | 1): void {
+    const answer = this.lastAnswer;
+    if (this.span === undefined || !answer) return;
+    const end = answer.end + direction * this.span;
+    this.end = end >= answer.last ? undefined : end;
+    void this.refresh();
+  }
+
+  private backToLive(): void {
+    void this.hass
+      ?.callWS({ type: `${DOMAIN}/debug/store/clear` })
+      .catch(() => undefined);
+    this.dispatchEvent(
+      new CustomEvent("store-live", { bubbles: true, composed: true }),
+    );
+  }
+
+  private time(at: number): string {
+    return new Date(at).toLocaleString(this.language, {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
   }
 
   private renderValues() {
@@ -541,38 +610,50 @@ export class DaikinDebuggerCharts extends LitElement {
       return html`<p class="note">
         ${this.t("unavailable")} (${this.missing.join(", ")})
       </p>`;
-    const span = this.span;
-    return html`<div class="row">
-        <ha-date-range-picker
-          .hass=${this.hass}
-          .startDate=${new Date(span.start)}
-          .endDate=${new Date(span.end)}
-          time-picker
-          @value-changed=${(event: CustomEvent) => {
-            const value = event.detail?.value as
-              { startDate?: Date; endDate?: Date } | undefined;
-            if (!value?.startDate || !value.endDate) return;
-            this.range = {
-              start: value.startDate.getTime(),
-              end: value.endDate.getTime(),
-            };
-            void this.refresh();
-          }}
-        ></ha-date-range-picker>
+    const answer = this.lastAnswer;
+    const following = this.end === undefined;
+    return html`<div class="row spans">
+        ${SPANS.map(
+          (span) =>
+            html`<button
+              type="button"
+              class="span ${span === this.span ? "chosen" : ""}"
+              @click=${() => this.chooseSpan(span)}
+            >
+              ${span === undefined ? this.t("whole") : spanText(span)}
+            </button>`,
+        )}
+      </div>
+      <div class="row">
         <button
           type="button"
-          class="whole"
-          ?disabled=${!this.range}
-          @click=${() => {
-            this.range = undefined;
-            void this.refresh();
-          }}
+          class="previous"
+          ?disabled=${
+            this.span === undefined || !answer || answer.start <= answer.first
+          }
+          @click=${() => this.page(-1)}
         >
-          ${this.t("whole")}
+          ◀
         </button>
+        <span class="range">
+          ${answer ? `${this.time(answer.start)} – ${this.time(answer.end)}` : "–"}
+        </span>
+        <button
+          type="button"
+          class="next"
+          ?disabled=${this.span === undefined || following}
+          @click=${() => this.page(1)}
+        >
+          ▶
+        </button>
+        ${
+          following && this.keys?.source === "live"
+            ? html`<span class="live">● ${this.t("live")}</span>`
+            : nothing
+        }
       </div>
       ${
-        this.history
+        this.history && answer
           ? html`<div
               class="charts"
               @context-request=${(event: Event) => this.onContextRequest(event)}
@@ -580,8 +661,8 @@ export class DaikinDebuggerCharts extends LitElement {
               <state-history-charts
                 .hass=${this.hass}
                 .historyData=${this.history}
-                .startTime=${new Date(span.start)}
-                .endTime=${new Date(span.end)}
+                .startTime=${new Date(answer.start)}
+                .endTime=${new Date(answer.end)}
                 .clickForMoreInfo=${false}
                 sync-charts
                 @hass-more-info=${(event: Event) => {
@@ -600,9 +681,29 @@ export class DaikinDebuggerCharts extends LitElement {
         ${this.error === "no_store" ? this.t("no_store") : this.t("error")}
       </p>`;
     if (!this.keys) return html`<p class="note">${this.t("loading")}</p>`;
-    if (this.keys.values.length === 0)
-      return html`<p class="note">${this.t("empty")}</p>`;
-    return html`${this.renderValues()} ${this.renderCharts()}`;
+    return html`${this.renderSource()}
+    ${
+      this.keys.values.length === 0
+        ? html`<p class="note">${this.t("empty")}</p>`
+        : html`${this.renderValues()} ${this.renderCharts()}`
+    }`;
+  }
+
+  /** A loaded recording instead of the live lines, with the way back. */
+  private renderSource() {
+    if (this.keys?.source !== "recording") return nothing;
+    const started = recordingTime(this.keys.recording ?? "");
+    return html`<div class="row source">
+      <span>
+        ${this.t("recording").replace(
+          "{start}",
+          started ? this.time(started.getTime()) : (this.keys.recording ?? ""),
+        )}
+      </span>
+      <button type="button" class="live-again" @click=${this.backToLive}>
+        ${this.t("back_to_live")}
+      </button>
+    </div>`;
   }
 
   protected override render() {
@@ -655,6 +756,26 @@ export class DaikinDebuggerCharts extends LitElement {
       align-items: center;
       gap: 8px 16px;
       margin-bottom: 8px;
+    }
+    .span.chosen {
+      background: var(--primary-color);
+      color: var(--text-primary-color, #fff);
+    }
+    .spans button,
+    .previous,
+    .next {
+      padding: 4px 10px;
+    }
+    .range {
+      font-variant-numeric: tabular-nums;
+    }
+    .live {
+      color: var(--error-color, #db4437);
+    }
+    .source {
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--secondary-background-color);
     }
     .filter {
       font: inherit;
