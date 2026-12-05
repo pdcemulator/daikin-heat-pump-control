@@ -211,8 +211,16 @@
   },
   "charts": {
     "title": "Kennlinien",
-    "loading": "Diagramme werden geladen …",
+    "loading": "Wird geladen …",
     "unavailable": "Die Diagramme von Home Assistant sind nicht verfügbar.",
-    "sample": "Testdaten (Versuch): noch nicht aus dem Log."
+    "empty": "Noch keine Werte im Datenbestand.",
+    "no_store": "Der Datenbestand des Debuggers ist nicht verfügbar.",
+    "error": "Die Werte konnten nicht geladen werden.",
+    "choose": "Werte auswählen, um ihre Kennlinien zu sehen.",
+    "filter": "Werte filtern",
+    "none": "Auswahl leeren",
+    "count": "{chosen} von {count} Werten gewählt",
+    "whole": "Ganzer Zeitraum",
+    "unknown": "Unbekannt"
   }
 }

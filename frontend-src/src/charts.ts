@@ -1,8 +1,9 @@
-import { LitElement, css, html, nothing } from "lit";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 
 import { bundleLanguage, localize } from "./localize";
-import type { HassEntity, HomeAssistant } from "./types";
+import type { HassEntity, HomeAssistant, UnsubscribeFunc } from "./types";
+import { DOMAIN } from "./view";
 
 /** Elements of the Home Assistant frontend that draw the charts. */
 const CHART_ELEMENTS = ["state-history-charts", "ha-date-range-picker"];
@@ -75,102 +76,121 @@ export async function loadHaCharts(
   return missingChartElements();
 }
 
-const HOUR = 3600 * 1000;
+/** Time between two reloads of the shown values while they follow the store. */
+export const REFRESH_MS = 10000;
 
-/** Test data in the history format of Home Assistant (trial of the charts). */
-export function sampleHistory(end: number): Record<string, unknown> {
-  const start = end - 6 * HOUR;
-  const points = (value: (t: number) => number) =>
-    Array.from({ length: 73 }, (_, i) => {
-      const t = start + i * 5 * 60 * 1000;
-      return { state: value(t).toFixed(1), last_changed: t };
-    });
-  const wave = (t: number, period: number) =>
-    Math.sin(((t - start) / period) * 2 * Math.PI);
-  return {
-    line: [
-      {
-        unit: "°C",
-        identifier: "°C",
-        data: [
-          {
-            domain: "sensor",
-            name: "Vorlauf (CAN)",
-            entity_id: "sensor.daikin_log_can_tv",
-            states: points((t) => 30 + 3 * wave(t, 2 * HOUR)),
-          },
-          {
-            domain: "sensor",
-            name: "Vorlauf (UART)",
-            entity_id: "sensor.daikin_log_uart_tv",
-            states: points((t) => 30.3 + 3 * wave(t, 2 * HOUR)),
-          },
-        ],
-      },
-      {
-        unit: "bar",
-        identifier: "bar",
-        data: [
-          {
-            domain: "sensor",
-            name: "Kältemitteldruck (UART)",
-            entity_id: "sensor.daikin_log_uart_refrigerant_pressure",
-            states: points((t) => 18 + 2 * wave(t, 3 * HOUR)),
-          },
-        ],
-      },
-    ],
-    timeline: [
-      {
-        name: "Verdichter (CAN)",
-        entity_id: "binary_sensor.daikin_log_can_status_kompressor",
-        data: [
-          { state: "on", state_localize: "An", last_changed: start },
-          {
-            state: "off",
-            state_localize: "Aus",
-            last_changed: start + 2 * HOUR,
-          },
-          { state: "on", state_localize: "An", last_changed: start + 3 * HOUR },
-        ],
-      },
-      {
-        name: "Betriebsart (CAN)",
-        entity_id: "sensor.daikin_log_can_mode_of_operating",
-        data: [
-          { state: "heating", state_localize: "Heizen", last_changed: start },
-          {
-            state: "defrosting",
-            state_localize: "Abtauen",
-            last_changed: start + 2.5 * HOUR,
-          },
-          {
-            state: "heating",
-            state_localize: "Heizen",
-            last_changed: start + 2.6 * HOUR,
-          },
-          {
-            state: "hot_water",
-            state_localize: "Warmwasser",
-            last_changed: start + 4 * HOUR,
-          },
-        ],
-      },
-    ],
-  };
+/** Kind of a logged value (WebSocket `debug/series/keys`). */
+export type ValueKind = "number" | "binary" | "text";
+
+/** A value of the data store of the debugger. */
+export interface StoreValue {
+  /** `<bus>.<key>` */
+  id: string;
+  bus: string;
+  key: string;
+  /** Translation key of the entity name, empty without an entity. */
+  name: string;
+  kind: ValueKind;
+  unit: string | null;
+}
+
+/** Answer of `debug/series/keys`. */
+export interface StoreKeys {
+  source: string;
+  first: number | null;
+  last: number | null;
+  lines: number;
+  values: StoreValue[];
+}
+
+export type Point = [number, number | string | null];
+
+/** Answer of `debug/series/get`. */
+export interface SeriesAnswer {
+  start: number;
+  end: number;
+  series: Record<string, Point[]>;
 }
 
 /** History in the format of Home Assistant (`HistoryResult`). */
 export interface HistoryData {
   line: {
     unit: string;
-    data: { entity_id: string; name: string; states: { state: string }[] }[];
+    identifier: string;
+    data: {
+      domain: string;
+      entity_id: string;
+      name: string;
+      states: { state: string; last_changed: number }[];
+    }[];
   }[];
   timeline: {
     entity_id: string;
     name: string;
-    data: { state: string }[];
+    data: { state: string; state_localize: string; last_changed: number }[];
   }[];
+}
+
+/** Entity ID of a logged value in the charts (no real entity). */
+export function chartEntityId(value: StoreValue): string {
+  const domain = value.kind === "binary" ? "binary_sensor" : "sensor";
+  const object = `${value.bus}_${value.key}`.toLowerCase().replace(/\W/g, "_");
+  return `${domain}.daikin_log_${object}`;
+}
+
+/** Names and state texts of the values, in the language of the user. */
+export interface ValueTexts {
+  label(value: StoreValue): string;
+  state(value: StoreValue, state: string): string;
+  unknown: string;
+}
+
+/**
+ * Turn the answer of the store into the history of Home Assistant: numbers as
+ * lines, one chart per unit; on/off and texts as time lines, in the order of
+ * the chosen values.
+ */
+export function buildHistory(
+  values: StoreValue[],
+  series: Record<string, Point[]>,
+  texts: ValueTexts,
+): HistoryData {
+  const history: HistoryData = { line: [], timeline: [] };
+  for (const value of values) {
+    const points = series[value.id];
+    if (!points) continue;
+    const entityId = chartEntityId(value);
+    const name = texts.label(value);
+    if (value.kind === "number") {
+      const unit = value.unit ?? "";
+      let chart = history.line.find((item) => item.identifier === unit);
+      if (!chart) {
+        chart = { unit, identifier: unit, data: [] };
+        history.line.push(chart);
+      }
+      chart.data.push({
+        domain: "sensor",
+        entity_id: entityId,
+        name,
+        states: points.map(([time, state]) => ({
+          state: state === null ? "unknown" : String(state),
+          last_changed: time,
+        })),
+      });
+      continue;
+    }
+    history.timeline.push({
+      entity_id: entityId,
+      name,
+      data: points.map(([time, state]) => ({
+        state: state === null ? "unknown" : String(state),
+        state_localize:
+          state === null ? texts.unknown : texts.state(value, String(state)),
+        last_changed: time,
+      })),
+    });
+  }
+  return history;
 }
 
 /**
@@ -197,7 +217,9 @@ export function historyStates(
     }
   }
   for (const entity of history.timeline) {
-    const options = [...new Set(entity.data.map((item) => item.state))];
+    const options = [...new Set(entity.data.map((item) => item.state))].filter(
+      (state) => state !== "unknown",
+    );
     const binary = entity.entity_id.startsWith("binary_sensor.");
     states[entity.entity_id] = {
       entity_id: entity.entity_id,
@@ -217,26 +239,219 @@ interface ContextRequest extends Event {
   callback?: (value: unknown, unsubscribe?: () => void) => void;
 }
 
+/** Key of the section settings in the local storage of the browser. */
+export const CHARTS_KEY = "daikin_heat_pump_control.charts";
+
+interface ChartSettings {
+  open: boolean;
+  /** Chosen values (`<bus>.<key>`); kept while a value is not in the store. */
+  selected: string[];
+}
+
+/** Return the stored section settings; broken entries get the default. */
+export function loadCharts(storage: Storage = localStorage): ChartSettings {
+  let stored: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(CHARTS_KEY) ?? "{}");
+    if (parsed && typeof parsed === "object")
+      stored = parsed as Record<string, unknown>;
+  } catch {
+    // Unreadable: the defaults apply.
+  }
+  return {
+    open: stored.open === true,
+    selected: Array.isArray(stored.selected)
+      ? stored.selected.filter((id): id is string => typeof id === "string")
+      : [],
+  };
+}
+
+function saveCharts(settings: ChartSettings): void {
+  try {
+    localStorage.setItem(CHARTS_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage full or blocked.
+  }
+}
+
 /**
- * Charts of the logged values (trial): a button that opens the section;
- * inside the date range picker and the history charts of Home Assistant,
- * for now with test data.
+ * Charts of the logged values: a button that opens the section; inside the
+ * values of the data store of the debugger to choose from, the date range
+ * picker and the history charts of Home Assistant.
  */
 export class DaikinDebuggerCharts extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
+  /** How the values are named: entity name or key (setting of the debugger). */
+  @property() names: "name" | "key" = "name";
 
-  @state() private open = false;
+  @state() private open = loadCharts().open;
+  @state() private selected = loadCharts().selected;
+  @state() private filter = "";
   @state() private missing?: string[];
-  @state() private end = Date.now();
-  @state() private start = Date.now() - 6 * HOUR;
-  private history: HistoryData = sampleHistory(
-    Date.now(),
-  ) as unknown as HistoryData;
+  @state() private keys?: StoreKeys;
+  @state() private error?: string;
+  /** Chosen time span; without one the whole store, following new lines. */
+  @state() private range?: { start: number; end: number };
+  @state() private history?: HistoryData;
+
+  private unsubscribeKeys?: Promise<UnsubscribeFunc | undefined>;
+  private timer?: ReturnType<typeof setInterval>;
+  private request = 0;
   private readonly stateSubscribers = new Set<(value: unknown) => void>();
+
+  private get language(): string {
+    return bundleLanguage(this.hass?.locale?.language ?? this.hass?.language);
+  }
+
+  private t(key: string): string {
+    return localize(this.language, `charts.${key}`);
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (this.open) this.start();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.stop();
+  }
+
+  protected override updated(changed: PropertyValues): void {
+    if (changed.has("hass") && this.open && !this.unsubscribeKeys) this.start();
+    if (changed.has("names") && changed.get("names") !== undefined)
+      this.rebuild();
+  }
+
+  private save(): void {
+    saveCharts({ open: this.open, selected: this.selected });
+  }
+
+  private start(): void {
+    if (!this.hass || this.unsubscribeKeys) return;
+    if (this.missing === undefined) {
+      void loadHaCharts().then((missing) => {
+        this.missing = missing;
+      });
+    }
+    this.unsubscribeKeys = this.hass.connection
+      .subscribeMessage<StoreKeys>((keys) => this.onKeys(keys), {
+        type: `${DOMAIN}/debug/series/keys`,
+      })
+      .catch((err: unknown) => {
+        this.error = (err as { code?: string })?.code ?? "error";
+        this.unsubscribeKeys = undefined;
+        return undefined;
+      });
+    this.timer = setInterval(() => {
+      if (!this.range) void this.refresh();
+    }, REFRESH_MS);
+  }
+
+  private stop(): void {
+    void this.unsubscribeKeys?.then((unsubscribe) => unsubscribe?.());
+    this.unsubscribeKeys = undefined;
+    clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  private onKeys(keys: StoreKeys): void {
+    this.keys = keys;
+    this.error = undefined;
+    void this.refresh();
+  }
+
+  private toggle(): void {
+    this.open = !this.open;
+    this.save();
+    if (this.open) this.start();
+    else this.stop();
+  }
+
+  /** Chosen values that the store has, in the order of the list. */
+  private get chosen(): StoreValue[] {
+    return (this.keys?.values ?? []).filter((value) =>
+      this.selected.includes(value.id),
+    );
+  }
+
+  private texts(): ValueTexts {
+    const localizeKey = (key: string): string =>
+      (key && this.hass?.localize?.(key)) || "";
+    const busName = (bus: string) => bus.toUpperCase();
+    return {
+      label: (value) =>
+        `${
+          (this.names === "name" && localizeKey(value.name)) || value.key
+        } (${busName(value.bus)})`,
+      state: (value, state) => {
+        if (value.kind === "binary")
+          return (
+            localizeKey(
+              `component.binary_sensor.entity_component._.state.${state}`,
+            ) || state
+          );
+        const key = value.name.endsWith(".name")
+          ? `${value.name.slice(0, -".name".length)}.state.${state}`
+          : "";
+        return localizeKey(key) || state;
+      },
+      unknown: localizeKey("state.default.unknown") || this.t("unknown"),
+    };
+  }
+
+  private lastAnswer?: SeriesAnswer;
+
+  /** Fetch the chosen values for the time span shown. */
+  private async refresh(): Promise<void> {
+    if (!this.hass || !this.open) return;
+    const chosen = this.chosen;
+    if (chosen.length === 0) {
+      this.history = undefined;
+      return;
+    }
+    const request = ++this.request;
+    try {
+      const answer = await this.hass.callWS<SeriesAnswer>({
+        type: `${DOMAIN}/debug/series/get`,
+        ids: chosen.map((value) => value.id),
+        ...(this.range ?? {}),
+        points: Math.max(200, Math.min(2000, Math.round(this.clientWidth))),
+      });
+      if (request !== this.request) return;
+      this.lastAnswer = answer;
+      this.rebuild();
+    } catch (err) {
+      if (request === this.request)
+        this.error = (err as { code?: string })?.code ?? "error";
+    }
+  }
+
+  private rebuild(): void {
+    if (!this.lastAnswer) return;
+    this.history = buildHistory(
+      this.chosen,
+      this.lastAnswer.series,
+      this.texts(),
+    );
+    const states = this.chartStates;
+    for (const subscriber of this.stateSubscribers) subscriber(states);
+  }
+
+  private toggleValue(id: string, checked: boolean): void {
+    this.selected = checked
+      ? [...this.selected.filter((item) => item !== id), id]
+      : this.selected.filter((item) => item !== id);
+    this.save();
+    void this.refresh();
+  }
 
   /** The states of the charts, with the values of the history added. */
   private get chartStates(): Record<string, HassEntity | undefined> {
-    return { ...(this.hass?.states ?? {}), ...historyStates(this.history) };
+    return {
+      ...(this.hass?.states ?? {}),
+      ...(this.history ? historyStates(this.history) : {}),
+    };
   }
 
   /**
@@ -256,58 +471,138 @@ export class DaikinDebuggerCharts extends LitElement {
     }
   }
 
-  private get language(): string {
-    return bundleLanguage(this.hass?.locale?.language ?? this.hass?.language);
+  private get span(): { start: number; end: number } {
+    if (this.range) return this.range;
+    const end = this.keys?.last ?? Date.now();
+    const start = this.keys?.first ?? end - 3600 * 1000;
+    return { start, end: Math.max(end, start + 60 * 1000) };
   }
 
-  private t(key: string): string {
-    return localize(this.language, `charts.${key}`);
+  private renderValues() {
+    const texts = this.texts();
+    const filter = this.filter.trim().toLowerCase();
+    const values = (this.keys?.values ?? []).filter(
+      (value) =>
+        !filter ||
+        texts.label(value).toLowerCase().includes(filter) ||
+        value.id.toLowerCase().includes(filter),
+    );
+    return html`<div class="row">
+        <input
+          class="filter"
+          type="search"
+          .value=${this.filter}
+          placeholder=${this.t("filter")}
+          @input=${(event: Event) => {
+            this.filter = (event.target as HTMLInputElement).value;
+          }}
+        />
+        <button
+          type="button"
+          class="none"
+          ?disabled=${this.chosen.length === 0}
+          @click=${() => {
+            this.selected = [];
+            this.save();
+            void this.refresh();
+          }}
+        >
+          ${this.t("none")}
+        </button>
+        <span class="muted">
+          ${this.t("count")
+            .replace("{chosen}", String(this.chosen.length))
+            .replace("{count}", String(this.keys?.values.length ?? 0))}
+        </span>
+      </div>
+      <div class="values">
+        ${values.map(
+          (value) =>
+            html`<label class="value" title=${value.id}>
+              <input
+                type="checkbox"
+                .checked=${this.selected.includes(value.id)}
+                @change=${(event: Event) =>
+                  this.toggleValue(
+                    value.id,
+                    (event.target as HTMLInputElement).checked,
+                  )}
+              />
+              ${texts.label(value)}
+            </label>`,
+        )}
+      </div>`;
   }
 
-  private async toggle(): Promise<void> {
-    this.open = !this.open;
-    if (this.open && this.missing === undefined) {
-      this.missing = await loadHaCharts();
-    }
-  }
-
-  private renderBody() {
+  private renderCharts() {
     if (this.missing === undefined)
       return html`<p class="note">${this.t("loading")}</p>`;
     if (this.missing.length > 0)
       return html`<p class="note">
         ${this.t("unavailable")} (${this.missing.join(", ")})
       </p>`;
-    return html`<p class="note">${this.t("sample")}</p>
-      <ha-date-range-picker
-        .hass=${this.hass}
-        .startDate=${new Date(this.start)}
-        .endDate=${new Date(this.end)}
-        time-picker
-        @value-changed=${(event: CustomEvent) => {
-          const value = event.detail?.value as
-            { startDate?: Date; endDate?: Date } | undefined;
-          if (value?.startDate) this.start = value.startDate.getTime();
-          if (value?.endDate) this.end = value.endDate.getTime();
-        }}
-      ></ha-date-range-picker>
-      <div
-        class="charts"
-        @context-request=${(event: Event) => this.onContextRequest(event)}
-      >
-        <state-history-charts
+    const span = this.span;
+    return html`<div class="row">
+        <ha-date-range-picker
           .hass=${this.hass}
-          .historyData=${this.history}
-          .startTime=${new Date(this.start)}
-          .endTime=${new Date(this.end)}
-          .clickForMoreInfo=${false}
-          sync-charts
-          @hass-more-info=${(event: Event) => {
-            // the values of the log are no entities: no more-info dialog
-            event.stopPropagation();
+          .startDate=${new Date(span.start)}
+          .endDate=${new Date(span.end)}
+          time-picker
+          @value-changed=${(event: CustomEvent) => {
+            const value = event.detail?.value as
+              { startDate?: Date; endDate?: Date } | undefined;
+            if (!value?.startDate || !value.endDate) return;
+            this.range = {
+              start: value.startDate.getTime(),
+              end: value.endDate.getTime(),
+            };
+            void this.refresh();
           }}
-        ></state-history-charts>
-      </div>`;
+        ></ha-date-range-picker>
+        <button
+          type="button"
+          class="whole"
+          ?disabled=${!this.range}
+          @click=${() => {
+            this.range = undefined;
+            void this.refresh();
+          }}
+        >
+          ${this.t("whole")}
+        </button>
+      </div>
+      ${
+        this.history
+          ? html`<div
+              class="charts"
+              @context-request=${(event: Event) => this.onContextRequest(event)}
+            >
+              <state-history-charts
+                .hass=${this.hass}
+                .historyData=${this.history}
+                .startTime=${new Date(span.start)}
+                .endTime=${new Date(span.end)}
+                .clickForMoreInfo=${false}
+                sync-charts
+                @hass-more-info=${(event: Event) => {
+                  // the values of the log are no entities: no more-info dialog
+                  event.stopPropagation();
+                }}
+              ></state-history-charts>
+            </div>`
+          : html`<p class="note">${this.t("choose")}</p>`
+      }`;
+  }
+
+  private renderBody() {
+    if (this.error)
+      return html`<p class="note">
+        ${this.error === "no_store" ? this.t("no_store") : this.t("error")}
+      </p>`;
+    if (!this.keys) return html`<p class="note">${this.t("loading")}</p>`;
+    if (this.keys.values.length === 0)
+      return html`<p class="note">${this.t("empty")}</p>`;
+    return html`${this.renderValues()} ${this.renderCharts()}`;
   }
 
   protected override render() {
@@ -338,6 +633,11 @@ export class DaikinDebuggerCharts extends LitElement {
       color: var(--primary-color);
       cursor: pointer;
     }
+    button:disabled {
+      color: var(--disabled-text-color, #9e9e9e);
+      cursor: default;
+      opacity: 0.6;
+    }
     fieldset {
       margin: 8px 0 0;
       padding: 8px 12px 12px;
@@ -349,7 +649,40 @@ export class DaikinDebuggerCharts extends LitElement {
       padding: 0 4px;
       color: var(--secondary-text-color);
     }
-    .note {
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+      margin-bottom: 8px;
+    }
+    .filter {
+      font: inherit;
+      padding: 4px 8px;
+      min-width: 200px;
+    }
+    .values {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 2px 16px;
+      max-height: 220px;
+      overflow: auto;
+      margin-bottom: 12px;
+      padding: 4px;
+      border: 1px solid var(--divider-color);
+      border-radius: 4px;
+    }
+    .value {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .note,
+    .muted {
       color: var(--secondary-text-color);
     }
     state-history-charts {

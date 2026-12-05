@@ -211,8 +211,16 @@
   },
   "charts": {
     "title": "Curve",
-    "loading": "Caricamento dei grafici …",
+    "loading": "Caricamento …",
     "unavailable": "I grafici di Home Assistant non sono disponibili.",
-    "sample": "Dati di prova (test): non ancora dal log."
+    "empty": "Ancora nessun valore nei dati.",
+    "no_store": "I dati del debugger non sono disponibili.",
+    "error": "Impossibile caricare i valori.",
+    "choose": "Scegliere i valori per vederne le curve.",
+    "filter": "Filtra valori",
+    "none": "Svuota selezione",
+    "count": "{chosen} di {count} valori scelti",
+    "whole": "Intero periodo",
+    "unknown": "Sconosciuto"
   }
 }

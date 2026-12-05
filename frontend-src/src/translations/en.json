@@ -211,8 +211,16 @@
   },
   "charts": {
     "title": "Charts",
-    "loading": "Loading the charts …",
+    "loading": "Loading …",
     "unavailable": "The charts of Home Assistant are not available.",
-    "sample": "Test data (trial): not from the log yet."
+    "empty": "No values in the data store yet.",
+    "no_store": "The data store of the debugger is not available.",
+    "error": "The values could not be loaded.",
+    "choose": "Choose values to see their charts.",
+    "filter": "Filter values",
+    "none": "Clear selection",
+    "count": "{chosen} of {count} values chosen",
+    "whole": "Whole time span",
+    "unknown": "Unknown"
   }
 }

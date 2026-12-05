@@ -211,8 +211,16 @@
   },
   "charts": {
     "title": "Courbes",
-    "loading": "Chargement des graphiques …",
+    "loading": "Chargement …",
     "unavailable": "Les graphiques de Home Assistant ne sont pas disponibles.",
-    "sample": "Données de test (essai) : pas encore issues du journal."
+    "empty": "Pas encore de valeurs dans les données.",
+    "no_store": "Les données du débogueur ne sont pas disponibles.",
+    "error": "Les valeurs n'ont pas pu être chargées.",
+    "choose": "Choisir des valeurs pour voir leurs courbes.",
+    "filter": "Filtrer les valeurs",
+    "none": "Vider la sélection",
+    "count": "{chosen} sur {count} valeurs choisies",
+    "whole": "Toute la période",
+    "unknown": "Inconnu"
   }
 }

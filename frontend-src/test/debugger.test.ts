@@ -447,6 +447,12 @@ describe("debugger panel", () => {
 
     await click(element, ".clear");
     expect(shownLines(element)).toHaveLength(0);
+    // live: the data store of the integration is emptied as well
+    expect(
+      hass.calls.filter(
+        (call) => call.type === "daikin_heat_pump_control/debug/store/clear",
+      ),
+    ).toHaveLength(1);
     await click(element, ".pause");
     await click(element, ".clear");
     await click(element, ".pause");
@@ -535,8 +541,17 @@ describe("debugger panel", () => {
       device: DEVICE,
       lines: [UART_LINE],
     });
+    const cleared = hass.calls.length;
     await click(element, ".clear");
     expect(shownLines(element)).toHaveLength(0);
+    // an imported log is cleared in the page only
+    expect(
+      hass.calls
+        .slice(cleared)
+        .some(
+          (call) => call.type === "daikin_heat_pump_control/debug/store/clear",
+        ),
+    ).toBe(false);
 
     await choose(new File(["no log"], "bad.json"));
     expect(root(element).querySelector(".note")!.textContent).toContain(

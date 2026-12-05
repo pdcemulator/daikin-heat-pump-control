@@ -533,6 +533,11 @@ export class DaikinDebuggerPanel extends LitElement {
   }
 
   private clear(): void {
+    // Live: the data store of the integration (charts) is emptied as well.
+    if (this.imported === undefined)
+      void this.hass
+        ?.callWS({ type: `${DOMAIN}/debug/store/clear` })
+        .catch(() => undefined);
     this.lines = [];
     if (this.snapshot !== undefined) this.snapshot = [];
     if (this.imported !== undefined)
@@ -697,7 +702,10 @@ export class DaikinDebuggerPanel extends LitElement {
         .hass=${this.hass}
         @recording-finished=${this.loadInfo}
       ></daikin-debugger-recordings>
-      <daikin-debugger-charts .hass=${this.hass}></daikin-debugger-charts>
+      <daikin-debugger-charts
+        .hass=${this.hass}
+        .names=${this.names}
+      ></daikin-debugger-charts>
       ${
         this.dev && this.buses.includes("can")
           ? html`<daikin-debugger-can-send

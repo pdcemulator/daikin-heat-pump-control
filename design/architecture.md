@@ -962,16 +962,25 @@ hängt auch bei 24 h Log nicht.
   - `debug/store/clear` leert den Bestand.
   Ohne Debug-Panel: Fehler `no_store`.
 - Bereich „Kennlinien“ im Debug-Panel (auf- und zuklappbar wie 10.2, Zustand im Browser gemerkt):
-  - Zeitraum: HA-Zeitraum-Wähler (`ha-date-range-picker`), Standard der ganze Bestand.
-  - Liste der Werte des Bestands (Name bzw. Schlüssel wie die Auswahl „Werte“, mit „(CAN)“ /
-    „(UART)“; CAN und UART getrennt), Mehrfachauswahl, Filter; Auswahl im Browser gemerkt. Werte, die
-    verschwinden, fallen aus der Auswahl.
+  - Liste der Werte des Bestands (Abo `debug/series/keys`, nur solange der Bereich offen ist): Name
+    bzw. Schlüssel wie die Auswahl „Werte“ des Debuggers, dahinter „(CAN)“ / „(UART)“ (CAN und UART
+    getrennt), Kästchen zum Wählen, Filterfeld (Name, Schlüssel oder ID), „Auswahl leeren“, Anzahl
+    „x von y Werten gewählt“. Die Auswahl merkt sich der Browser
+    (`daikin_heat_pump_control.charts`, mit dem Zustand auf/zu); gewählte Werte, die der Bestand nicht
+    hat (z. B. nach „Leeren“), bleiben gemerkt, erscheinen aber nicht.
+  - Zeitraum: HA-Zeitraum-Wähler (`ha-date-range-picker`). Ohne Wahl der ganze Bestand (älteste bis
+    neueste Zeile), der mitläuft; eine Wahl hält den Zeitraum fest, „Ganzer Zeitraum“ hebt sie auf.
+  - Abfrage `debug/series/get` für die gewählten Werte, `points` = Breite des Bereichs in Pixeln
+    (200–2000); ohne festen Zeitraum ohne `start`/`end`, alle 10 s neu.
+  - „Leeren“ des Debuggers leert live auch den Bestand (`debug/store/clear`); bei einem
+    importierten Log nur die Liste der Seite (bis Teil 4).
   - Ist der Bereich offen, scrollt die Seite; die Liste behält mindestens die halbe Bildschirmhöhe
     (die Kopfleiste bleibt oben).
   - Diagramm: HA-Verlauf (`state-history-charts`): Text und Ein/Aus als Zeitstreifen, Zahlen als
     Kennlinien, ein Diagramm je Einheit, gemeinsamer Zoom. Das Frontend baut aus der Antwort das
-    Format `HistoryResult` (`line` je Einheit, `timeline` je Wert; übersetzter Zustand über die
-    Entity-Übersetzungen der Integration). Live: neue Punkte alle 10 s.
+    Format `HistoryResult` (`line` je Einheit in der Reihenfolge der Liste, `timeline` je Ein/Aus- und
+    Text-Wert; übersetzter Zustand über die Entity-Übersetzungen der Integration bzw. bei Ein/Aus die
+    von HA, unbekannt als „Unbekannt“). Ohne gewählten Wert ein Hinweis statt des Diagramms.
   - Die Log-Werte sind keine Entities; die HA-Diagramme schlagen den Zustand aber nach (ohne ihn
     zeichnet der Zeitstreifen in der Farbe „nicht verfügbar“, also unsichtbar). Der Bereich
     beantwortet deshalb die Anfrage der Diagramme nach den Zuständen (Lit-Context `states`) selbst:
