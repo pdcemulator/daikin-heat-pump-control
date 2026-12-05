@@ -248,8 +248,8 @@ function saveSelection(selected: string[]): void {
 
 /**
  * Tab "Charts" of the debugger: the values of the data store to choose from
- * (of the shown buses) and their history charts, drawn by Home Assistant,
- * for the time span of the page.
+ * (of all buses) and their history charts, drawn by Home Assistant, for the
+ * time span of the page.
  */
 export class DaikinDebuggerCharts extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
@@ -259,8 +259,6 @@ export class DaikinDebuggerCharts extends LitElement {
   @property({ attribute: false }) store?: StoreState;
   /** Time span of the page. */
   @property({ attribute: false }) range?: TimeRange;
-  /** Buses shown (filter of the page). */
-  @property({ attribute: false }) buses: string[] = ["can", "uart"];
 
   @state() private selected = loadSelection();
   /** The open value list. */
@@ -310,15 +308,13 @@ export class DaikinDebuggerCharts extends LitElement {
     this.refreshIfNeeded();
   }
 
-  /** Chosen values that the store has on the shown buses, in list order. */
+  /** Chosen values that the store has, in list order. */
   private get chosen(): StoreValue[] {
     return this.shownValues.filter((value) => this.selected.includes(value.id));
   }
 
   private get shownValues(): StoreValue[] {
-    return (this.store?.values ?? []).filter((value) =>
-      this.buses.includes(value.bus),
-    );
+    return this.store?.values ?? [];
   }
 
   /** What to ask for the time span: the newest part, the whole or a fixed one. */

@@ -3211,7 +3211,7 @@ function sn(e) {
 }
 var Y = class extends D {
 	constructor(...e) {
-		super(...e), this.names = "name", this.buses = ["can", "uart"], this.selected = on(), this.filters = {}, this.request = 0, this.askedAt = 0, this.stateSubscribers = /* @__PURE__ */ new Set(), this.onPointerDown = (e) => {
+		super(...e), this.names = "name", this.selected = on(), this.filters = {}, this.request = 0, this.askedAt = 0, this.stateSubscribers = /* @__PURE__ */ new Set(), this.onPointerDown = (e) => {
 			if (!this.openGroup) return;
 			let t = this.shadowRoot?.querySelector(`.combo.${this.openGroup}`);
 			t && !e.composedPath().includes(t) && (this.openGroup = void 0);
@@ -3238,7 +3238,7 @@ var Y = class extends D {
 		return this.shownValues.filter((e) => this.selected.includes(e.id));
 	}
 	get shownValues() {
-		return (this.store?.values ?? []).filter((e) => this.buses.includes(e.bus));
+		return this.store?.values ?? [];
 	}
 	spanRequest() {
 		let e = this.range;
@@ -3543,7 +3543,7 @@ var Y = class extends D {
   `;
 	}
 };
-M([O({ attribute: !1 })], Y.prototype, "hass", void 0), M([O()], Y.prototype, "names", void 0), M([O({ attribute: !1 })], Y.prototype, "store", void 0), M([O({ attribute: !1 })], Y.prototype, "range", void 0), M([O({ attribute: !1 })], Y.prototype, "buses", void 0), M([k()], Y.prototype, "selected", void 0), M([k()], Y.prototype, "openGroup", void 0), M([k()], Y.prototype, "filters", void 0), M([k()], Y.prototype, "missing", void 0), M([k()], Y.prototype, "error", void 0), M([k()], Y.prototype, "history", void 0), M([k()], Y.prototype, "answer", void 0);
+M([O({ attribute: !1 })], Y.prototype, "hass", void 0), M([O()], Y.prototype, "names", void 0), M([O({ attribute: !1 })], Y.prototype, "store", void 0), M([O({ attribute: !1 })], Y.prototype, "range", void 0), M([k()], Y.prototype, "selected", void 0), M([k()], Y.prototype, "openGroup", void 0), M([k()], Y.prototype, "filters", void 0), M([k()], Y.prototype, "missing", void 0), M([k()], Y.prototype, "error", void 0), M([k()], Y.prototype, "history", void 0), M([k()], Y.prototype, "answer", void 0);
 // src/debugger.ts
 var cn = (e, t = 2) => String(e).padStart(t, "0");
 function ln(e) {
@@ -4029,19 +4029,19 @@ var X = class extends D {
 	}
 	renderFilters() {
 		return S`<div class="row filters">
-      ${this.checkbox("can")} ${this.checkbox("uart")}
-      ${this.tab === "log" ? S`<input
-              class="filter"
-              type="search"
-              .value=${this.filter}
-              placeholder=${this.t("filter")}
-              @input=${(e) => {
+      ${this.tab === "log" ? S`${this.checkbox("can")} ${this.checkbox("uart")}
+              <input
+                class="filter"
+                type="search"
+                .value=${this.filter}
+                placeholder=${this.t("filter")}
+                @input=${(e) => {
 			let t = e.target.value;
 			clearTimeout(this.filterTimer), this.filterTimer = setTimeout(() => {
 				this.filter = t;
 			}, 300);
 		}}
-            />` : w}
+              />` : w}
       <label>
         ${this.t("names")}
         <select
@@ -4136,7 +4136,6 @@ var X = class extends D {
                         .names=${this.names}
                         .store=${e}
                         .range=${this.range}
-                        .buses=${this.shownBuses}
                       ></daikin-debugger-charts>`}
               </div>` : w}
         <daikin-debugger-recordings

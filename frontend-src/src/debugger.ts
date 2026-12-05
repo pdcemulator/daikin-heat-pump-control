@@ -990,22 +990,22 @@ export class DaikinDebuggerPanel extends LitElement {
 
   private renderFilters() {
     return html`<div class="row filters">
-      ${this.checkbox("can")} ${this.checkbox("uart")}
       ${
         this.tab === "log"
-          ? html`<input
-              class="filter"
-              type="search"
-              .value=${this.filter}
-              placeholder=${this.t("filter")}
-              @input=${(event: Event) => {
-                const value = (event.target as HTMLInputElement).value;
-                clearTimeout(this.filterTimer);
-                this.filterTimer = setTimeout(() => {
-                  this.filter = value;
-                }, 300);
-              }}
-            />`
+          ? html`${this.checkbox("can")} ${this.checkbox("uart")}
+              <input
+                class="filter"
+                type="search"
+                .value=${this.filter}
+                placeholder=${this.t("filter")}
+                @input=${(event: Event) => {
+                  const value = (event.target as HTMLInputElement).value;
+                  clearTimeout(this.filterTimer);
+                  this.filterTimer = setTimeout(() => {
+                    this.filter = value;
+                  }, 300);
+                }}
+              />`
           : nothing
       }
       <label>
@@ -1146,7 +1146,6 @@ export class DaikinDebuggerPanel extends LitElement {
                         .names=${this.names}
                         .store=${store}
                         .range=${this.range}
-                        .buses=${this.shownBuses}
                       ></daikin-debugger-charts>`
                 }
               </div>`

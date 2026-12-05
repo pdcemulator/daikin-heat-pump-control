@@ -308,7 +308,7 @@ describe("charts tab", () => {
     await update(element);
   }
 
-  it("lists the values of the shown buses and draws the chosen ones", async () => {
+  it("lists the values of all buses and draws the chosen ones", async () => {
     const { element, hass } = await tab({}, ["can.tv", "gone"]);
     // closed lists; the chosen values as chips
     expect(root(element).querySelector(".panel")).toBeNull();
@@ -344,16 +344,9 @@ describe("charts tab", () => {
     ).historyData;
     expect(history.timeline[0]!.data[0]!.state_localize).toBe("Heizen");
 
-    // only the shown buses
-    element.buses = ["uart"];
-    await update(element);
-    expect(labels(element)).toEqual(["Vorlauf (UART)"]);
-    expect(chips(element)).toEqual([]);
     expect(
       root(element).querySelector(".chosen .muted")?.textContent,
-    ).toContain("0 of 1");
-    element.buses = ["can", "uart"];
-    await update(element);
+    ).toContain("2 of 4");
 
     // keys instead of names
     element.names = "key";
@@ -474,7 +467,7 @@ describe("charts tab", () => {
     );
 
     // a list without values is locked
-    element.buses = ["uart"];
+    element.store = { ...STORE, values: [TV_UART, VALVES] };
     await update(element);
     expect(
       root(element).querySelector<HTMLButtonElement>(

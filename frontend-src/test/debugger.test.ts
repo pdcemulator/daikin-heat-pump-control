@@ -658,10 +658,13 @@ describe("debugger panel", () => {
     await click(element, ".tab-charts");
     const charts = root(element).querySelector(
       "daikin-debugger-charts",
-    ) as HTMLElement & { store?: StoreState; buses?: string[] };
+    ) as HTMLElement & { store?: StoreState };
     expect(charts).not.toBeNull();
     expect(charts.store?.lines).toBe(300);
-    expect(charts.buses).toEqual(["can", "uart"]);
+    // the bus filter of the log does not apply to the charts
+    expect(root(element).querySelector(".bus-can")).toBeNull();
+    expect(root(element).querySelector(".bus-uart")).toBeNull();
+    expect(charts).not.toHaveProperty("buses");
     expect(root(element).querySelector(".list")).toBeNull();
     expect(loadSettings().tab).toBe("charts");
   });

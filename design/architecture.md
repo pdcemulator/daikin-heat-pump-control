@@ -781,7 +781,7 @@ Nutzers, als Log und als Kennlinien.
   2. Zeitraum: Filter der Ansicht auf den Bestand, gemeinsam für beide Reiter (10.4).
   3. Reiter „Log“ und „Kennlinien“ (gewählter Reiter im Browser gemerkt).
   4. „Langzeitaufzeichnungen“ (Ablage, 10.2) und „CAN-Nachricht senden“ (10.3), aufklappbar.
-- Reiter Log: Checkboxen CAN und UART (reine Anzeigefilter für Log und Kennlinien; ein Bus, der
+- Reiter Log: Checkboxen CAN und UART (reine Anzeigefilter des Logs; ein Bus, der
   nicht eingerichtet ist und im Bestand fehlt, ist gesperrt), Textfilter (findet auch Schlüssel und
   Frames; sucht im Backend), Auswahl „Werte“ (Name oder Schlüssel), „Neueste zuerst“ (Standard an),
   „Kopieren“ (Kopf und die geladenen Zeilen in der Reihenfolge der Liste), die Liste (10.4).
@@ -1020,7 +1020,7 @@ Reiter Log:
 
 Reiter Kennlinien:
 
-- Auswahl der Werte des Bestands (aus `debug/store/subscribe`, gefiltert nach CAN/UART) über vier
+- Auswahl der Werte des Bestands (aus `debug/store/subscribe`, alle Busse) über vier
   Klapplisten nebeneinander: „Dashboard“, „Messwerte“, „Einstellungen“, „Ausstattung“, jede mit
   „n/m“ (gewählt / Werte). Ein Klick öffnet die Liste darunter (eine zur Zeit): Filterfeld (Fokus
   beim Öffnen, sucht im angezeigten Text und in `<bus>.<key>`), darunter Kästchen. Schließen per
@@ -1044,6 +1044,8 @@ Reiter Kennlinien:
     daneben „Auswahl leeren“ und „x von y Werten gewählt“.
   - Die Auswahl merkt sich der Browser (`daikin_heat_pump_control.charts`); gewählte Werte, die der
     Bestand nicht hat, bleiben gemerkt, erscheinen aber nicht.
+- Die Checkboxen CAN/UART des Logs gibt es hier nicht: die Kennlinien zeigen immer alle
+  gewählten Werte; der Bus steht im Namen.
 - Abfrage `debug/series/get` für den Zeitraum, `points` = Breite in Pixeln (200–2000); solange der
   Zeitraum folgt, alle 10 s neu.
 - Diagramm: HA-Verlauf (`state-history-charts`): Text und Ein/Aus als Zeitstreifen, Zahlen als
