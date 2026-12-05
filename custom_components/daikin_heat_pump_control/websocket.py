@@ -15,6 +15,7 @@ from .const import DOMAIN, Bus
 from .coordinator import answer_values
 from .dashboard import dashboard_entities, info_rows
 from .debug import Line, bus_log, dev_instance
+from .debug_store import MAX_LINES_PAGE, MAX_POINTS, DebugStore
 from .device import device_info, master_status
 from .panel import APPEARANCE_SCHEMA
 from .recording import MINUTES, RecordingError, Recordings
@@ -40,6 +41,10 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_recording_stop)
     websocket_api.async_register_command(hass, ws_recording_delete)
     websocket_api.async_register_command(hass, ws_can_send)
+    websocket_api.async_register_command(hass, ws_series_keys)
+    websocket_api.async_register_command(hass, ws_series_get)
+    websocket_api.async_register_command(hass, ws_store_lines)
+    websocket_api.async_register_command(hass, ws_store_clear)
 
 
 def _loaded_entry(
@@ -368,3 +373,109 @@ async def ws_can_send(
             },
         },
     )
+
+
+ERR_NO_STORE: Final = "no_store"
+
+
+def _debug_store(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg_id: int
+) -> DebugStore | None:
+    """Return the data store of the debug panel, or send an error."""
+    if (entry := _loaded_entry(hass, connection, msg_id)) is None:
+        return None
+    if (store := entry.runtime_data.debug_store) is None:
+        connection.send_error(msg_id, ERR_NO_STORE, "The debug panel is switched off")
+    return store
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {probatio.Required("type"): f"{DOMAIN}/debug/series/keys"}
+)
+@callback
+def ws_series_keys(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the values of the data store now and whenever they change."""
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+
+    @callback
+    def _keys(keys: dict[str, Any]) -> None:
+        connection.send_event(msg["id"], keys)
+
+    connection.subscriptions[msg["id"]] = store.async_subscribe(_keys)
+    connection.send_result(msg["id"])
+    _keys(store.keys())
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/series/get",
+        probatio.Required("ids"): [str],
+        probatio.Optional("start"): int,
+        probatio.Optional("end"): int,
+        probatio.Optional("points"): probatio.All(
+            int, probatio.Range(min=4, max=MAX_POINTS)
+        ),
+    }
+)
+@callback
+def ws_series_get(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the changes of values in a time span, numbers thinned."""
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+    kwargs = {key: msg[key] for key in ("start", "end", "points") if key in msg}
+    connection.send_result(msg["id"], store.series(msg["ids"], **kwargs))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/debug/lines",
+        probatio.Optional("before"): int,
+        probatio.Optional("after"): int,
+        probatio.Optional("limit"): probatio.All(
+            int, probatio.Range(min=1, max=MAX_LINES_PAGE)
+        ),
+        probatio.Optional("text"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_store_lines(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send a page of the lines of the data store, oldest first."""
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+    kwargs = {
+        key: msg[key] for key in ("before", "after", "limit", "text") if key in msg
+    }
+    connection.send_result(msg["id"], await store.async_lines(**kwargs))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {probatio.Required("type"): f"{DOMAIN}/debug/store/clear"}
+)
+@websocket_api.async_response
+async def ws_store_clear(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Empty the data store of the debug panel."""
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+    await store.async_clear()
+    connection.send_result(msg["id"])

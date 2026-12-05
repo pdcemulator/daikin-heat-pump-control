@@ -326,6 +326,9 @@ class Recordings:
             raise RecordingError("active")
         part = self._part(recording_id)
         await self.hass.async_add_executor_job(self._create, part)
+        # the data store of the debug panel shows the recording from its start
+        if (store := self.entry.runtime_data.debug_store) is not None:
+            await store.async_clear()
         buses = sorted(bus.value for bus in self.entry.runtime_data.channels)
         item: dict[str, Any] = {
             "id": recording_id,

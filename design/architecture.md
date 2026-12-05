@@ -922,7 +922,11 @@ hängt auch bei 24 h Log nicht.
 - Ein Datenbestand in der Integration (nicht im Browser), für alle offenen Seiten gleich. Er füllt
   sich, solange das Debug-Panel eingeschaltet ist (`show_debug_panel`), auch ohne offene Seite (das
   ändert 10.1: die Integration erzeugt die Zeilen dann immer). Live reicht er 24 h zurück (älteres
-  fällt gleitend weg).
+  fällt stündlich weg, in ganzen Blöcken des Index zu 1000 Zeilen). `debug_store.py`, `DebugStore`
+  je Eintrag (`runtime_data.debug_store`, None bei ausgeschaltetem Debug-Panel).
+- Datei `<config>/daikin_heat_pump_control/debug/lines.jsonl`: neue Zeilen alle 10 s angehängt; nach
+  Neustart oder Neuladen liest der Bestand sie zurück (Zeilen älter als 24 h und unlesbare fallen
+  dabei aus der Datei). Ausschalten des Debug-Panels und Entfernen des Eintrags löschen sie.
 - Ersetzen statt mischen (eine Quelle zur Zeit):
   - Import: die Datei wird ins Backend hochgeladen (HTTP, nur Admins; WebSocket-Nachrichten sind zu
     klein für 24-h-Dateien) und ersetzt den Bestand. Solange ein Import gezeigt wird, kommen keine
@@ -933,22 +937,30 @@ hängt auch bei 24 h Log nicht.
   Kopf (Gerät, 6.2.1) und Quelle (`live` | `import` mit Dateiname | `recording`) gehören zum Bestand.
 - Inhalt:
   - Werte-Verlauf je Wert und Bus (`<bus>.<key>`): nur Änderungen (Zeit, Wert), vollständig. Art aus
-    dem Text des Werts: Zahl mit Einheit, Ein/Aus (`on`/`off`) oder Text (Zustandsschlüssel). Live
-    und Import gleich, weil beide nur die Zeilen haben.
+    dem Text des Werts: Zahl mit Einheit (`30.0 °C`, `5757 h`, `-2`), Ein/Aus (`on`/`off`) oder Text
+    (Zustandsschlüssel, Softwarestand); „—“ ist unbekannt (Lücke). Die Art legt der erste bekannte
+    Wert fest; ein Wert anderer Art gilt als unbekannt. Live und Import gleich, weil beide nur die
+    Zeilen haben.
   - Rohzeilen für die Liste: ohne Begrenzung in einer Datei der Integration (eine JSON-Zeile je
     Log-Zeile, im Speicherordner der Integration), nicht im Arbeitsspeicher (24 h sind ~680 000
     Zeilen, als Python-Objekte 0,5–1 GB); Live ebenfalls gleitend 24 h. Ersetzen tauscht, Leeren
     löscht die Datei. Der Werte-Verlauf (nur Änderungen, wenige MB) bleibt im Arbeitsspeicher und
     wird beim Ersetzen aus der neuen Quelle aufgebaut.
 - WebSocket (nur Admins):
-  - `debug/series/keys` → Quelle, Zeitraum des Bestands, je Wert `id` (`<bus>.<key>`), `bus`, `key`,
-    `name` (Übersetzungsschlüssel wie in den Zeilen), `kind` (`number` | `binary` | `text`), `unit`;
-    abonnierbar: Änderungen der Liste (neue Werte, Leeren, Ersetzen) kommen als Ereignis.
-  - `debug/series/get` mit `ids`, `start`, `end`, `points` (Standard 1000) → je Wert die Punkte im
-    Zeitraum, dazu der Wert davor (Anfangszustand). Zahlen ausgedünnt auf höchstens `points` je
-    Wert: je Zeitabschnitt erster, kleinster, größter und letzter Wert (Spitzen bleiben); Ein/Aus
-    und Text vollständig als Wechsel (Zeitstreifen).
-  - `debug/lines` mit Zeitraum bzw. Seite und Filter → Rohzeilen seitenweise aus der Datei.
+  - `debug/series/keys` (Abo) → `source`, `first`/`last` (Zeit der ältesten/neuesten Zeile), `lines`
+    und `values`: je Wert `id` (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel wie in
+    den Zeilen), `kind` (`number` | `binary` | `text`), `unit`; neu beim Abonnieren und, höchstens
+    einmal je Sekunde, wenn neue Werte auftauchen oder der Bestand geleert wird.
+  - `debug/series/get` mit `ids`, `start`, `end` (ms; Standard der ganze Bestand), `points`
+    (4–10 000, Standard 1000) → `start`, `end`, `series`: je bekanntem Wert `[[Zeit, Wert], …]`,
+    zuerst der zu `start` geltende Wert (bei `start`). Zahlen ausgedünnt: ab mehr als `points`
+    Wechseln je Zeitabschnitt (`points`/4 Abschnitte) erster, kleinster, größter und letzter Wert
+    und eine Lücke (`null`), wenn eine darin liegt; Ein/Aus und Text vollständig.
+  - `debug/lines` mit `before` bzw. `after` (ms), `limit` (1–1000, Standard 1000), `text` → `lines`
+    (älteste zuerst; ohne `after` die neuesten vor `before`), `more_before`, `more_after`. `text`
+    behält die Zeilen, deren JSON den Text enthält (Groß/Klein egal).
+  - `debug/store/clear` leert den Bestand.
+  Ohne Debug-Panel: Fehler `no_store`.
 - Bereich „Kennlinien“ im Debug-Panel (auf- und zuklappbar wie 10.2, Zustand im Browser gemerkt):
   - Zeitraum: HA-Zeitraum-Wähler (`ha-date-range-picker`), Standard der ganze Bestand.
   - Liste der Werte des Bestands (Name bzw. Schlüssel wie die Auswahl „Werte“, mit „(CAN)“ /

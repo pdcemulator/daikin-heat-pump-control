@@ -24,6 +24,7 @@ from .const import (
     CONF_NODES,
     CONF_NOISE_PSK,
     CONF_OUTDOOR_UNIT,
+    CONF_SHOW_DEBUG_PANEL,
     CONF_UART_DETECTED_PROTOCOL,
     CONF_UART_PROTOCOL,
     DEFAULT_PORT,
@@ -38,6 +39,7 @@ from .coordinator import (
     polling_intervals,
 )
 from .debug import bus_log
+from .debug_store import DebugStore
 from .entity import (
     async_register_devices,
     async_update_bridge_device,
@@ -176,11 +178,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
     recordings = Recordings(hass, entry)
     await recordings.async_load()
     entry.runtime_data.recordings = recordings
+    debug_store = DebugStore(hass, entry)
+    if entry.options.get(CONF_SHOW_DEBUG_PANEL, False):
+        await debug_store.async_start()
+        entry.runtime_data.debug_store = debug_store
+    else:
+        await debug_store.async_remove()
     _async_update_devices(hass, entry)
     _async_remove_stale_issues(hass, entry)
 
     async def _async_on_hass_stop(_event: Event) -> None:
         await recordings.async_stop(RESTART)
+        if entry.runtime_data.debug_store is not None:
+            await entry.runtime_data.debug_store.async_stop()
         await _async_stop_nodes(nodes)
 
     entry.async_on_unload(
@@ -327,6 +337,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> b
     """Unload a config entry."""
     if (recordings := entry.runtime_data.recordings) is not None:
         await recordings.async_stop(RESTART)
+    if (debug_store := entry.runtime_data.debug_store) is not None:
+        await debug_store.async_stop()
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await _async_stop_nodes(entry.runtime_data.nodes)
@@ -340,6 +352,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> N
     await MigrationStorage(hass, entry.entry_id).async_remove()
     await SurveyStorage(hass, entry.entry_id).async_remove()
     await Recordings(hass, entry).async_remove()
+    await DebugStore(hass, entry).async_remove()
 
 
 async def async_remove_config_entry_device(
