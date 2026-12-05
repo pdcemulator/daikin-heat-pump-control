@@ -14,7 +14,7 @@ from .can.protocol import OWN_ID, ReadRequestError, parse_read_request
 from .const import DOMAIN, Bus
 from .coordinator import answer_values
 from .dashboard import dashboard_entities, info_rows
-from .debug import Line, bus_log, dev_instance
+from .debug import Line, dev_instance
 from .debug_store import (
     MAX_LINES_PAGE,
     MAX_POINTS,
@@ -42,13 +42,11 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe_master)
     websocket_api.async_register_command(hass, ws_claim_master)
     websocket_api.async_register_command(hass, ws_debug_info)
-    websocket_api.async_register_command(hass, ws_debug_subscribe)
     websocket_api.async_register_command(hass, ws_recordings_subscribe)
     websocket_api.async_register_command(hass, ws_recording_start)
     websocket_api.async_register_command(hass, ws_recording_stop)
     websocket_api.async_register_command(hass, ws_recording_delete)
     websocket_api.async_register_command(hass, ws_can_send)
-    websocket_api.async_register_command(hass, ws_series_keys)
     websocket_api.async_register_command(hass, ws_store_subscribe)
     websocket_api.async_register_command(hass, ws_store_record)
     websocket_api.async_register_command(hass, ws_store_save)
@@ -201,31 +199,6 @@ async def ws_debug_info(
             "dev": dev_instance(),
         },
     )
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        probatio.Required("type"): f"{DOMAIN}/debug/subscribe",
-        probatio.Required("buses"): [probatio.In([bus.value for bus in Bus])],
-    }
-)
-@callback
-def ws_debug_subscribe(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict[str, Any],
-) -> None:
-    """Send the log lines of the buses while the subscription lasts."""
-
-    @callback
-    def _lines(lines: list[Line]) -> None:
-        connection.send_event(msg["id"], {"lines": lines})
-
-    connection.subscriptions[msg["id"]] = bus_log(hass).async_subscribe(
-        {Bus(bus) for bus in msg["buses"]}, _lines
-    )
-    connection.send_result(msg["id"])
 
 
 def _recordings(
@@ -403,29 +376,6 @@ def _debug_store(
 
 @websocket_api.require_admin
 @websocket_api.websocket_command(
-    {probatio.Required("type"): f"{DOMAIN}/debug/series/keys"}
-)
-@callback
-def ws_series_keys(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict[str, Any],
-) -> None:
-    """Send the values of the data store now and whenever they change."""
-    if (store := _debug_store(hass, connection, msg["id"])) is None:
-        return
-
-    @callback
-    def _keys(keys: dict[str, Any]) -> None:
-        connection.send_event(msg["id"], keys)
-
-    connection.subscriptions[msg["id"]] = store.async_subscribe(_keys)
-    connection.send_result(msg["id"])
-    _keys(store.keys())
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
     {
         probatio.Required("type"): f"{DOMAIN}/debug/series/get",
         probatio.Required("ids"): [str],
@@ -537,7 +487,16 @@ def ws_store_subscribe(
     msg: dict[str, Any],
 ) -> None:
     """Send the state of the data store now and whenever it changes."""
-    ws_series_keys(hass, connection, msg)
+    if (store := _debug_store(hass, connection, msg["id"])) is None:
+        return
+
+    @callback
+    def _state(state: dict[str, Any]) -> None:
+        connection.send_event(msg["id"], state)
+
+    connection.subscriptions[msg["id"]] = store.async_subscribe(_state)
+    connection.send_result(msg["id"])
+    _state(store.keys())
 
 
 @websocket_api.require_admin

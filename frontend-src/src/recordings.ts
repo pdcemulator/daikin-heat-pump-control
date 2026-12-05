@@ -53,7 +53,14 @@ export interface RecordingItem {
   buses: string[];
   lines: number;
   ended: string | null;
-  reason: "done" | "complete" | "stopped" | "restart" | "interrupted" | null;
+  reason:
+    | "done"
+    | "complete"
+    | "stopped"
+    | "restart"
+    | "interrupted"
+    | "saved"
+    | null;
   size: number | null;
   until_complete?: boolean;
   goals?: RecordingGoals;
@@ -163,6 +170,8 @@ export function formatSize(bytes: number | null): string {
  */
 export class DaikinDebuggerRecordings extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
+  /** Id of the recording loaded into the data store of the debugger. */
+  @property({ attribute: false }) loaded?: string;
 
   @state() private open = loadSection().open;
   @state() private minutes: RecordingMinutes = loadSection().minutes;
@@ -272,7 +281,7 @@ export class DaikinDebuggerRecordings extends LitElement {
     }
   }
 
-  /** Load a recording into the data store of the debugger (charts). */
+  /** Load a recording into the data store of the debugger (log and charts). */
   private async load(item: RecordingItem): Promise<void> {
     if (!this.hass) return;
     this.error = undefined;
@@ -283,11 +292,7 @@ export class DaikinDebuggerRecordings extends LitElement {
       });
     } catch {
       this.error = this.t("load_error");
-      return;
     }
-    this.dispatchEvent(
-      new CustomEvent("store-loaded", { bubbles: true, composed: true }),
-    );
   }
 
   private async delete(item: RecordingItem): Promise<void> {
@@ -445,7 +450,7 @@ export class DaikinDebuggerRecordings extends LitElement {
                 ${active ? this.renderActive(active) : nothing}
                 ${items.map(
                   (item) =>
-                    html`<tr>
+                    html`<tr class=${item.id === this.loaded ? "loaded" : ""}>
                       <td>${this.time(item.started)}</td>
                       <td>
                         ${
@@ -467,9 +472,14 @@ export class DaikinDebuggerRecordings extends LitElement {
                           type="button"
                           class="load"
                           title=${this.t("load_title")}
+                          ?disabled=${item.id === this.loaded}
                           @click=${() => this.load(item)}
                         >
-                          ${this.t("load")}
+                          ${
+                            item.id === this.loaded
+                              ? this.t("loaded")
+                              : this.t("load")
+                          }
                         </button>
                         <button
                           type="button"
@@ -653,6 +663,9 @@ export class DaikinDebuggerRecordings extends LitElement {
     td.actions {
       display: flex;
       gap: 8px;
+    }
+    tr.loaded td {
+      background: rgba(3, 169, 244, 0.08);
     }
   `;
 }

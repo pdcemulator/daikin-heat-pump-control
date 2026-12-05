@@ -1,8 +1,9 @@
-import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { LitElement, css, html, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 
 import { bundleLanguage, localize } from "./localize";
-import type { HassEntity, HomeAssistant, UnsubscribeFunc } from "./types";
+import type { StoreState, StoreValue, TimeRange } from "./store";
+import type { HassEntity, HomeAssistant } from "./types";
 import { DOMAIN } from "./view";
 
 /** Elements of the Home Assistant frontend that draw the charts. */
@@ -70,67 +71,6 @@ export async function loadHaCharts(
     console.warn("Daikin debugger: loading the charts failed", err);
   }
   return missingChartElements();
-}
-
-/** Time between two reloads of the shown values while they follow the store. */
-export const REFRESH_MS = 10000;
-
-const MINUTE = 60 * 1000;
-/** Lengths of the time span to choose (ms); undefined: the whole store. */
-export const SPANS: (number | undefined)[] = [
-  undefined,
-  5 * MINUTE,
-  15 * MINUTE,
-  30 * MINUTE,
-  60 * MINUTE,
-  120 * MINUTE,
-  300 * MINUTE,
-  720 * MINUTE,
-  1440 * MINUTE,
-];
-
-/** Short text of a span: "5 min", "2 h". */
-export function spanText(span: number): string {
-  return span < 60 * MINUTE
-    ? `${span / MINUTE} min`
-    : `${span / (60 * MINUTE)} h`;
-}
-
-/** Start time of a recording from its id, e.g. `20261201T171915Z`. */
-export function recordingTime(id: string): Date | undefined {
-  const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(id);
-  if (!match) return undefined;
-  const [y = 0, mo = 1, d = 1, h = 0, mi = 0, s = 0] = match
-    .slice(1)
-    .map(Number);
-  return new Date(Date.UTC(y, mo - 1, d, h, mi, s));
-}
-
-/** Kind of a logged value (WebSocket `debug/series/keys`). */
-export type ValueKind = "number" | "binary" | "text";
-
-/** A value of the data store of the debugger. */
-export interface StoreValue {
-  /** `<bus>.<key>` */
-  id: string;
-  bus: string;
-  key: string;
-  /** Translation key of the entity name, empty without an entity. */
-  name: string;
-  kind: ValueKind;
-  unit: string | null;
-}
-
-/** Answer of `debug/series/keys`. */
-export interface StoreKeys {
-  /** `live`, `recording` or `import` */
-  source: string;
-  /** Id of the loaded recording or file name of the imported log. */
-  name?: string | null;
-  first: number | null;
-  last: number | null;
-  lines: number;
-  values: StoreValue[];
 }
 
 export type Point = [number, number | string | null];
@@ -272,68 +212,59 @@ interface ContextRequest extends Event {
   callback?: (value: unknown, unsubscribe?: () => void) => void;
 }
 
-/** Key of the section settings in the local storage of the browser. */
+/** Time between two reloads of the shown values while they follow the store. */
+export const REFRESH_MS = 10000;
+
+/** Key of the chosen values in the local storage of the browser. */
 export const CHARTS_KEY = "daikin_heat_pump_control.charts";
 
-interface ChartSettings {
-  open: boolean;
-  /** Chosen values (`<bus>.<key>`); kept while a value is not in the store. */
-  selected: string[];
-}
-
-/** Return the stored section settings; broken entries get the default. */
-export function loadCharts(storage: Storage = localStorage): ChartSettings {
-  let stored: Record<string, unknown> = {};
+/** Return the chosen values (`<bus>.<key>`); broken entries give none. */
+export function loadSelection(storage: Storage = localStorage): string[] {
   try {
     const parsed: unknown = JSON.parse(storage.getItem(CHARTS_KEY) ?? "{}");
-    if (parsed && typeof parsed === "object")
-      stored = parsed as Record<string, unknown>;
+    const selected = (parsed as { selected?: unknown } | null)?.selected;
+    return Array.isArray(selected)
+      ? selected.filter((id): id is string => typeof id === "string")
+      : [];
   } catch {
-    // Unreadable: the defaults apply.
+    return [];
   }
-  return {
-    open: stored.open === true,
-    selected: Array.isArray(stored.selected)
-      ? stored.selected.filter((id): id is string => typeof id === "string")
-      : [],
-  };
 }
 
-function saveCharts(settings: ChartSettings): void {
+function saveSelection(selected: string[]): void {
   try {
-    localStorage.setItem(CHARTS_KEY, JSON.stringify(settings));
+    localStorage.setItem(CHARTS_KEY, JSON.stringify({ selected }));
   } catch {
     // Storage full or blocked.
   }
 }
 
 /**
- * Charts of the logged values: a button that opens the section; inside the
- * values of the data store of the debugger to choose from, the time span
- * (whole store or the newest minutes and hours, paged) and the history charts
- * of Home Assistant.
+ * Tab "Charts" of the debugger: the values of the data store to choose from
+ * (of the shown buses) and their history charts, drawn by Home Assistant,
+ * for the time span of the page.
  */
 export class DaikinDebuggerCharts extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   /** How the values are named: entity name or key (setting of the debugger). */
   @property() names: "name" | "key" = "name";
+  /** State of the data store. */
+  @property({ attribute: false }) store?: StoreState;
+  /** Time span of the page. */
+  @property({ attribute: false }) range?: TimeRange;
+  /** Buses shown (filter of the page). */
+  @property({ attribute: false }) buses: string[] = ["can", "uart"];
 
-  @state() private open = loadCharts().open;
-  @state() private selected = loadCharts().selected;
+  @state() private selected = loadSelection();
   @state() private filter = "";
   @state() private missing?: string[];
-  @state() private keys?: StoreKeys;
   @state() private error?: string;
-  /** Length of the time span shown (ms); undefined: the whole store. */
-  @state() private span?: number;
-  /** End of the time span; undefined: the newest line (follows the store). */
-  @state() private end?: number;
   @state() private history?: HistoryData;
-  @state() private lastAnswer?: SeriesAnswer;
+  @state() private answer?: SeriesAnswer;
 
-  private unsubscribeKeys?: Promise<UnsubscribeFunc | undefined>;
-  private timer?: ReturnType<typeof setInterval>;
   private request = 0;
+  private asked?: string;
+  private askedAt = 0;
   private readonly stateSubscribers = new Set<(value: unknown) => void>();
 
   private get language(): string {
@@ -346,81 +277,69 @@ export class DaikinDebuggerCharts extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    if (this.open) this.start();
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.stop();
-  }
-
-  protected override updated(changed: PropertyValues): void {
-    if (changed.has("hass") && this.open && !this.unsubscribeKeys) this.start();
-    if (changed.has("names") && changed.get("names") !== undefined)
-      this.rebuild();
-  }
-
-  private save(): void {
-    saveCharts({ open: this.open, selected: this.selected });
-  }
-
-  private start(): void {
-    if (!this.hass || this.unsubscribeKeys) return;
     if (this.missing === undefined) {
       void loadHaCharts().then((missing) => {
         this.missing = missing;
       });
     }
-    this.unsubscribeKeys = this.hass.connection
-      .subscribeMessage<StoreKeys>((keys) => this.onKeys(keys), {
-        type: `${DOMAIN}/debug/series/keys`,
-      })
-      .catch((err: unknown) => {
-        this.error = (err as { code?: string })?.code ?? "error";
-        this.unsubscribeKeys = undefined;
-        return undefined;
-      });
-    this.timer = setInterval(() => {
-      if (this.end === undefined) void this.refresh();
-    }, REFRESH_MS);
   }
 
-  private stop(): void {
-    void this.unsubscribeKeys?.then((unsubscribe) => unsubscribe?.());
-    this.unsubscribeKeys = undefined;
-    clearInterval(this.timer);
-    this.timer = undefined;
+  protected override updated(changed: PropertyValues): void {
+    if (changed.has("names") && changed.get("names") !== undefined)
+      this.rebuild();
+    this.refreshIfNeeded();
   }
 
-  private onKeys(keys: StoreKeys): void {
-    this.keys = keys;
-    this.error = undefined;
-    void this.refresh();
-  }
-
-  private toggle(): void {
-    this.open = !this.open;
-    this.save();
-    if (this.open) this.start();
-    else this.stop();
-  }
-
-  /** Chosen values that the store has, in the order of the list. */
+  /** Chosen values that the store has on the shown buses, in list order. */
   private get chosen(): StoreValue[] {
-    return (this.keys?.values ?? []).filter((value) =>
-      this.selected.includes(value.id),
+    return this.shownValues.filter((value) => this.selected.includes(value.id));
+  }
+
+  private get shownValues(): StoreValue[] {
+    return (this.store?.values ?? []).filter((value) =>
+      this.buses.includes(value.bus),
     );
+  }
+
+  /** What to ask for the time span: the newest part, the whole or a fixed one. */
+  private spanRequest(): Record<string, number> {
+    const range = this.range;
+    if (!range) return {};
+    if (!range.following) return { start: range.start, end: range.end };
+    const whole =
+      this.store?.first !== null &&
+      this.store?.first !== undefined &&
+      range.start <= this.store.first;
+    return whole ? {} : { span: range.end - range.start };
+  }
+
+  /**
+   * Ask again when the values or the time span changed, and every 10 s while
+   * the time span follows the store.
+   */
+  private refreshIfNeeded(): void {
+    if (!this.hass || !this.store || !this.range) return;
+    const ids = this.chosen.map((value) => value.id);
+    const asked = JSON.stringify([
+      ids,
+      this.spanRequest(),
+      this.range.following,
+    ]);
+    const due = this.range.following && Date.now() - this.askedAt >= REFRESH_MS;
+    if (asked === this.asked && !due) return;
+    this.asked = asked;
+    this.askedAt = Date.now();
+    void this.refresh(ids);
   }
 
   private texts(): ValueTexts {
     const localizeKey = (key: string): string =>
       (key && this.hass?.localize?.(key)) || "";
-    const busName = (bus: string) => bus.toUpperCase();
     return {
       label: (value) =>
         `${
           (this.names === "name" && localizeKey(value.name)) || value.key
-        } (${busName(value.bus)})`,
+        } (${value.bus.toUpperCase()})`,
       state: (value, state) => {
         if (value.kind === "binary")
           return (
@@ -437,11 +356,10 @@ export class DaikinDebuggerCharts extends LitElement {
     };
   }
 
-  /** Fetch the chosen values for the time span shown. */
-  private async refresh(): Promise<void> {
-    if (!this.hass || !this.open) return;
-    const chosen = this.chosen;
-    if (chosen.length === 0) {
+  private async refresh(ids: string[]): Promise<void> {
+    if (!this.hass) return;
+    if (ids.length === 0) {
+      this.answer = undefined;
       this.history = undefined;
       return;
     }
@@ -449,12 +367,13 @@ export class DaikinDebuggerCharts extends LitElement {
     try {
       const answer = await this.hass.callWS<SeriesAnswer>({
         type: `${DOMAIN}/debug/series/get`,
-        ids: chosen.map((value) => value.id),
+        ids,
         ...this.spanRequest(),
         points: Math.max(200, Math.min(2000, Math.round(this.clientWidth))),
       });
       if (request !== this.request) return;
-      this.lastAnswer = answer;
+      this.answer = answer;
+      this.error = undefined;
       this.rebuild();
     } catch (err) {
       if (request === this.request)
@@ -463,22 +382,15 @@ export class DaikinDebuggerCharts extends LitElement {
   }
 
   private rebuild(): void {
-    if (!this.lastAnswer) return;
-    this.history = buildHistory(
-      this.chosen,
-      this.lastAnswer.series,
-      this.texts(),
-    );
+    if (!this.answer) return;
+    this.history = buildHistory(this.chosen, this.answer.series, this.texts());
     const states = this.chartStates;
     for (const subscriber of this.stateSubscribers) subscriber(states);
   }
 
-  private toggleValue(id: string, checked: boolean): void {
-    this.selected = checked
-      ? [...this.selected.filter((item) => item !== id), id]
-      : this.selected.filter((item) => item !== id);
-    this.save();
-    void this.refresh();
+  private choose(selected: string[]): void {
+    this.selected = selected;
+    saveSelection(selected);
   }
 
   /** The states of the charts, with the values of the history added. */
@@ -506,51 +418,11 @@ export class DaikinDebuggerCharts extends LitElement {
     }
   }
 
-  /** The time span to ask: the whole store, the newest part or a fixed one. */
-  private spanRequest(): Record<string, number> {
-    if (this.span === undefined) return {};
-    if (this.end === undefined) return { span: this.span };
-    return { start: this.end - this.span, end: this.end };
-  }
-
-  private chooseSpan(span: number | undefined): void {
-    this.span = span;
-    this.end = undefined;
-    void this.refresh();
-  }
-
-  /** Move the time span by its length; at the newest line it follows again. */
-  private page(direction: -1 | 1): void {
-    const answer = this.lastAnswer;
-    if (this.span === undefined || !answer) return;
-    const end = answer.end + direction * this.span;
-    this.end = end >= answer.last ? undefined : end;
-    void this.refresh();
-  }
-
-  private backToLive(): void {
-    void this.hass
-      ?.callWS({ type: `${DOMAIN}/debug/store/clear` })
-      .catch(() => undefined);
-    this.dispatchEvent(
-      new CustomEvent("store-live", { bubbles: true, composed: true }),
-    );
-  }
-
-  private time(at: number): string {
-    return new Date(at).toLocaleString(this.language, {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  }
-
   private renderValues() {
     const texts = this.texts();
     const filter = this.filter.trim().toLowerCase();
-    const values = (this.keys?.values ?? []).filter(
+    const shown = this.shownValues;
+    const values = shown.filter(
       (value) =>
         !filter ||
         texts.label(value).toLowerCase().includes(filter) ||
@@ -570,18 +442,14 @@ export class DaikinDebuggerCharts extends LitElement {
           type="button"
           class="none"
           ?disabled=${this.chosen.length === 0}
-          @click=${() => {
-            this.selected = [];
-            this.save();
-            void this.refresh();
-          }}
+          @click=${() => this.choose([])}
         >
           ${this.t("none")}
         </button>
         <span class="muted">
           ${this.t("count")
             .replace("{chosen}", String(this.chosen.length))
-            .replace("{count}", String(this.keys?.values.length ?? 0))}
+            .replace("{count}", String(shown.length))}
         </span>
       </div>
       <div class="values">
@@ -591,11 +459,11 @@ export class DaikinDebuggerCharts extends LitElement {
               <input
                 type="checkbox"
                 .checked=${this.selected.includes(value.id)}
-                @change=${(event: Event) =>
-                  this.toggleValue(
-                    value.id,
-                    (event.target as HTMLInputElement).checked,
-                  )}
+                @change=${(event: Event) => {
+                  const checked = (event.target as HTMLInputElement).checked;
+                  const others = this.selected.filter((id) => id !== value.id);
+                  this.choose(checked ? [...others, value.id] : others);
+                }}
               />
               ${texts.label(value)}
             </label>`,
@@ -610,128 +478,43 @@ export class DaikinDebuggerCharts extends LitElement {
       return html`<p class="note">
         ${this.t("unavailable")} (${this.missing.join(", ")})
       </p>`;
-    const answer = this.lastAnswer;
-    const following = this.end === undefined;
-    return html`<div class="row spans">
-        ${SPANS.map(
-          (span) =>
-            html`<button
-              type="button"
-              class="span ${span === this.span ? "chosen" : ""}"
-              @click=${() => this.chooseSpan(span)}
-            >
-              ${span === undefined ? this.t("whole") : spanText(span)}
-            </button>`,
-        )}
-      </div>
-      <div class="row">
-        <button
-          type="button"
-          class="previous"
-          ?disabled=${
-            this.span === undefined || !answer || answer.start <= answer.first
-          }
-          @click=${() => this.page(-1)}
-        >
-          ◀
-        </button>
-        <span class="range">
-          ${answer ? `${this.time(answer.start)} – ${this.time(answer.end)}` : "–"}
-        </span>
-        <button
-          type="button"
-          class="next"
-          ?disabled=${this.span === undefined || following}
-          @click=${() => this.page(1)}
-        >
-          ▶
-        </button>
-        ${
-          following && this.keys?.source === "live"
-            ? html`<span class="live">● ${this.t("live")}</span>`
-            : nothing
-        }
-      </div>
-      ${
-        this.history && answer
-          ? html`<div
-              class="charts"
-              @context-request=${(event: Event) => this.onContextRequest(event)}
-            >
-              <state-history-charts
-                .hass=${this.hass}
-                .historyData=${this.history}
-                .startTime=${new Date(answer.start)}
-                .endTime=${new Date(answer.end)}
-                .clickForMoreInfo=${false}
-                sync-charts
-                @hass-more-info=${(event: Event) => {
-                  // the values of the log are no entities: no more-info dialog
-                  event.stopPropagation();
-                }}
-              ></state-history-charts>
-            </div>`
-          : html`<p class="note">${this.t("choose")}</p>`
-      }`;
-  }
-
-  private renderBody() {
-    if (this.error)
-      return html`<p class="note">
-        ${this.error === "no_store" ? this.t("no_store") : this.t("error")}
-      </p>`;
-    if (!this.keys) return html`<p class="note">${this.t("loading")}</p>`;
-    return html`${this.renderSource()}
-    ${
-      this.keys.values.length === 0
-        ? html`<p class="note">${this.t("empty")}</p>`
-        : html`${this.renderValues()} ${this.renderCharts()}`
-    }`;
-  }
-
-  /** A loaded recording or log file instead of the live lines, with the way back. */
-  private renderSource() {
-    const source = this.keys?.source;
-    if (source !== "recording" && source !== "import") return nothing;
-    const name = this.keys?.name ?? "";
-    const started = recordingTime(name);
-    const text =
-      source === "import"
-        ? this.t("import").replace("{file}", name)
-        : this.t("recording").replace(
-            "{start}",
-            started ? this.time(started.getTime()) : name,
-          );
-    return html`<div class="row source">
-      <span>${text}</span>
-      <button type="button" class="live-again" @click=${this.backToLive}>
-        ${this.t("back_to_live")}
-      </button>
+    if (this.error) return html`<p class="note">${this.t("error")}</p>`;
+    const answer = this.answer;
+    if (!this.history || !answer || this.chosen.length === 0)
+      return html`<p class="note">${this.t("choose")}</p>`;
+    return html`<div
+      class="charts"
+      @context-request=${(event: Event) => this.onContextRequest(event)}
+    >
+      <state-history-charts
+        .hass=${this.hass}
+        .historyData=${this.history}
+        .startTime=${new Date(answer.start)}
+        .endTime=${new Date(answer.end)}
+        .clickForMoreInfo=${false}
+        sync-charts
+        @hass-more-info=${(event: Event) => {
+          // the values of the log are no entities: no more-info dialog
+          event.stopPropagation();
+        }}
+      ></state-history-charts>
     </div>`;
   }
 
   protected override render() {
-    return html`<button type="button" class="section" @click=${this.toggle}>
-        ${this.open ? "▾" : "▸"} ${this.t("title")}
-      </button>
-      ${
-        this.open
-          ? html`<fieldset>
-              <legend>${this.t("title")}</legend>
-              ${this.renderBody()}
-            </fieldset>`
-          : nothing
-      }`;
+    if (!this.store) return html`<p class="note">${this.t("loading")}</p>`;
+    if (this.store.values.length === 0)
+      return html`<p class="note">${this.t("empty")}</p>`;
+    return html`${this.renderValues()} ${this.renderCharts()}`;
   }
 
   static override styles = css`
     :host {
       display: block;
-      padding: 0 16px 8px;
     }
     button {
       font: inherit;
-      padding: 6px 14px;
+      padding: 4px 12px;
       border-radius: 18px;
       border: 1px solid var(--divider-color);
       background: none;
@@ -743,17 +526,6 @@ export class DaikinDebuggerCharts extends LitElement {
       cursor: default;
       opacity: 0.6;
     }
-    fieldset {
-      margin: 8px 0 0;
-      padding: 8px 12px 12px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      background: var(--card-background-color);
-    }
-    legend {
-      padding: 0 4px;
-      color: var(--secondary-text-color);
-    }
     .row {
       display: flex;
       flex-wrap: wrap;
@@ -761,30 +533,14 @@ export class DaikinDebuggerCharts extends LitElement {
       gap: 8px 16px;
       margin-bottom: 8px;
     }
-    .span.chosen {
-      background: var(--primary-color);
-      color: var(--text-primary-color, #fff);
-    }
-    .spans button,
-    .previous,
-    .next {
-      padding: 4px 10px;
-    }
-    .range {
-      font-variant-numeric: tabular-nums;
-    }
-    .live {
-      color: var(--error-color, #db4437);
-    }
-    .source {
-      padding: 6px 10px;
-      border-radius: 6px;
-      background: var(--secondary-background-color);
-    }
     .filter {
       font: inherit;
       padding: 4px 8px;
       min-width: 200px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color);
+      color: var(--primary-text-color);
     }
     .values {
       display: grid;

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "../src/main";
-import { readFile } from "../src/debugger";
 import {
   RECORDINGS_KEY,
   formatDateTime,
@@ -119,16 +118,6 @@ describe("formatting", () => {
     expect(loadSection().open).toBe(false);
     localStorage.setItem(RECORDINGS_KEY, "null");
     expect(loadSection().open).toBe(false);
-  });
-
-  it("reads compressed log files", async () => {
-    const plain = new File(['{"a":1}'], "log.json");
-    expect(await readFile(plain)).toBe('{"a":1}');
-    const stream = new Blob(['{"b":2}'])
-      .stream()
-      .pipeThrough(new CompressionStream("gzip"));
-    const packed = new File([await new Response(stream).blob()], "log.json.gz");
-    expect(await readFile(packed)).toBe('{"b":2}');
   });
 });
 
@@ -307,24 +296,32 @@ describe("recordings section", () => {
     vi.unstubAllGlobals();
   });
 
-  it("loads a recording into the charts", async () => {
+  it("loads a recording into the data store and marks it", async () => {
     localStorage.setItem(RECORDINGS_KEY, JSON.stringify({ open: true }));
     const { element, hass } = await section({
       "daikin_heat_pump_control/debug/store/load": null,
     });
-    await push(element, hass, IDLE);
-    const loaded: string[] = [];
-    element.addEventListener("store-loaded", () => loaded.push("loaded"));
+    await push(element, hass, {
+      ...IDLE,
+      recordings: [ITEM, { ...ITEM, id: "b", reason: "saved" }],
+    });
     await click(element, ".load");
     expect(hass.calls.at(-1)).toEqual({
       type: "daikin_heat_pump_control/debug/store/load",
       recording_id: "20261130T100000Z",
     });
-    expect(loaded).toEqual(["loaded"]);
+    expect(text(element, "tbody")).toContain("saved");
+    element.loaded = "20261130T100000Z";
+    await element.updateComplete;
+    const load = root(element).querySelector<HTMLButtonElement>(".load")!;
+    expect(load.disabled).toBe(true);
+    expect(load.textContent?.trim()).toBe("Loaded");
+    expect(root(element).querySelector("tr.loaded")).not.toBeNull();
     hass.callWS = () => Promise.reject({ code: "not_found" });
+    element.loaded = undefined;
+    await element.updateComplete;
     await click(element, ".load");
     expect(text(element, ".error")).toContain("Loading failed");
-    expect(loaded).toEqual(["loaded"]);
   });
 
   it("tells why something did not work", async () => {

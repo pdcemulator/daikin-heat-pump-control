@@ -2,28 +2,26 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "../src/main";
 import {
-  MAX_LINES,
+  MAX_SHOWN,
+  PAGE,
   SETTINGS_KEY,
   eventText,
-  exportLog,
   formatDevice,
   formatLine,
   gzipped,
   formatTime,
-  LOG_FORMAT,
   isWarning,
   loadSettings,
-  parseLog,
   saveSettings,
   type DaikinDebuggerPanel,
   type DebugDevice,
   type DebugLine,
 } from "../src/debugger";
+import type { StoreState } from "../src/store";
 import { mockHass, settle, type MockHass } from "./helpers";
 
-const SUBSCRIBE = "daikin_heat_pump_control/debug/subscribe";
+const P = "daikin_heat_pump_control/debug";
 const TIME = new Date(2026, 10, 29, 14, 47, 15, 649).getTime();
-
 const CAN_LINE: DebugLine = {
   bus: "can",
   dir: "rx",
@@ -72,71 +70,6 @@ const DEVICE: DebugDevice = {
   ],
   survey: null,
 };
-
-async function panel(
-  buses: string[] | Error = ["can"],
-  device?: DebugDevice,
-  dev = false,
-): Promise<{ element: DaikinDebuggerPanel; hass: MockHass }> {
-  const hass = mockHass([], {
-    "daikin_heat_pump_control/debug/info":
-      buses instanceof Error ? buses : { buses, device, dev },
-  });
-  hass.localize = (key: string) =>
-    key.endsWith("max_dhw_loading.name") ? "Max. Ladezeit" : "";
-  hass.loadBackendTranslation = vi.fn(() => Promise.resolve());
-  const element = document.createElement("daikin-debugger-panel");
-  element.hass = hass;
-  document.body.appendChild(element);
-  await settle();
-  await element.updateComplete;
-  return { element, hass };
-}
-
-const root = (element: DaikinDebuggerPanel): ShadowRoot => element.shadowRoot!;
-
-const checkboxes = (element: DaikinDebuggerPanel): HTMLInputElement[] => [
-  ...root(element).querySelectorAll<HTMLInputElement>(
-    ".controls input[type=checkbox]",
-  ),
-];
-
-async function click(
-  element: DaikinDebuggerPanel,
-  selector: string,
-): Promise<void> {
-  root(element).querySelector<HTMLElement>(selector)!.click();
-  await settle();
-  await element.updateComplete;
-}
-
-async function check(
-  element: DaikinDebuggerPanel,
-  index: number,
-  on = true,
-): Promise<void> {
-  const box = checkboxes(element)[index]!;
-  box.checked = on;
-  box.dispatchEvent(new Event("change"));
-  await settle();
-  await element.updateComplete;
-}
-
-async function send(
-  element: DaikinDebuggerPanel,
-  hass: MockHass,
-  lines: DebugLine[],
-): Promise<void> {
-  const callbacks = hass.subscriptions[SUBSCRIBE]!;
-  callbacks[callbacks.length - 1]!({ lines });
-  await element.updateComplete;
-}
-
-const shownLines = (element: DaikinDebuggerPanel): string[] =>
-  [...root(element).querySelectorAll(".line:not(.device)")].map(
-    // Lit markers are comments; the text itself must not be padded.
-    (line) => line.textContent ?? "",
-  );
 
 describe("formatting", () => {
   it("formats the time", () => {
@@ -201,51 +134,6 @@ describe("formatting", () => {
   });
 });
 
-describe("log file", () => {
-  it("is read back unchanged", () => {
-    const event: DebugLine = {
-      ...UART_LINE,
-      dir: "event",
-      data: undefined,
-      event: { kind: "no_answer", register: "21" },
-    };
-    const lines = [CAN_LINE, UART_LINE, event];
-    const text = exportLog(lines, DEVICE, new Date(TIME));
-    expect(text.split("\n")).toHaveLength(lines.length + 3);
-    expect(JSON.parse(text).exported).toBe(new Date(TIME).toISOString());
-    expect(parseLog(text)).toEqual({
-      device: DEVICE,
-      lines: JSON.parse(JSON.stringify(lines)),
-    });
-    expect(parseLog(exportLog([]))).toEqual({ lines: [] });
-  });
-
-  it("refuses other files", () => {
-    expect(() => parseLog("{")).toThrow();
-    expect(() => parseLog("null")).toThrow();
-    expect(() => parseLog('{"format": "other", "version": 1}')).toThrow();
-    expect(() =>
-      parseLog(`{"format": "${LOG_FORMAT}", "version": 2, "lines": []}`),
-    ).toThrow();
-    expect(
-      parseLog(
-        `{"format": "${LOG_FORMAT}", "version": 1, "lines": [], "new": 1}`,
-      ),
-    ).toEqual({ lines: [] });
-    const file = (lines: unknown): string =>
-      JSON.stringify({
-        format: "daikin_heat_pump_control.debug_log",
-        version: 1,
-        lines,
-      });
-    expect(() => parseLog(file("x"))).toThrow();
-    expect(() => parseLog(file([{ ...UART_LINE, bus: "lin" }]))).toThrow();
-    expect(() => parseLog(file([{ ...UART_LINE, dir: "up" }]))).toThrow();
-    expect(() => parseLog(file([{ ...UART_LINE, time: "now" }]))).toThrow();
-    expect(() => parseLog(file([7]))).toThrow();
-  });
-});
-
 describe("device head", () => {
   it("names the models, the selection, the bridges and the survey", () => {
     const [models, versions, survey] = formatDevice(DEVICE, "en");
@@ -297,30 +185,33 @@ describe("device head", () => {
 });
 
 describe("settings", () => {
-  it("default to no bus, scrolling along and the newest line first", () => {
+  it("default to both buses, the newest line first and the log tab", () => {
     expect(loadSettings()).toEqual({
-      can: false,
-      uart: false,
-      autoScroll: true,
+      can: true,
+      uart: true,
       newestFirst: true,
       names: "name",
+      tab: "log",
     });
   });
 
   it("ignore broken entries", () => {
     localStorage.setItem(SETTINGS_KEY, "{broken");
-    expect(loadSettings().autoScroll).toBe(true);
+    expect(loadSettings().can).toBe(true);
     localStorage.setItem(
       SETTINGS_KEY,
-      JSON.stringify({ can: "yes", uart: true, names: "label" }),
+      JSON.stringify({ can: "yes", uart: false, names: "label", tab: "x" }),
     );
     expect(loadSettings()).toMatchObject({
-      can: false,
-      uart: true,
+      can: true,
+      uart: false,
       names: "name",
+      tab: "log",
     });
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tab: "charts" }));
+    expect(loadSettings().tab).toBe("charts");
     localStorage.setItem(SETTINGS_KEY, "null");
-    expect(loadSettings().can).toBe(false);
+    expect(loadSettings().can).toBe(true);
   });
 
   it("survive a blocked storage", () => {
@@ -335,279 +226,361 @@ describe("settings", () => {
     expect(loadSettings(blocked).newestFirst).toBe(true);
     expect(() =>
       saveSettings(
-        {
-          can: true,
-          uart: true,
-          autoScroll: true,
-          newestFirst: true,
-          names: "key",
-        },
+        { can: true, uart: true, newestFirst: true, names: "key", tab: "log" },
         blocked,
       ),
     ).not.toThrow();
   });
+
+  it("keeps compressed files as they are for the upload", async () => {
+    const packed = new Blob([new Uint8Array([0x1f, 0x8b, 1, 2])]);
+    expect(await gzipped(packed)).toBe(packed);
+    const plain = await gzipped(new Blob(["{}"]));
+    const head = new Uint8Array(await plain.slice(0, 2).arrayBuffer());
+    expect([...head]).toEqual([0x1f, 0x8b]);
+  });
 });
 
+const T0 = TIME - 300 * 1000;
+const STORE_LINES: DebugLine[] = Array.from({ length: 300 }, (_, i) => ({
+  bus: i % 3 === 0 ? "uart" : "can",
+  dir: "rx",
+  time: T0 + i * 1000,
+  esp: i,
+  data: i % 3 === 0 ? "40 30 0D" : "D2 00 FA 01 D6 01 2C",
+}));
+
+const STORE: StoreState = {
+  source: "live",
+  name: null,
+  recording: true,
+  recording_locked: false,
+  first: T0,
+  last: T0 + 299 * 1000,
+  lines: 300,
+  buses: ["can", "uart"],
+  device: DEVICE,
+  values: [],
+};
+
+/** Answer of `debug/lines` from STORE_LINES, like the backend. */
+function linesPage(message: Record<string, unknown>) {
+  const buses = (message.buses as string[] | undefined) ?? ["can", "uart"];
+  const text = ((message.text as string | undefined) ?? "").toLowerCase();
+  const before = message.before as number | undefined;
+  const matching = STORE_LINES.filter(
+    (line) =>
+      buses.includes(line.bus) &&
+      (!text || JSON.stringify(line).toLowerCase().includes(text)) &&
+      (before === undefined || line.time < before),
+  );
+  const limit = message.limit as number;
+  return {
+    lines: matching.slice(-limit),
+    more_before: matching.length > limit,
+    more_after: before !== undefined,
+  };
+}
+
+async function panel(
+  answers: Record<string, unknown> = {},
+  state: StoreState = STORE,
+): Promise<{ element: DaikinDebuggerPanel; hass: MockHass }> {
+  const hass = mockHass([], {
+    [`${P}/info`]: { buses: ["can", "uart"], dev: false },
+    [`${P}/lines`]: linesPage,
+    ...answers,
+  });
+  hass.localize = (key: string) =>
+    key.endsWith("max_dhw_loading.name") ? "Max. Ladezeit" : "";
+  hass.loadBackendTranslation = vi.fn(() => Promise.resolve());
+  const element = document.createElement("daikin-debugger-panel");
+  element.hass = hass;
+  document.body.appendChild(element);
+  await settle();
+  await push(element, hass, state);
+  return { element, hass };
+}
+
+async function push(
+  element: DaikinDebuggerPanel,
+  hass: MockHass,
+  state: StoreState,
+): Promise<void> {
+  for (const callback of hass.subscriptions[`${P}/store/subscribe`] ?? [])
+    callback(state);
+  await settle();
+  await element.updateComplete;
+  await settle();
+  await element.updateComplete;
+}
+
+async function newLines(
+  element: DaikinDebuggerPanel,
+  hass: MockHass,
+  lines: DebugLine[],
+): Promise<void> {
+  const callbacks = hass.subscriptions[`${P}/lines/subscribe`] ?? [];
+  callbacks.at(-1)!({ lines });
+  await element.updateComplete;
+}
+
+const root = (element: DaikinDebuggerPanel): ShadowRoot => element.shadowRoot!;
+
+async function click(
+  element: DaikinDebuggerPanel,
+  selector: string,
+): Promise<void> {
+  root(element).querySelector<HTMLElement>(selector)!.click();
+  await settle();
+  await element.updateComplete;
+  await settle();
+  await element.updateComplete;
+}
+
+const shownLines = (element: DaikinDebuggerPanel): string[] =>
+  [...root(element).querySelectorAll(".list .line:not(.more):not(.end)")].map(
+    (line) => line.textContent ?? "",
+  );
+
+const linesCalls = (hass: MockHass) =>
+  hass.calls.filter((call) => call.type === `${P}/lines`);
+
+const text = (element: DaikinDebuggerPanel, selector: string): string =>
+  root(element).querySelector(selector)?.textContent?.replace(/\s+/g, " ") ??
+  "";
+
+/** Scroll the list as the user does (jsdom has no layout). */
+async function scroll(
+  element: DaikinDebuggerPanel,
+  top: number,
+): Promise<void> {
+  const list = root(element).querySelector<HTMLElement>(".list")!;
+  Object.defineProperty(list, "scrollTop", {
+    value: top,
+    configurable: true,
+    writable: true,
+  });
+  list.dispatchEvent(new Event("scroll"));
+  await element.updateComplete;
+  await settle();
+  await element.updateComplete;
+}
+
 describe("debugger panel", () => {
-  it("stops the live log while a recording is loaded", async () => {
-    const { element } = await panel(["can", "uart"]);
-    await check(element, 0, true);
-    await check(element, 1, false);
-    root(element)
-      .querySelector("daikin-debugger-recordings")!
-      .dispatchEvent(
-        new CustomEvent("store-loaded", { bubbles: true, composed: true }),
-      );
-    await element.updateComplete;
-    expect(
-      checkboxes(element)
-        .slice(0, 2)
-        .map((box) => box.checked),
-    ).toEqual([false, false]);
-    root(element)
-      .querySelector("daikin-debugger-charts")!
-      .dispatchEvent(
-        new CustomEvent("store-live", { bubbles: true, composed: true }),
-      );
-    await element.updateComplete;
-    expect(
-      checkboxes(element)
-        .slice(0, 2)
-        .map((box) => box.checked),
-    ).toEqual([true, false]);
-    // without a recording loaded before, back to live reads both buses
-    root(element)
-      .querySelector("daikin-debugger-charts")!
-      .dispatchEvent(
-        new CustomEvent("store-live", { bubbles: true, composed: true }),
-      );
-    await element.updateComplete;
-    expect(
-      checkboxes(element)
-        .slice(0, 2)
-        .map((box) => box.checked),
-    ).toEqual([true, true]);
-  });
-
-  it("keeps the checkboxes for the next visit", async () => {
-    const first = await panel(["can", "uart"]);
-    await check(first.element, 0);
-    await check(first.element, 2, false);
-    await check(first.element, 3, false);
-    first.element.remove();
-
-    const { element, hass } = await panel(["can", "uart"]);
-    expect(checkboxes(element).map((box) => box.checked)).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
-    // The stored bus is read right away.
-    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(1);
-  });
-
-  it("does not read a stored bus that is not set up", async () => {
-    saveSettings({
-      can: true,
-      uart: true,
-      autoScroll: true,
-      newestFirst: true,
-      names: "name",
-    });
-    const { element, hass } = await panel(["uart"]);
-    expect(checkboxes(element)[0]!.checked).toBe(false);
-    expect(checkboxes(element)[1]!.checked).toBe(true);
-    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(1);
-  });
-
-  it("offers the configured buses and loads the entity names", async () => {
-    const { element, hass } = await panel(["can"]);
-    const [can, uart] = checkboxes(element);
-    expect(can!.disabled).toBe(false);
-    expect(uart!.disabled).toBe(true);
+  it("shows the newest page of the store with its head", async () => {
+    const { element, hass } = await panel();
     expect(hass.loadBackendTranslation).toHaveBeenCalledWith(
       "entity",
       "daikin_heat_pump_control",
     );
-    expect(root(element).querySelector(".empty")).not.toBeNull();
-    expect(hass.subscriptions[SUBSCRIBE]).toBeUndefined();
-  });
-
-  it("subscribes to the chosen buses and shows the lines", async () => {
-    const { element, hass } = await panel(["can", "uart"]);
-    await check(element, 0);
-    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(1);
-    await send(element, hass, [CAN_LINE]);
-    expect(shownLines(element)).toEqual([
-      formatLine(CAN_LINE, "en", () => "Max. Ladezeit"),
-    ]);
-    await check(element, 1);
-    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(2);
-    await check(element, 0, false);
-    await check(element, 1, false);
-    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(3);
-    element.remove();
-  });
-
-  it("filters, pauses, clears and keeps the newest lines", async () => {
-    const { element, hass } = await panel(["can", "uart"]);
-    await check(element, 0);
-    await send(element, hass, [CAN_LINE, UART_LINE]);
-    const newest = [
-      formatLine(UART_LINE, "en"),
-      formatLine(CAN_LINE, "en", () => "Max. Ladezeit"),
-    ];
-    expect(shownLines(element)).toEqual(newest);
-    const order =
-      root(element).querySelector<HTMLInputElement>(".newest-first")!;
-    order.checked = false;
-    order.dispatchEvent(new Event("change"));
-    await element.updateComplete;
-    expect(shownLines(element)).toEqual([...newest].reverse());
-    order.checked = true;
-    order.dispatchEvent(new Event("change"));
-    await element.updateComplete;
-    const filter = root(element).querySelector<HTMLInputElement>(".filter")!;
-    filter.value = "9c";
-    filter.dispatchEvent(new Event("input"));
-    await element.updateComplete;
-    expect(shownLines(element)).toHaveLength(1);
-    filter.value = "";
-    filter.dispatchEvent(new Event("input"));
-    await element.updateComplete;
-
-    await click(element, ".pause");
-    await send(element, hass, [UART_LINE]);
-    expect(shownLines(element)).toHaveLength(2);
-    expect(root(element).querySelector(".status")!.textContent).toContain(
-      "1 new lines",
-    );
-    await click(element, ".pause");
-    expect(shownLines(element)).toHaveLength(3);
-
-    await click(element, ".clear");
-    expect(shownLines(element)).toHaveLength(0);
-    // live: the data store of the integration is emptied as well
-    expect(
-      hass.calls.filter(
-        (call) => call.type === "daikin_heat_pump_control/debug/store/clear",
-      ),
-    ).toHaveLength(1);
-    await click(element, ".pause");
-    await click(element, ".clear");
-    await click(element, ".pause");
-
-    const many = Array.from({ length: MAX_LINES + 10 }, (_, index) => ({
-      ...UART_LINE,
-      esp: index,
-    }));
-    await send(element, hass, many);
-    expect(shownLines(element)).toHaveLength(MAX_LINES);
-    // Newest first.
-    expect(shownLines(element)[0]).toContain(`[${MAX_LINES + 9}]`);
-    expect(shownLines(element).at(-1)).toContain("[10]");
-  });
-
-  it("names the values by entity name or key", async () => {
-    const { element, hass } = await panel(["can"]);
-    await check(element, 0);
-    await send(element, hass, [CAN_LINE]);
-    expect(shownLines(element)[0]).toContain("| Max. Ladezeit: 60 min");
-    const filter = root(element).querySelector<HTMLInputElement>(".filter")!;
-    filter.value = "max_dhw";
-    filter.dispatchEvent(new Event("input"));
-    await element.updateComplete;
-    expect(shownLines(element)).toHaveLength(1);
-
-    const names = root(element).querySelector<HTMLSelectElement>(".names")!;
-    names.value = "key";
-    names.dispatchEvent(new Event("change"));
-    await element.updateComplete;
-    expect(shownLines(element)[0]).toContain("| max_dhw_loading: 60 min");
-    expect(loadSettings().names).toBe("key");
-    element.remove();
-    const again = await panel(["can"]);
-    expect(
-      root(again.element).querySelector<HTMLSelectElement>(".names")!.value,
-    ).toBe("key");
-  });
-
-  it("exports the lines and shows an imported file", async () => {
-    let saved: Blob | undefined;
-    URL.createObjectURL = vi.fn((blob: Blob) => {
-      saved = blob;
-      return "blob:debug";
+    expect(linesCalls(hass)[0]).toMatchObject({
+      limit: PAGE,
+      buses: ["can", "uart"],
     });
-    URL.revokeObjectURL = vi.fn();
-    const clicked = vi
+    expect(linesCalls(hass)[0]).not.toHaveProperty("before");
+    const lines = shownLines(element);
+    expect(lines).toHaveLength(PAGE);
+    expect(lines[0]).toBe(formatLine(STORE_LINES.at(-1)!, "en"));
+    expect(text(element, ".head")).toContain("Indoor unit");
+    expect(text(element, ".source")).toContain("Source: live");
+    expect(text(element, ".source")).toContain("Recording");
+    expect(text(element, ".source")).toContain("300 lines");
+    expect(text(element, ".time")).toContain("● live");
+
+    // older lines of the time span, until its start
+    await click(element, ".line.more");
+    expect(linesCalls(hass).at(-1)).toMatchObject({
+      before: STORE_LINES[100]!.time,
+    });
+    expect(shownLines(element)).toHaveLength(300);
+    expect(text(element, ".line.end")).toContain("Start of the data");
+
+    // oldest first
+    await click(element, ".newest-first");
+    expect(shownLines(element)[0]).toBe(formatLine(STORE_LINES[0]!, "en"));
+    expect(loadSettings().newestFirst).toBe(false);
+  });
+
+  it("filters by bus and text in the backend", async () => {
+    const { element, hass } = await panel();
+    const can = root(element).querySelector<HTMLInputElement>(".bus-can")!;
+    can.checked = false;
+    can.dispatchEvent(new Event("change"));
+    await settle();
+    await element.updateComplete;
+    await settle();
+    expect(linesCalls(hass).at(-1)).toMatchObject({ buses: ["uart"] });
+    expect(loadSettings().can).toBe(false);
+    expect(shownLines(element).every((line) => line.includes("UART"))).toBe(
+      true,
+    );
+    // the text filter waits until typing pauses
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const filter = root(element).querySelector<HTMLInputElement>(".filter")!;
+      filter.value = "40 30";
+      filter.dispatchEvent(new Event("input"));
+      vi.advanceTimersByTime(300);
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    await element.updateComplete;
+    await settle();
+    expect(linesCalls(hass).at(-1)).toMatchObject({ text: "40 30" });
+    const subscribe = hass.subscribed.filter(
+      (call) => call.type === `${P}/lines/subscribe`,
+    );
+    expect(subscribe.at(-1)).toMatchObject({ buses: ["uart"], text: "40 30" });
+  });
+
+  it("adds new live lines and holds the list when it is scrolled", async () => {
+    const { element, hass } = await panel();
+    const line: DebugLine = { ...CAN_LINE, time: STORE.last! + 1000 };
+    await newLines(element, hass, [line]);
+    expect(shownLines(element)[0]).toContain("[247577] CAN  RX 180");
+
+    // scrolled away from the newest lines: held, nothing is added
+    await scroll(element, 120);
+    expect(text(element, ".held")).toContain("held · 0 new lines");
+    expect(root(element).querySelector(".jump")).not.toBeNull();
+    expect(text(element, ".time")).not.toContain("● live");
+    await newLines(element, hass, [
+      { ...line, time: line.time + 1000, esp: 9 },
+    ]);
+    expect(shownLines(element)[0]).toContain("[247577] CAN  RX 180");
+    await push(element, hass, { ...STORE, lines: 305, last: line.time + 5000 });
+    expect(text(element, ".held")).toContain("5 new lines");
+
+    // back at the newest lines: following again
+    await scroll(element, 0);
+    expect(text(element, ".time")).toContain("● live");
+    const calls = linesCalls(hass).length;
+
+    // the floating button follows as well
+    await scroll(element, 80);
+    await click(element, ".jump");
+    expect(text(element, ".time")).toContain("● live");
+    expect(linesCalls(hass).length).toBeGreaterThan(calls);
+  });
+
+  it("keeps at most a limit of lines while following", async () => {
+    const { element, hass } = await panel();
+    const many = Array.from({ length: MAX_SHOWN + 10 }, (_, i) => ({
+      ...UART_LINE,
+      time: STORE.last! + 1 + i,
+    }));
+    await newLines(element, hass, many);
+    expect(shownLines(element)).toHaveLength(MAX_SHOWN);
+    expect(root(element).querySelector(".line.more")).not.toBeNull();
+  });
+
+  it("chooses and pages the time span", async () => {
+    const { element, hass } = await panel();
+    const spans = [...root(element).querySelectorAll<HTMLElement>(".span")];
+    expect(spans.map((span) => span.textContent?.trim())).toEqual([
+      "All",
+      "5 min",
+      "15 min",
+      "30 min",
+      "1 h",
+      "2 h",
+      "5 h",
+      "12 h",
+      "24 h",
+    ]);
+    expect(spans[2]!.classList.contains("chosen")).toBe(true);
+    // 1 min of the store: no such button, use the whole store first
+    spans[0]!.click();
+    await settle();
+    await element.updateComplete;
+    expect(
+      root(element).querySelector<HTMLButtonElement>(".previous")!.disabled,
+    ).toBe(true);
+    expect(
+      root(element).querySelector<HTMLButtonElement>(".next")!.disabled,
+    ).toBe(true);
+
+    // a store of 10 min, 5 min shown: back and forth
+    const longer = {
+      ...STORE,
+      first: STORE.last! - 10 * 60 * 1000,
+    };
+    await push(element, hass, longer);
+    await click(element, ".span:nth-of-type(2)");
+    await click(element, ".previous");
+    const end = STORE.last! - 5 * 60 * 1000;
+    expect(linesCalls(hass).at(-1)).toMatchObject({ before: end + 1 });
+    expect(text(element, ".held")).toContain("held");
+    expect(text(element, ".held")).not.toContain("scroll");
+    expect(
+      root(element).querySelector<HTMLButtonElement>(".previous")!.disabled,
+    ).toBe(true);
+    await click(element, ".next");
+    expect(text(element, ".time")).toContain("● live");
+
+    // emptied: following again
+    await click(element, ".previous");
+    await push(element, hass, { ...STORE, lines: 0, first: null, last: null });
+    expect(text(element, ".time")).not.toContain("held");
+  });
+
+  it("controls the store: recording, clearing, saving and export", async () => {
+    const link = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => undefined);
-    const { element, hass } = await panel(["can"]);
-    await check(element, 0);
-    await send(element, hass, [CAN_LINE]);
-    await click(element, ".export");
-    expect(clicked).toHaveBeenCalled();
-    expect(parseLog(await saved!.text())).toEqual({ lines: [CAN_LINE] });
-
-    const input =
-      root(element).querySelector<HTMLInputElement>(".import-file")!;
-    const chooser = vi
-      .spyOn(input, "click")
-      .mockImplementation(() => undefined);
-    await click(element, ".import");
-    expect(chooser).toHaveBeenCalled();
-    const choose = async (file: File | undefined): Promise<void> => {
-      Object.defineProperty(input, "files", {
-        value: file ? [file] : [],
-        configurable: true,
-      });
-      input.dispatchEvent(new Event("change"));
-      await settle();
-      await element.updateComplete;
-    };
-    await choose(new File([exportLog([UART_LINE], DEVICE)], "old.json"));
-    expect(shownLines(element)).toEqual([formatLine(UART_LINE, "en")]);
-    expect(root(element).querySelector(".status")!.textContent).toContain(
-      "old.json",
-    );
-    // The live lines go on, the file stays in view until resumed.
-    await send(element, hass, [CAN_LINE]);
-    expect(shownLines(element)).toHaveLength(1);
-    expect(root(element).querySelector(".pause")!.textContent).toContain(
-      "Resume",
-    );
-    await click(element, ".export");
-    expect(parseLog(await saved!.text())).toEqual({
-      device: DEVICE,
-      lines: [UART_LINE],
+    const { element, hass } = await panel({
+      [`${P}/store/save`]: { recording_id: "x" },
+      "auth/sign_path": { path: "/api/x?authSig=1" },
     });
-    const cleared = hass.calls.length;
-    await click(element, ".clear");
-    expect(shownLines(element)).toHaveLength(0);
-    // an imported log is cleared in the page only
-    expect(
-      hass.calls
-        .slice(cleared)
-        .some(
-          (call) => call.type === "daikin_heat_pump_control/debug/store/clear",
-        ),
-    ).toBe(false);
+    await click(element, ".record-stop");
+    expect(hass.calls.at(-1)).toEqual({ type: `${P}/store/record`, on: false });
+    await push(element, hass, { ...STORE, recording: false });
+    expect(text(element, ".source")).toContain("Stopped");
+    expect(root(element).querySelector(".live")).toBeNull();
+    await click(element, ".record-start");
+    expect(hass.calls.at(-1)).toEqual({ type: `${P}/store/record`, on: true });
 
-    await choose(new File(["no log"], "bad.json"));
-    expect(root(element).querySelector(".note")!.textContent).toContain(
-      "not a log",
-    );
-    await choose(undefined);
-    await click(element, ".pause");
-    expect(shownLines(element)).toEqual([]);
-    await send(element, hass, [CAN_LINE]);
-    expect(shownLines(element)).toHaveLength(1);
+    await click(element, ".save");
+    expect(hass.calls.at(-1)).toEqual({ type: `${P}/store/save` });
+    expect(text(element, ".info.ok")).toContain("Saved as a recording");
+
+    await click(element, ".export");
+    expect(hass.calls.at(-1)).toEqual({
+      type: "auth/sign_path",
+      path: "/api/daikin_heat_pump_control/debug/export",
+    });
+    expect(link).toHaveBeenCalled();
+
+    await click(element, ".clear");
+    expect(hass.calls).toContainEqual({ type: `${P}/store/clear` });
+
+    // during a long recording the recording cannot be stopped
+    await push(element, hass, { ...STORE, recording_locked: true });
+    expect(
+      root(element).querySelector<HTMLButtonElement>(".record-stop")!.disabled,
+    ).toBe(true);
+    expect(text(element, ".source")).toContain("long recording");
   });
 
-  it("loads an imported log into the data store as well", async () => {
-    const { element, hass } = await panel(["can", "uart"]);
-    await check(element, 0, true);
+  it("tells why an action did not work", async () => {
+    const { element, hass } = await panel({
+      [`${P}/store/save`]: { code: "too_many" },
+      [`${P}/store/record`]: { code: "strange" },
+      "auth/sign_path": new Error("no"),
+    });
+    await click(element, ".save");
+    expect(text(element, ".info.error")).toContain("Too many recordings");
+    await click(element, ".record-stop");
+    expect(text(element, ".info.error")).toContain("did not work (strange)");
+    await click(element, ".export");
+    expect(text(element, ".info.error")).toContain("did not work");
+    expect(hass.calls.length).toBeGreaterThan(0);
+  });
+
+  it("imports a log file into the store", async () => {
+    const { element, hass } = await panel();
     const uploads: { path: string; body: Blob }[] = [];
     let status = 200;
     hass.fetchWithAuth = (path: string, init?: RequestInit) => {
@@ -618,6 +591,11 @@ describe("debugger panel", () => {
     };
     const input =
       root(element).querySelector<HTMLInputElement>(".import-file")!;
+    const chooser = vi
+      .spyOn(input, "click")
+      .mockImplementation(() => undefined);
+    await click(element, ".import");
+    expect(chooser).toHaveBeenCalled();
     const choose = async (file: File): Promise<void> => {
       Object.defineProperty(input, "files", {
         value: [file],
@@ -627,135 +605,102 @@ describe("debugger panel", () => {
       for (let i = 0; i < 5; i++) await settle();
       await element.updateComplete;
     };
-    await choose(new File([exportLog([UART_LINE], DEVICE)], "my log.json"));
+    await choose(new File(["{}"], "my log.json"));
     expect(uploads[0]!.path).toBe(
       "/api/daikin_heat_pump_control/debug/import?name=my%20log.json",
     );
-    // compressed on the way
     const head = new Uint8Array(
       await uploads[0]!.body.slice(0, 2).arrayBuffer(),
     );
     expect([...head]).toEqual([0x1f, 0x8b]);
-    // like a loaded recording: the live log stops
-    expect(
-      checkboxes(element)
-        .slice(0, 2)
-        .map((box) => box.checked),
-    ).toEqual([false, false]);
-
-    // resuming leaves the imported log: the store goes back to live
-    await click(element, ".pause");
-    expect(
-      hass.calls.some(
-        (call) => call.type === "daikin_heat_pump_control/debug/store/clear",
-      ),
-    ).toBe(true);
-    expect(
-      checkboxes(element)
-        .slice(0, 2)
-        .map((box) => box.checked),
-    ).toEqual([true, false]);
+    expect(root(element).querySelector(".info")).toBeNull();
 
     status = 400;
-    await choose(new File([exportLog([UART_LINE], DEVICE)], "x.json"));
-    expect(root(element).querySelector(".note")!.textContent).toContain(
-      "no_lines",
+    await choose(new File(["{}"], "x.json"));
+    expect(text(element, ".info.error")).toContain(
+      "Import of “x.json” failed: no log lines found",
     );
     hass.fetchWithAuth = () => Promise.reject(new Error("offline"));
-    await choose(new File([exportLog([UART_LINE], DEVICE)], "x.json"));
-    expect(root(element).querySelector(".note")!.textContent).toContain(
-      "failed",
+    await choose(new File(["{}"], "y.json"));
+    expect(text(element, ".info.error")).toContain("did not work");
+  });
+
+  it("shows a loaded recording or import with the way back", async () => {
+    const { element, hass } = await panel(
+      {},
+      {
+        ...STORE,
+        source: "recording",
+        name: "20261201T171915Z",
+        recording: false,
+      },
     );
+    expect(text(element, ".source")).toContain("Source: recording of");
+    expect(root(element).querySelector(".record-stop")).toBeNull();
+    expect(root(element).querySelector(".clear")).toBeNull();
+    expect(root(element).querySelector(".live")).toBeNull();
+    const recordings = root(element).querySelector(
+      "daikin-debugger-recordings",
+    ) as HTMLElement & { loaded?: string };
+    expect(recordings.loaded).toBe("20261201T171915Z");
+    await click(element, ".live-again");
+    expect(hass.calls).toContainEqual({ type: `${P}/store/clear` });
+    await push(element, hass, {
+      ...STORE,
+      source: "import",
+      name: "maik.json.gz",
+    });
+    expect(text(element, ".source")).toContain("Source: import “maik.json.gz”");
   });
 
-  it("keeps compressed files as they are for the upload", async () => {
-    const packed = new Blob([new Uint8Array([0x1f, 0x8b, 1, 2])]);
-    expect(await gzipped(packed)).toBe(packed);
+  it("switches to the charts and keeps the tab", async () => {
+    const { element } = await panel();
+    await click(element, ".tab-charts");
+    const charts = root(element).querySelector(
+      "daikin-debugger-charts",
+    ) as HTMLElement & { store?: StoreState; buses?: string[] };
+    expect(charts).not.toBeNull();
+    expect(charts.store?.lines).toBe(300);
+    expect(charts.buses).toEqual(["can", "uart"]);
+    expect(root(element).querySelector(".list")).toBeNull();
+    expect(loadSettings().tab).toBe("charts");
   });
 
-  it("puts the head only into the copy, not into the list", async () => {
+  it("names the values by entity name or key and copies the list", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    const { element } = await panel(["uart"], DEVICE);
-    expect(root(element).querySelector(".list")!.textContent).not.toContain(
-      "Indoor unit",
-    );
-    await click(element, ".copy");
-    expect(writeText).toHaveBeenCalledWith(
-      formatDevice(DEVICE, "en").join("\n"),
-    );
-    vi.unstubAllGlobals();
+    STORE_LINES.push({ ...CAN_LINE, time: STORE.last! + 500 });
+    try {
+      const { element } = await panel();
+      expect(shownLines(element)[0]).toContain("Max. Ladezeit: 60 min");
+      const names = root(element).querySelector<HTMLSelectElement>(".names")!;
+      names.value = "key";
+      names.dispatchEvent(new Event("change"));
+      await element.updateComplete;
+      expect(shownLines(element)[0]).toContain("max_dhw_loading: 60 min");
+      await click(element, ".copy");
+      const copied = (writeText.mock.calls[0] as unknown as [string])[0];
+      expect(copied.split("\n")[0]).toContain("Indoor unit");
+      expect(copied).toContain("max_dhw_loading");
+      expect(text(element, ".copy")).toContain("Copied");
+    } finally {
+      STORE_LINES.pop();
+      vi.unstubAllGlobals();
+    }
   });
 
-  it("shows the CAN send section only in a development build with CAN", async () => {
-    const sendSection = (element: DaikinDebuggerPanel) =>
-      root(element).querySelector("daikin-debugger-can-send");
-    expect(sendSection((await panel(["can"])).element)).toBeNull();
-    document.body.replaceChildren();
-    expect(
-      sendSection((await panel(["uart"], DEVICE, true)).element),
-    ).toBeNull();
-    document.body.replaceChildren();
-    expect(
-      sendSection((await panel(["can"], DEVICE, true)).element),
-    ).not.toBeNull();
-  });
-
-  it("reads the device head again when a recording ends", async () => {
-    const { element, hass } = await panel(["uart"], DEVICE);
-    const info = () =>
-      hass.calls.filter(
-        (call) => call.type === "daikin_heat_pump_control/debug/info",
-      ).length;
-    expect(info()).toBe(1);
-    root(element)
-      .querySelector("daikin-debugger-recordings")!
-      .dispatchEvent(new CustomEvent("recording-finished"));
-    await settle();
-    expect(info()).toBe(2);
-  });
-
-  it("copies the shown lines", async () => {
-    const writeText = vi.fn(() => Promise.resolve());
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    const { element, hass } = await panel(["uart"]);
-    await check(element, 1);
-    await send(element, hass, [UART_LINE]);
-    await send(element, hass, [{ ...UART_LINE, esp: 2000 }]);
-    await click(element, ".copy");
-    expect(writeText).toHaveBeenCalledWith(
-      [
-        formatLine({ ...UART_LINE, esp: 2000 }, "en"),
-        formatLine(UART_LINE, "en"),
-      ].join("\n"),
-    );
-    expect(root(element).querySelector(".copy")!.textContent).toContain(
-      "Copied",
-    );
-
-    writeText.mockImplementation(() => Promise.reject(new Error("denied")));
-    await click(element, ".copy");
-    expect(root(element).querySelector(".copy")!.textContent).toContain("Copy");
-    vi.unstubAllGlobals();
-  });
-
-  it("keeps the subscription across a reconnect and scrolls along", async () => {
-    const { element, hass } = await panel(["can"]);
-    await check(element, 0);
-    const autoscroll =
-      root(element).querySelector<HTMLInputElement>(".autoscroll")!;
-    autoscroll.checked = false;
-    autoscroll.dispatchEvent(new Event("change"));
-    await element.updateComplete;
-    element.remove();
+  it("tells when the integration or the store is missing", async () => {
+    const hass = mockHass([], {
+      [`${P}/info`]: new Error("not loaded"),
+    });
+    hass.connection.subscribeMessage = () =>
+      Promise.reject({ code: "no_store" });
+    const element = document.createElement("daikin-debugger-panel");
+    element.hass = hass;
     document.body.appendChild(element);
     await settle();
-    expect(hass.subscriptions[SUBSCRIBE]).toHaveLength(2);
-  });
-
-  it("tells when the integration is not loaded", async () => {
-    const { element } = await panel(new Error("not_loaded"));
-    expect(root(element).querySelector(".note")).not.toBeNull();
-    expect(checkboxes(element)[0]!.disabled).toBe(true);
+    await element.updateComplete;
+    expect(text(element, ".page")).toContain("not set up or not loaded");
+    expect(text(element, ".page")).toContain("debug panel is switched off");
   });
 });

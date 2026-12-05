@@ -136,7 +136,7 @@ async def test_store_takes_lines_and_serves_them(
     entry = await _setup(hass, can=can_esp, options=DEBUG)
     store = _store(entry)
     client = await hass_ws_client(hass)
-    await client.send_json_auto_id({"type": f"{PREFIX}/series/keys"})
+    await client.send_json_auto_id({"type": f"{PREFIX}/store/subscribe"})
     assert (await client.receive_json())["success"]
     first = (await client.receive_json())["event"]
     assert first["source"] == "live"

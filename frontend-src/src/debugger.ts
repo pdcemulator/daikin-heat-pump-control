@@ -2,11 +2,18 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { property, query, state } from "lit/decorators.js";
 
 import { bundleLanguage, localize } from "./localize";
+import {
+  DEFAULT_SPAN,
+  SPANS,
+  formatMoment,
+  recordingTime,
+  spanText,
+  viewRange,
+  type StoreState,
+  type TimeRange,
+} from "./store";
 import type { HomeAssistant, UnsubscribeFunc } from "./types";
 import { DOMAIN } from "./view";
-
-/** The list keeps at most this many lines; older ones are dropped. */
-export const MAX_LINES = 5000;
 
 export type DebugBus = "can" | "uart";
 
@@ -20,7 +27,7 @@ export interface DebugValue {
   unconfirmed?: boolean;
 }
 
-/** A line of the bus log (WebSocket `debug/subscribe`). */
+/** A line of the bus log (WebSocket `debug/lines`). */
 export interface DebugLine {
   bus: DebugBus;
   dir: "rx" | "tx" | "event";
@@ -200,89 +207,33 @@ export function formatDevice(
   return lines;
 }
 
-/** Format of an exported log file. */
-export const LOG_FORMAT = "daikin_heat_pump_control.debug_log";
-export const LOG_VERSION = 1;
-
-/** A log file: the head with the devices and the lines. */
-export interface DebugLog {
-  device?: DebugDevice;
-  lines: DebugLine[];
-}
-
-/** Return a log file: JSON with one line of the log per line of text. */
-export function exportLog(
-  lines: DebugLine[],
-  device?: DebugDevice,
-  exported = new Date(),
-): string {
-  const head = JSON.stringify({
-    format: LOG_FORMAT,
-    version: LOG_VERSION,
-    exported: exported.toISOString(),
-    device: device ?? null,
-  }).slice(0, -1);
-  const body = lines.map((line) => JSON.stringify(line)).join(",\n");
-  return `${head},"lines":[\n${body}\n]}\n`;
-}
-
-const isLine = (value: unknown): value is DebugLine => {
-  if (!value || typeof value !== "object") return false;
-  const line = value as Record<string, unknown>;
-  return (
-    (line.bus === "can" || line.bus === "uart") &&
-    (line.dir === "rx" || line.dir === "tx" || line.dir === "event") &&
-    typeof line.time === "number" &&
-    typeof line.esp === "number"
-  );
-};
-
-/** Return the head and the lines of a log file; throws if it is none. */
-export function parseLog(text: string): DebugLog {
-  const file: unknown = JSON.parse(text);
-  const log = (file ?? {}) as Record<string, unknown>;
-  // Newer fields are passed over; only a newer format version is refused.
-  if (
-    log.format !== LOG_FORMAT ||
-    typeof log.version !== "number" ||
-    log.version > LOG_VERSION
-  ) {
-    throw new Error("not a log file of the debugger");
-  }
-  if (!Array.isArray(log.lines) || !log.lines.every(isLine)) {
-    throw new Error("invalid lines");
-  }
-  const device =
-    log.device && typeof log.device === "object"
-      ? (log.device as DebugDevice)
-      : undefined;
-  return device ? { device, lines: log.lines } : { lines: log.lines };
-}
-
 /** Key of the panel settings in the local storage of the browser. */
 export const SETTINGS_KEY = "daikin_heat_pump_control.debugger";
 
 /** How the values are named: entity name or key of the integration. */
 export type NameMode = "name" | "key";
 
-/** The checkboxes and the naming of the panel; kept per browser. */
+/** The tabs of the page. */
+export type Tab = "log" | "charts";
+
+/** The filters and the naming of the page; kept per browser. */
 export interface DebuggerSettings {
   can: boolean;
   uart: boolean;
-  autoScroll: boolean;
   newestFirst: boolean;
   names: NameMode;
+  tab: Tab;
 }
 
 const DEFAULT_SETTINGS: DebuggerSettings = {
-  can: false,
-  uart: false,
-  autoScroll: true,
+  can: true,
+  uart: true,
   newestFirst: true,
   names: "name",
+  tab: "log",
 };
 
-type Flag = "can" | "uart" | "autoScroll" | "newestFirst";
+type Flag = "can" | "uart" | "newestFirst";
 
 /** Return the stored settings; missing or broken entries get the default. */
 export function loadSettings(
@@ -302,12 +253,12 @@ export function loadSettings(
   return {
     can: flag("can"),
     uart: flag("uart"),
-    autoScroll: flag("autoScroll"),
     newestFirst: flag("newestFirst"),
     names:
       stored.names === "name" || stored.names === "key"
         ? stored.names
         : DEFAULT_SETTINGS.names,
+    tab: stored.tab === "charts" ? "charts" : "log",
   };
 }
 
@@ -323,13 +274,6 @@ export function saveSettings(
   }
 }
 
-/** Return the text of a log file; `.gz` files are decompressed. */
-export async function readFile(file: File): Promise<string> {
-  if (!file.name.endsWith(".gz")) return file.text();
-  const stream = file.stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Response(stream).text();
-}
-
 /** The bytes of a log file compressed with gzip (as they are or compressed). */
 export async function gzipped(file: Blob): Promise<Blob> {
   const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
@@ -338,12 +282,29 @@ export async function gzipped(file: Blob): Promise<Blob> {
   return new Response(stream).blob();
 }
 
+/** Lines of a page of the list. */
+export const PAGE = 200;
+/** While the list follows the store it keeps at most this many lines. */
+export const MAX_SHOWN = 2000;
+
 /** CSS classes of a line in the list. */
 export function lineClass(line: DebugLine): string {
   return `line ${line.dir}${isWarning(line) ? " warning" : ""}`;
 }
 
-/** Sidebar panel with the CAN and UART traffic (administrators only). */
+/** A page of lines (WebSocket `debug/lines`). */
+interface LinesPage {
+  lines: DebugLine[];
+  more_before: boolean;
+  more_after: boolean;
+}
+
+/**
+ * Sidebar panel of the debugger (administrators only): a view on the data
+ * store of the integration. The source bar says what the store holds, the
+ * time span filters both tabs, the tab "Log" shows the lines, "Charts" the
+ * values; below the archive of the long recordings.
+ */
 export class DaikinDebuggerPanel extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   @property({ type: Boolean }) narrow = false;
@@ -353,35 +314,50 @@ export class DaikinDebuggerPanel extends LitElement {
   @state() private buses: DebugBus[] = [];
   /** True in a development build of Home Assistant. */
   @state() private dev = false;
-  @state() private enabled: Record<DebugBus, boolean> = {
+  @state() private notLoaded = false;
+  @state() private store?: StoreState;
+  @state() private storeError?: string;
+  @state() private show: Record<DebugBus, boolean> = {
     can: this.settings.can,
     uart: this.settings.uart,
   };
-  @state() private lines: DebugLine[] = [];
-  @state() private snapshot?: DebugLine[];
-  @state() private missed = 0;
-  @state() private filter = "";
-  @state() private autoScroll = this.settings.autoScroll;
   @state() private newestFirst = this.settings.newestFirst;
   @state() private names: NameMode = this.settings.names;
-  /** A loaded log file, shown instead of the live lines until resumed. */
-  @state() private imported?: {
-    file: string;
-    device?: DebugDevice;
-    lines: DebugLine[];
-  };
-  @state() private device?: DebugDevice;
-  @state() private importError = false;
-  /** Why the import did not reach the data store (charts). */
-  @state() private uploadError?: string;
-  @state() private notLoaded = false;
+  @state() private tab: Tab = this.settings.tab;
+  @state() private filter = "";
+  /** Length of the time span (ms); undefined: the whole store. */
+  @state() private span?: number = DEFAULT_SPAN;
+  /** End of the time span; undefined: the newest line (following). */
+  @state() private end?: number;
+  /** The time span was held by scrolling the list. */
+  @state() private heldByScroll = false;
+  /** Lines of the store when the time span was held. */
+  @state() private heldLines = 0;
+  /** The loaded lines of the list, oldest first. */
+  @state() private lines: DebugLine[] = [];
+  /** Older lines in the time span can be loaded. */
+  @state() private moreOlder = false;
+  @state() private loadingLines = false;
+  /** The file being imported. */
+  @state() private importing?: string;
+  /** A message under the source bar: `ok` or `error` with its text. */
+  @state() private notice?: { kind: "ok" | "error"; text: string };
   @state() private copied = false;
 
   @query(".list") private list?: HTMLElement;
   @query(".import-file") private importFile?: HTMLInputElement;
 
-  private loaded = false;
-  private unsubscribe?: Promise<UnsubscribeFunc | undefined>;
+  private started = false;
+  private unsubscribeStore?: Promise<UnsubscribeFunc | undefined>;
+  private unsubscribeLines?: Promise<UnsubscribeFunc | undefined>;
+  /** What the live lines were subscribed with. */
+  private linesKey?: string;
+  /** What the list was loaded for. */
+  private loadedKey?: string;
+  private loadRequest = 0;
+  private filterTimer?: ReturnType<typeof setTimeout>;
+  /** The list was scrolled by the page itself, not by the user. */
+  private ownScroll = false;
 
   private get language(): string {
     return bundleLanguage(this.hass?.locale?.language ?? this.hass?.language);
@@ -391,50 +367,49 @@ export class DaikinDebuggerPanel extends LitElement {
     return localize(this.language, `debugger.${key}`);
   }
 
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.stop();
-  }
-
   override connectedCallback(): void {
     super.connectedCallback();
-    if (this.loaded) this.restart();
+    if (this.started) this.subscribeStore();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    void this.unsubscribeStore?.then((unsubscribe) => unsubscribe?.());
+    this.unsubscribeStore = undefined;
+    this.stopLines();
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("hass") && this.hass && !this.loaded) {
-      this.loaded = true;
-      void this.load();
+    if (changed.has("hass") && this.hass && !this.started) {
+      this.started = true;
+      void this.hass.loadBackendTranslation?.("entity", DOMAIN);
+      void this.loadInfo();
+      this.subscribeStore();
     }
   }
 
   protected override updated(): void {
-    if (this.autoScroll && !this.paused && this.list) {
-      // Follow the newest line, at the top or at the bottom.
-      this.list.scrollTop = this.newestFirst ? 0 : this.list.scrollHeight;
+    this.followLines();
+    if (this.tab === "log") this.loadIfNeeded();
+    if (this.range.following && this.list) {
+      // the newest lines in view, at the top or at the bottom
+      const edge = this.newestFirst ? 0 : this.list.scrollHeight;
+      if (Math.abs(this.list.scrollTop - edge) > 1) {
+        this.ownScroll = true;
+        this.list.scrollTop = edge;
+      }
     }
   }
 
-  private async load(): Promise<void> {
-    if (!this.hass) return;
-    void this.hass.loadBackendTranslation?.("entity", DOMAIN);
-    await this.loadInfo();
-    this.restart();
-  }
-
-  /** Read the buses and the device head. */
+  /** Read the buses and whether this is a development build. */
   private loadInfo = async (): Promise<void> => {
     if (!this.hass) return;
     try {
       const result = await this.hass.callWS<{
         buses: DebugBus[];
-        device?: DebugDevice;
         dev?: boolean;
-      }>({
-        type: `${DOMAIN}/debug/info`,
-      });
+      }>({ type: `${DOMAIN}/debug/info` });
       this.buses = result.buses;
-      this.device = result.device;
       this.dev = result.dev === true;
       this.notLoaded = false;
     } catch {
@@ -442,150 +417,245 @@ export class DaikinDebuggerPanel extends LitElement {
     }
   };
 
+  private subscribeStore(): void {
+    if (!this.hass || this.unsubscribeStore) return;
+    this.unsubscribeStore = this.hass.connection
+      .subscribeMessage<StoreState>((state) => this.onStore(state), {
+        type: `${DOMAIN}/debug/store/subscribe`,
+      })
+      .catch((err: unknown) => {
+        this.storeError = (err as { code?: string })?.code ?? "error";
+        this.unsubscribeStore = undefined;
+        return undefined;
+      });
+  }
+
+  private onStore(state: StoreState): void {
+    const previous = this.store;
+    this.store = state;
+    this.storeError = undefined;
+    // emptied or replaced: the list starts again, following
+    if (
+      previous &&
+      (previous.source !== state.source ||
+        previous.name !== state.name ||
+        state.lines < previous.lines)
+    ) {
+      this.end = undefined;
+      this.heldByScroll = false;
+      this.loadedKey = undefined;
+    }
+  }
+
   private save(): void {
     this.settings = {
-      can: this.enabled.can,
-      uart: this.enabled.uart,
-      autoScroll: this.autoScroll,
+      can: this.show.can,
+      uart: this.show.uart,
       newestFirst: this.newestFirst,
       names: this.names,
+      tab: this.tab,
     };
     saveSettings(this.settings);
   }
 
-  /** True while the list stands still: paused or showing a log file. */
-  private get paused(): boolean {
-    return this.snapshot !== undefined || this.imported !== undefined;
+  // ---------------------------------------------------------------- time
+
+  private get range(): TimeRange {
+    return viewRange(this.store, this.span, this.end);
   }
 
-  /** The lines of the list before filter and order. */
-  private get source(): DebugLine[] {
-    return this.imported?.lines ?? this.snapshot ?? this.lines;
+  /** Buses shown: checked; a bus neither set up nor in the store is left out. */
+  private get shownBuses(): DebugBus[] {
+    return (["can", "uart"] as const).filter((bus) => this.show[bus]);
   }
 
-  /** The buses to read: checked and set up. */
-  private get chosen(): DebugBus[] {
-    return (["can", "uart"] as const).filter(
-      (bus) => this.enabled[bus] && this.buses.includes(bus),
-    );
+  private chooseSpan(span: number | undefined): void {
+    this.span = span;
+    this.follow();
   }
 
-  private stop(): void {
-    void this.unsubscribe?.then((unsubscribe) => unsubscribe?.());
-    this.unsubscribe = undefined;
+  /** Follow the newest line again. */
+  private follow = (): void => {
+    this.end = undefined;
+    this.heldByScroll = false;
+    this.loadedKey = undefined;
+  };
+
+  /** Hold the time span where it is; the store goes on. */
+  private hold(byScroll: boolean): void {
+    if (!this.range.following) return;
+    this.end = this.range.end;
+    this.heldByScroll = byScroll;
+    this.heldLines = this.store?.lines ?? 0;
+    // held while reading: the list stays as it is
+    if (byScroll) this.loadedKey = this.listKey;
   }
 
-  private restart(): void {
-    this.stop();
-    const buses = this.chosen;
-    if (!this.hass || buses.length === 0) return;
-    this.unsubscribe = this.hass.connection
-      .subscribeMessage<{ lines: DebugLine[] }>(
-        (message) => this.add(message.lines),
-        { type: `${DOMAIN}/debug/subscribe`, buses },
-      )
+  /** Move the time span by its length; at the newest line it follows again. */
+  private page(direction: -1 | 1): void {
+    const range = this.range;
+    const length = this.span ?? range.end - range.start;
+    if (range.following) this.hold(false);
+    this.heldByScroll = false;
+    const end = range.end + direction * length;
+    if (direction > 0 && end >= (this.store?.last ?? end)) {
+      this.follow();
+      return;
+    }
+    this.end = end;
+    this.loadedKey = undefined;
+  }
+
+  /** Lines that came into the store since the time span was held. */
+  private get newLines(): number {
+    if (this.range.following || !this.isLive) return 0;
+    return Math.max(0, (this.store?.lines ?? 0) - this.heldLines);
+  }
+
+  private get isLive(): boolean {
+    return this.store?.source === "live" && this.store.recording === true;
+  }
+
+  // ---------------------------------------------------------------- list
+
+  /** Load the newest page of the time span when what it shows changed. */
+  private loadIfNeeded(): void {
+    if (!this.hass || !this.store) return;
+    const key = this.listKey;
+    if (key === this.loadedKey) return;
+    this.loadedKey = key;
+    void this.loadPage(undefined);
+  }
+
+  /** What the list shows: filters, time span and source. */
+  private get listKey(): string {
+    const range = this.range;
+    return JSON.stringify([
+      this.shownBuses,
+      this.filter.trim(),
+      this.span,
+      range.following ? null : range.end,
+      this.store?.source,
+      this.store?.name,
+    ]);
+  }
+
+  /** Load the page before `before` (undefined: the newest of the span). */
+  private async loadPage(before: number | undefined): Promise<void> {
+    if (!this.hass) return;
+    const range = this.range;
+    const request = ++this.loadRequest;
+    this.loadingLines = true;
+    try {
+      const page = await this.hass.callWS<LinesPage>({
+        type: `${DOMAIN}/debug/lines`,
+        limit: PAGE,
+        buses: this.shownBuses,
+        ...(this.filter.trim() ? { text: this.filter.trim() } : {}),
+        ...(before !== undefined
+          ? { before }
+          : range.following
+            ? {}
+            : { before: range.end + 1 }),
+      });
+      if (request !== this.loadRequest) return;
+      const inSpan = page.lines.filter((line) => line.time >= range.start);
+      this.lines = before === undefined ? inSpan : [...inSpan, ...this.lines];
+      this.moreOlder = page.more_before && inSpan.length === page.lines.length;
+    } catch {
+      if (request === this.loadRequest) this.lines = [];
+    } finally {
+      if (request === this.loadRequest) this.loadingLines = false;
+    }
+  }
+
+  private loadOlder(): void {
+    const oldest = this.lines[0];
+    if (oldest) void this.loadPage(oldest.time);
+  }
+
+  private stopLines(): void {
+    void this.unsubscribeLines?.then((unsubscribe) => unsubscribe?.());
+    this.unsubscribeLines = undefined;
+    this.linesKey = undefined;
+  }
+
+  /** Take the new live lines while the list shows the newest. */
+  private followLines(): void {
+    const hass = this.hass;
+    const wanted =
+      this.tab === "log" && this.range.following && this.isLive && hass;
+    const key = JSON.stringify([this.shownBuses, this.filter.trim()]);
+    if (!wanted) {
+      if (this.unsubscribeLines) this.stopLines();
+      return;
+    }
+    if (this.unsubscribeLines && key === this.linesKey) return;
+    this.stopLines();
+    this.linesKey = key;
+    this.unsubscribeLines = wanted.connection
+      .subscribeMessage<{
+        lines: DebugLine[];
+      }>((message) => this.addLines(message.lines), {
+        type: `${DOMAIN}/debug/lines/subscribe`,
+        buses: this.shownBuses,
+        ...(this.filter.trim() ? { text: this.filter.trim() } : {}),
+      })
       .catch(() => undefined);
   }
 
-  private add(lines: DebugLine[]): void {
-    const all = [...this.lines, ...lines];
-    this.lines = all.length > MAX_LINES ? all.slice(-MAX_LINES) : all;
-    if (this.paused) this.missed += lines.length;
+  private addLines(lines: DebugLine[]): void {
+    if (!this.range.following) return;
+    const start = this.range.start;
+    let all = [...this.lines, ...lines].filter((line) => line.time >= start);
+    if (all.length > MAX_SHOWN) {
+      all = all.slice(-MAX_SHOWN);
+      this.moreOlder = true;
+    }
+    this.lines = all;
   }
 
-  /** Buses read before a recording was loaded into the data store. */
-  private liveBuses?: Record<DebugBus, boolean>;
-
-  /** A recording replaced the live data: the live log stops as well. */
-  private storeLoaded(): void {
-    this.liveBuses ??= this.enabled;
-    this.enabled = { can: false, uart: false };
-    this.save();
-    this.restart();
-  }
-
-  /** Back to live: the buses read before come back, an imported log goes. */
-  private storeLive(): void {
-    this.imported = undefined;
-    this.snapshot = undefined;
-    this.enabled = this.liveBuses ?? { can: true, uart: true };
-    this.liveBuses = undefined;
-    this.save();
-    this.restart();
-  }
-
-  private toggleBus(bus: DebugBus, event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
-    this.enabled = { ...this.enabled, [bus]: checked };
-    this.save();
-    this.restart();
+  /** Scrolling away from the newest lines holds the time span; back follows. */
+  private onScroll(): void {
+    const list = this.list;
+    if (!list) return;
+    if (this.ownScroll) {
+      this.ownScroll = false;
+      return;
+    }
+    const atNewest = this.newestFirst
+      ? list.scrollTop <= 2
+      : list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
+    if (!atNewest && this.range.following) this.hold(true);
+    else if (atNewest && !this.range.following && this.heldByScroll)
+      this.follow();
   }
 
   private entityName = (key: string): string =>
     this.names === "name" ? (this.hass?.localize?.(key) ?? "") : "";
 
-  /**
-   * The lines shown, filtered, in the chosen order. The filter also finds the
-   * keys while the names are shown.
-   */
+  /** The loaded lines as text, in the order of the list. */
   private get shown(): { line: DebugLine; text: string }[] {
-    const filter = this.filter.trim().toLowerCase();
-    const shown = this.source
-      .map((line) => ({
-        line,
-        text: formatLine(line, this.language, this.entityName),
-      }))
-      .filter(
-        ({ line, text }) =>
-          !filter ||
-          text.toLowerCase().includes(filter) ||
-          (line.values ?? []).some((value) => value.key.includes(filter)),
-      );
+    const shown = this.lines.map((line) => ({
+      line,
+      text: formatLine(line, this.language, this.entityName),
+    }));
     return this.newestFirst ? shown.reverse() : shown;
   }
 
-  /** The head of the copy: the devices of the file or of this instance. */
   private get head(): string[] {
     return formatDevice(
-      this.imported ? this.imported.device : this.device,
+      this.store?.device as DebugDevice | undefined,
       this.language,
     );
   }
 
-  /** Copy the head and the lines in the order of the list. */
-  private get text(): string {
-    return [...this.head, ...this.shown.map(({ text }) => text)].join("\n");
-  }
-
-  private togglePause(): void {
-    if (this.imported !== undefined && this.liveBuses !== undefined) {
-      // leaving the imported log: the data store goes back to live as well
-      void this.hass
-        ?.callWS({ type: `${DOMAIN}/debug/store/clear` })
-        .catch(() => undefined);
-      this.storeLive();
-    }
-    this.snapshot = this.paused ? undefined : this.lines;
-    this.imported = undefined;
-    this.missed = 0;
-  }
-
-  private clear(): void {
-    // Live: the data store of the integration (charts) is emptied as well.
-    if (this.imported === undefined)
-      void this.hass
-        ?.callWS({ type: `${DOMAIN}/debug/store/clear` })
-        .catch(() => undefined);
-    this.lines = [];
-    if (this.snapshot !== undefined) this.snapshot = [];
-    if (this.imported !== undefined)
-      this.imported = { ...this.imported, lines: [] };
-    this.missed = 0;
-  }
-
   private async copy(): Promise<void> {
+    const text = [...this.head, ...this.shown.map(({ text }) => text)].join(
+      "\n",
+    );
     try {
-      await navigator.clipboard.writeText(this.text);
+      await navigator.clipboard.writeText(text);
       this.copied = true;
       setTimeout(() => {
         this.copied = false;
@@ -595,87 +665,444 @@ export class DaikinDebuggerPanel extends LitElement {
     }
   }
 
-  /** Save all lines of the list (unfiltered, oldest first) as a log file. */
-  private export(): void {
-    const device = this.imported ? this.imported.device : this.device;
-    const blob = new Blob([exportLog(this.source, device)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-    link.href = url;
-    link.download = `daikin-debug-${stamp}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+  // ------------------------------------------------------------- actions
+
+  private async call(
+    message: Record<string, unknown>,
+    done?: string,
+  ): Promise<boolean> {
+    if (!this.hass) return false;
+    try {
+      await this.hass.callWS(message);
+      this.notice = done ? { kind: "ok", text: done } : undefined;
+      return true;
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? "failed";
+      this.notice = { kind: "error", text: this.errorText(code) };
+      return false;
+    }
+  }
+
+  private errorText(code: string): string {
+    const text = localize(this.language, `debugger.store_error_${code}`);
+    return text.startsWith("debugger.")
+      ? this.t("store_error_failed").replace("{code}", code)
+      : text;
+  }
+
+  private record(on: boolean): void {
+    void this.call({ type: `${DOMAIN}/debug/store/record`, on });
+  }
+
+  private clear(): void {
+    this.follow();
+    void this.call({ type: `${DOMAIN}/debug/store/clear` });
+  }
+
+  private async saveAsRecording(): Promise<void> {
+    await this.call({ type: `${DOMAIN}/debug/store/save` }, this.t("saved"));
+  }
+
+  private async export(): Promise<void> {
+    if (!this.hass) return;
+    try {
+      const signed = await this.hass.callWS<{ path: string }>({
+        type: "auth/sign_path",
+        path: `/api/${DOMAIN}/debug/export`,
+      });
+      const link = document.createElement("a");
+      link.href = signed.path;
+      link.click();
+    } catch {
+      this.notice = { kind: "error", text: this.errorText("failed") };
+    }
   }
 
   private chooseImport(): void {
     this.importFile?.click();
   }
 
-  /** Show a log file instead of the live lines; the live lines go on. */
+  /** Load a log file into the data store (it replaces what the store holds). */
   private async import(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (!file) return;
-    try {
-      const log = parseLog(await readFile(file));
-      this.imported = {
-        file: file.name,
-        device: log.device,
-        lines: log.lines.slice(-MAX_LINES),
-      };
-      this.snapshot = undefined;
-      this.missed = 0;
-      this.importError = false;
-    } catch {
-      this.importError = true;
-      return;
-    }
-    await this.upload(file);
-  }
-
-  /**
-   * Load the log file into the data store of the integration as well (charts);
-   * like a loaded recording it replaces the live data.
-   */
-  private async upload(file: File): Promise<void> {
-    this.uploadError = undefined;
-    if (!this.hass?.fetchWithAuth) return;
+    if (!file || !this.hass?.fetchWithAuth) return;
+    this.importing = file.name;
+    this.notice = undefined;
     try {
       const response = await this.hass.fetchWithAuth(
         `/api/${DOMAIN}/debug/import?name=${encodeURIComponent(file.name)}`,
         { method: "POST", body: await gzipped(file) },
       );
       if (!response.ok) {
-        this.uploadError = (await response.text()) || String(response.status);
+        const code = (await response.text()) || String(response.status);
+        this.notice = {
+          kind: "error",
+          text: this.t("import_failed")
+            .replace("{file}", file.name)
+            .replace("{reason}", this.errorText(code)),
+        };
         return;
       }
+      this.follow();
     } catch {
-      this.uploadError = "failed";
-      return;
+      this.notice = {
+        kind: "error",
+        text: this.t("import_failed")
+          .replace("{file}", file.name)
+          .replace("{reason}", this.errorText("failed")),
+      };
+    } finally {
+      this.importing = undefined;
     }
-    this.storeLoaded();
+  }
+
+  // -------------------------------------------------------------- render
+
+  private renderSource() {
+    const store = this.store;
+    if (!store) return nothing;
+    const busy = this.importing !== undefined;
+    const time = (at: number | null) =>
+      at === null ? "–" : formatMoment(at, this.language);
+    const meta = `${store.lines.toLocaleString(this.language)} ${this.t(
+      "source_lines",
+    )}${store.first !== null ? ` · ${time(store.first)} – ${time(store.last)}` : ""}`;
+    let title;
+    let recording = html``;
+    let actions;
+    if (store.source === "live") {
+      title = html`<span class="source-title">${this.t("source_live")}</span>`;
+      recording = store.recording
+        ? html`<span class="recording"
+              ><span class="dot rec"></span>${this.t("recording_on")}${
+                store.recording_locked
+                  ? html` <span class="muted"
+                      >(${this.t("recording_locked")})</span
+                    >`
+                  : nothing
+              }</span
+            >
+            <button
+              type="button"
+              class="record-stop"
+              ?disabled=${busy || store.recording_locked}
+              @click=${() => this.record(false)}
+            >
+              ${this.t("recording_stop_button")}
+            </button>`
+        : html`<span class="recording"
+              ><span class="dot stop"></span>${this.t("recording_off")}</span
+            >
+            <button
+              type="button"
+              class="record-start filled"
+              ?disabled=${busy}
+              @click=${() => this.record(true)}
+            >
+              ${this.t("recording_start_button")}
+            </button>`;
+      actions = html`<button
+        type="button"
+        class="save"
+        ?disabled=${busy || store.lines === 0 || store.recording_locked}
+        title=${this.t("save_title")}
+        @click=${this.saveAsRecording}
+      >
+        ${this.t("save")}
+      </button>`;
+    } else {
+      const started = recordingTime(store.name ?? "");
+      const what =
+        store.source === "import"
+          ? this.t("source_import").replace("{file}", store.name ?? "")
+          : this.t("source_recording").replace(
+              "{start}",
+              started ? time(started.getTime()) : (store.name ?? ""),
+            );
+      title = html`<span class="source-title"
+        ><span class="dot file"></span>${what}</span
+      >`;
+      actions = html`<button
+        type="button"
+        class="live-again filled"
+        ?disabled=${busy}
+        @click=${this.clear}
+      >
+        ${this.t("back_to_live")}
+      </button>`;
+    }
+    return html`<div class="card source">
+        <div class="row">
+          ${title} ${recording}
+          <span class="badge">${meta}</span>
+          <span class="grow"></span>
+          ${actions}
+          <button
+            type="button"
+            class="import"
+            ?disabled=${busy}
+            @click=${this.chooseImport}
+          >
+            ${this.t("import")}
+          </button>
+          <input
+            class="import-file"
+            type="file"
+            accept=".json,.gz,application/json,application/gzip"
+            hidden
+            @change=${this.import}
+          />
+          <button
+            type="button"
+            class="export"
+            ?disabled=${busy || store.lines === 0}
+            @click=${this.export}
+          >
+            ${this.t("export")}
+          </button>
+          ${
+            store.source === "live"
+              ? html`<button
+                  type="button"
+                  class="clear"
+                  ?disabled=${busy}
+                  @click=${this.clear}
+                >
+                  ${this.t("clear")}
+                </button>`
+              : nothing
+          }
+        </div>
+      </div>
+      ${
+        this.importing
+          ? html`<div class="info">
+              ${this.t("importing").replace("{file}", this.importing)}
+            </div>`
+          : nothing
+      }
+      ${
+        this.notice
+          ? html`<div class="info ${this.notice.kind}">
+              ${this.notice.text}
+            </div>`
+          : nothing
+      }`;
+  }
+
+  private renderTime() {
+    const store = this.store;
+    if (!store) return nothing;
+    const range = this.range;
+    const whole = this.span === undefined;
+    const first = store.first ?? range.start;
+    const fresh = this.newLines;
+    return html`<div class="card time">
+      <div class="row">
+        <span class="muted">${this.t("time_span")}</span>
+        ${SPANS.map(
+          (span) =>
+            html`<button
+              type="button"
+              class="span ${span === this.span ? "chosen" : ""}"
+              @click=${() => this.chooseSpan(span)}
+            >
+              ${span === undefined ? this.t("time_whole") : spanText(span)}
+            </button>`,
+        )}
+      </div>
+      <div class="row">
+        <button
+          type="button"
+          class="previous"
+          ?disabled=${whole || range.start <= first}
+          @click=${() => this.page(-1)}
+        >
+          ◀
+        </button>
+        <span class="range"
+          >${
+            store.first === null
+              ? "–"
+              : `${formatMoment(range.start, this.language)} – ${formatMoment(
+                  range.end,
+                  this.language,
+                )}`
+          }</span
+        >
+        <button
+          type="button"
+          class="next"
+          ?disabled=${range.following}
+          @click=${() => (whole ? this.follow() : this.page(1))}
+        >
+          ▶
+        </button>
+        ${
+          range.following && this.isLive
+            ? html`<span class="live">● ${this.t("time_live")}</span>`
+            : nothing
+        }
+        ${
+          !range.following && this.isLive
+            ? html`<span class="held"
+                  >⏸
+                  ${this.t("time_held").replace(
+                    "{count}",
+                    fresh.toLocaleString(this.language),
+                  )}</span
+                >
+                <button
+                  type="button"
+                  class="newest filled"
+                  @click=${this.follow}
+                >
+                  ${this.t("time_newest")}
+                </button>`
+            : nothing
+        }
+      </div>
+    </div>`;
   }
 
   private checkbox(bus: DebugBus) {
-    const present = this.buses.includes(bus);
+    const present =
+      this.buses.includes(bus) || (this.store?.buses ?? []).includes(bus);
     return html`<label class=${present ? "" : "absent"}>
       <input
         type="checkbox"
-        .checked=${this.enabled[bus] && present}
+        class="bus-${bus}"
+        .checked=${this.show[bus]}
         ?disabled=${!present}
-        @change=${(event: Event) => this.toggleBus(bus, event)}
+        @change=${(event: Event) => {
+          this.show = {
+            ...this.show,
+            [bus]: (event.target as HTMLInputElement).checked,
+          };
+          this.save();
+        }}
       />
-      ${this.t(`${bus}_logs`)}
+      ${bus.toUpperCase()}
     </label>`;
   }
 
-  protected override render() {
+  private renderFilters() {
+    return html`<div class="row filters">
+      ${this.checkbox("can")} ${this.checkbox("uart")}
+      ${
+        this.tab === "log"
+          ? html`<input
+              class="filter"
+              type="search"
+              .value=${this.filter}
+              placeholder=${this.t("filter")}
+              @input=${(event: Event) => {
+                const value = (event.target as HTMLInputElement).value;
+                clearTimeout(this.filterTimer);
+                this.filterTimer = setTimeout(() => {
+                  this.filter = value;
+                }, 300);
+              }}
+            />`
+          : nothing
+      }
+      <label>
+        ${this.t("names")}
+        <select
+          class="names"
+          .value=${this.names}
+          @change=${(event: Event) => {
+            this.names = (event.target as HTMLSelectElement).value as NameMode;
+            this.save();
+          }}
+        >
+          <option value="name" ?selected=${this.names === "name"}>
+            ${this.t("names_name")}
+          </option>
+          <option value="key" ?selected=${this.names === "key"}>
+            ${this.t("names_key")}
+          </option>
+        </select>
+      </label>
+      ${
+        this.tab === "log"
+          ? html`<label>
+                <input
+                  type="checkbox"
+                  class="newest-first"
+                  .checked=${this.newestFirst}
+                  @change=${(event: Event) => {
+                    this.newestFirst = (
+                      event.target as HTMLInputElement
+                    ).checked;
+                    this.save();
+                  }}
+                />
+                ${this.t("newest_first")}
+              </label>
+              <span class="grow"></span>
+              <button type="button" class="copy" @click=${this.copy}>
+                ${this.copied ? this.t("copied") : this.t("copy")}
+              </button>`
+          : nothing
+      }
+    </div>`;
+  }
+
+  private renderLog() {
     const shown = this.shown;
-    const paused = this.paused;
+    const range = this.range;
+    const atStart = range.start <= (this.store?.first ?? range.start);
+    const older = this.moreOlder
+      ? html`<div class="line more" @click=${this.loadOlder}>
+          ${this.newestFirst ? "▼" : "▲"} ${this.t("older")}
+        </div>`
+      : shown.length
+        ? html`<div class="line end">
+            ${atStart ? this.t("start_of_store") : this.t("start_of_span")}
+          </div>`
+        : nothing;
+    const fresh = this.newLines;
+    const jump =
+      !range.following && this.isLive
+        ? html`<button
+            type="button"
+            class="jump ${this.newestFirst ? "top" : "bottom"} filled"
+            @click=${this.follow}
+          >
+            ${this.newestFirst ? "▲" : "▼"} ${this.t("time_newest")}
+            (${fresh.toLocaleString(this.language)})
+          </button>`
+        : nothing;
+    const body = shown.length
+      ? shown.map(
+          // No whitespace around the text: the line keeps it (pre).
+          ({ line, text }) => html`<div class=${lineClass(line)}>${text}</div>`,
+        )
+      : html`<div class="empty">
+          ${this.loadingLines ? this.t("loading") : this.t("empty")}
+        </div>`;
+    return html`<div class="head">
+        ${this.head.map((text) => html`<div class="line device">${text}</div>`)}
+      </div>
+      <div class="status">
+        ${this.t("lines_loaded").replace(
+          "{count}",
+          shown.length.toLocaleString(this.language),
+        )}
+      </div>
+      <div class="listwrap">
+        ${jump}
+        <div class="list" @scroll=${this.onScroll}>
+          ${this.newestFirst ? html`${body}${older}` : html`${older}${body}`}
+        </div>
+      </div>`;
+  }
+
+  protected override render() {
+    const store = this.store;
     return html`
       <div class="toolbar">
         <ha-menu-button
@@ -684,147 +1111,65 @@ export class DaikinDebuggerPanel extends LitElement {
         ></ha-menu-button>
         <div class="title">Daikin Debugger</div>
       </div>
-      <div class="controls">
-        ${this.checkbox("can")} ${this.checkbox("uart")}
-        <input
-          class="filter"
-          type="search"
-          .value=${this.filter}
-          placeholder=${this.t("filter")}
-          @input=${(event: Event) => {
-            this.filter = (event.target as HTMLInputElement).value;
-          }}
-        />
-        <button type="button" class="pause" @click=${this.togglePause}>
-          ${paused ? this.t("resume") : this.t("pause")}
-        </button>
-        <button type="button" class="clear" @click=${this.clear}>
-          ${this.t("clear")}
-        </button>
-        <button type="button" class="copy" @click=${this.copy}>
-          ${this.copied ? this.t("copied") : this.t("copy")}
-        </button>
-        <button type="button" class="export" @click=${this.export}>
-          ${this.t("export")}
-        </button>
-        <button type="button" class="import" @click=${this.chooseImport}>
-          ${this.t("import")}
-        </button>
-        <input
-          class="import-file"
-          type="file"
-          accept=".json,.gz,application/json,application/gzip"
-          hidden
-          @change=${this.import}
-        />
-        <label>
-          ${this.t("names")}
-          <select
-            class="names"
-            .value=${this.names}
-            @change=${(event: Event) => {
-              this.names = (event.target as HTMLSelectElement)
-                .value as NameMode;
-              this.save();
-            }}
-          >
-            <option value="name" ?selected=${this.names === "name"}>
-              ${this.t("names_name")}
-            </option>
-            <option value="key" ?selected=${this.names === "key"}>
-              ${this.t("names_key")}
-            </option>
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            class="autoscroll"
-            .checked=${this.autoScroll}
-            @change=${(event: Event) => {
-              this.autoScroll = (event.target as HTMLInputElement).checked;
-              this.save();
-            }}
-          />
-          ${this.t("autoscroll")}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            class="newest-first"
-            .checked=${this.newestFirst}
-            @change=${(event: Event) => {
-              this.newestFirst = (event.target as HTMLInputElement).checked;
-              this.save();
-            }}
-          />
-          ${this.t("newest_first")}
-        </label>
-      </div>
-      <daikin-debugger-recordings
-        .hass=${this.hass}
-        @recording-finished=${this.loadInfo}
-        @store-loaded=${this.storeLoaded}
-      ></daikin-debugger-recordings>
-      <daikin-debugger-charts
-        .hass=${this.hass}
-        .names=${this.names}
-        @store-live=${this.storeLive}
-      ></daikin-debugger-charts>
-      ${
-        this.dev && this.buses.includes("can")
-          ? html`<daikin-debugger-can-send
-              .hass=${this.hass}
-            ></daikin-debugger-can-send>`
-          : ""
-      }
-      ${this.notLoaded ? html`<p class="note">${this.t("not_loaded")}</p>` : ""}
-      ${
-        this.importError
-          ? html`<p class="note">${this.t("import_error")}</p>`
-          : ""
-      }
-      ${
-        this.uploadError
-          ? html`<p class="note">
-              ${this.t("upload_error").replace("{reason}", this.uploadError)}
-            </p>`
-          : ""
-      }
-      <div class="status">
-        ${this.t("lines").replace("{count}", String(shown.length))}
+      <div class="page">
+        ${this.notLoaded ? html`<p class="note">${this.t("not_loaded")}</p>` : nothing}
         ${
-          this.imported
-            ? html` ·
-              ${this.t("imported")
-                .replace("{file}", this.imported.file)
-                .replace("{count}", String(this.missed))}`
-            : paused
-              ? html` ·
-                ${this.t("paused").replace("{count}", String(this.missed))}`
-              : nothing
+          this.storeError
+            ? html`<p class="note">${this.errorText(this.storeError)}</p>`
+            : nothing
         }
-      </div>
-      <div class="list">
+        ${this.renderSource()} ${this.renderTime()}
         ${
-          shown.length === 0
-            ? html`<div class="empty">${this.t("empty")}</div>`
-            : shown.map(
-                // No whitespace around the text: the line keeps it (pre).
-                ({ line, text }) =>
-                  html`<div class=${lineClass(line)}>${text}</div>`,
-              )
+          store
+            ? html`<div class="card views">
+                <div class="tabs">
+                  ${(["log", "charts"] as const).map(
+                    (tab) =>
+                      html`<button
+                        type="button"
+                        class="tab tab-${tab} ${this.tab === tab ? "on" : ""}"
+                        @click=${() => {
+                          this.tab = tab;
+                          this.save();
+                        }}
+                      >
+                        ${this.t(`tab_${tab}`)}
+                      </button>`,
+                  )}
+                </div>
+                ${this.renderFilters()}
+                ${
+                  this.tab === "log"
+                    ? this.renderLog()
+                    : html`<daikin-debugger-charts
+                        .hass=${this.hass}
+                        .names=${this.names}
+                        .store=${store}
+                        .range=${this.range}
+                        .buses=${this.shownBuses}
+                      ></daikin-debugger-charts>`
+                }
+              </div>`
+            : nothing
+        }
+        <daikin-debugger-recordings
+          .hass=${this.hass}
+          .loaded=${store?.source === "recording" ? (store.name ?? undefined) : undefined}
+        ></daikin-debugger-recordings>
+        ${
+          this.dev && this.buses.includes("can")
+            ? html`<daikin-debugger-can-send
+                .hass=${this.hass}
+              ></daikin-debugger-can-send>`
+            : nothing
         }
       </div>
     `;
   }
 
   static override styles = css`
-    /* The page scrolls when the open sections (charts) are high; the list
-       keeps at least half the screen and scrolls inside. */
     :host {
-      display: flex;
-      flex-direction: column;
+      display: block;
       height: 100vh;
       overflow-y: auto;
       background: var(--primary-background-color);
@@ -833,11 +1178,10 @@ export class DaikinDebuggerPanel extends LitElement {
     .toolbar {
       position: sticky;
       top: 0;
-      z-index: 2;
+      z-index: 3;
       display: flex;
       align-items: center;
       height: var(--header-height, 56px);
-      flex: none;
       padding: 0 12px;
       box-sizing: border-box;
       background: var(--app-header-background-color, var(--primary-color));
@@ -849,12 +1193,75 @@ export class DaikinDebuggerPanel extends LitElement {
       margin-left: 12px;
       font-size: 20px;
     }
-    .controls {
+    .page {
+      padding: 12px 16px 24px;
+    }
+    .card {
+      background: var(--card-background-color);
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+    }
+    .row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px 16px;
-      padding: 12px 16px 4px;
+      gap: 8px 12px;
+    }
+    .time .row + .row {
+      margin-top: 8px;
+    }
+    .grow {
+      flex: 1;
+    }
+    .muted {
+      color: var(--secondary-text-color);
+    }
+    .source-title {
+      font-size: 16px;
+      font-weight: 500;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: -1px;
+    }
+    .dot.rec {
+      background: var(--error-color, #db4437);
+    }
+    .dot.stop {
+      background: var(--secondary-text-color);
+      border-radius: 2px;
+    }
+    .dot.file {
+      background: var(--primary-color);
+      border-radius: 2px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: var(--secondary-background-color);
+      color: var(--secondary-text-color);
+    }
+    .info {
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      background: var(--secondary-background-color);
+    }
+    .info.error {
+      color: var(--error-color, #db4437);
+    }
+    .info.ok {
+      color: var(--success-color, #43a047);
+    }
+    .note {
+      color: var(--error-color);
     }
     label {
       display: inline-flex;
@@ -866,6 +1273,61 @@ export class DaikinDebuggerPanel extends LitElement {
       color: var(--disabled-text-color);
       cursor: default;
     }
+    button {
+      font: inherit;
+      padding: 6px 14px;
+      border-radius: 18px;
+      border: 1px solid var(--divider-color);
+      background: none;
+      color: var(--primary-color);
+      cursor: pointer;
+    }
+    button:disabled {
+      color: var(--disabled-text-color, #9e9e9e);
+      opacity: 0.55;
+      cursor: default;
+    }
+    button.filled,
+    .span.chosen {
+      background: var(--primary-color);
+      color: var(--text-primary-color, #fff);
+      border-color: var(--primary-color);
+    }
+    .time button {
+      padding: 3px 10px;
+    }
+    .range {
+      font-variant-numeric: tabular-nums;
+    }
+    .live {
+      color: var(--error-color, #db4437);
+      font-weight: 500;
+    }
+    .held {
+      color: var(--warning-color, #ffa600);
+      font-weight: 500;
+    }
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--divider-color);
+      margin: 0 0 10px;
+    }
+    .tab {
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      color: var(--secondary-text-color);
+      font-weight: 500;
+      text-transform: uppercase;
+      padding: 10px 18px;
+    }
+    .tab.on {
+      color: var(--primary-color);
+      border-bottom-color: var(--primary-color);
+    }
+    .filters {
+      margin-bottom: 8px;
+    }
     .filter {
       flex: 1;
       min-width: 160px;
@@ -876,32 +1338,40 @@ export class DaikinDebuggerPanel extends LitElement {
       background: var(--card-background-color);
       color: var(--primary-text-color);
     }
-    button {
-      font: inherit;
-      padding: 6px 14px;
-      border-radius: 18px;
-      border: 1px solid var(--divider-color);
-      background: none;
-      color: var(--primary-color);
-      cursor: pointer;
-    }
-    .note {
-      margin: 4px 16px;
-      color: var(--error-color);
-    }
     .status {
-      padding: 0 16px 8px;
       color: var(--secondary-text-color);
       font-size: 13px;
+      margin: 4px 0 6px;
+    }
+    .head {
+      font-family: var(--code-font-family, monospace);
+      font-size: 12px;
+      color: var(--secondary-text-color);
+    }
+    .listwrap {
+      position: relative;
+    }
+    .jump {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+    .jump.top {
+      top: 10px;
+    }
+    .jump.bottom {
+      bottom: 10px;
     }
     .list {
-      flex: 1 0 0;
-      min-height: 50vh;
+      height: 60vh;
+      min-height: 240px;
       overflow: auto;
-      margin: 0 16px 16px;
       padding: 8px;
       border-radius: 8px;
-      background: var(--card-background-color);
+      border: 1px solid var(--divider-color);
+      background: var(--primary-background-color);
       font-family: var(--code-font-family, monospace);
       font-size: 12px;
       line-height: 1.35;
@@ -914,6 +1384,17 @@ export class DaikinDebuggerPanel extends LitElement {
     }
     .line.warning {
       color: var(--error-color);
+    }
+    .line.more {
+      color: var(--primary-color);
+      cursor: pointer;
+      text-align: center;
+      padding: 4px;
+    }
+    .line.end {
+      color: var(--secondary-text-color);
+      text-align: center;
+      padding: 4px;
     }
     .empty {
       color: var(--secondary-text-color);
