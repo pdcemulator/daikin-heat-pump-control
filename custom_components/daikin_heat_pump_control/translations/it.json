@@ -1073,7 +1073,7 @@
           },
           "antifreeze_off": {
             "title": "Disattivare la temperatura antigelo?",
-            "description": "La temperatura antigelo (T-Frostschutz) della regolazione (RoCon) viene disattivata.\n\n**Conseguenza:** la protezione antigelo del circuito di riscaldamento viene meno. Se la temperatura esterna scende sotto il valore impostato finora, la regolazione non accende più il circolatore per evitare il congelamento dell'impianto. Tubazioni e terminali in zone non riscaldate (ad es. garage, cantina, parete esterna) sono a rischio.\n\nSe non lo si desidera, tornare indietro e scegliere «Disattivare lo sbrinamento ottimizzato»."
+            "description": "La temperatura antigelo (T-Frostschutz) della regolazione (RoCon) viene disattivata.\n\nLa funzione antigelo accende il circolatore con basse temperature esterne, affinché le parti dell'impianto che contengono acqua (tubazioni, terminali, scambiatore a piastre) non gelino. Serve solo se tali parti si trovano in luoghi esposti al gelo, ad es. un garage non riscaldato o tubazioni che attraversano zone esterne fredde.\n\nSe pompa di calore e tubazioni si trovano in un edificio protetto dal gelo – il caso abituale –, disattivarla non ha svantaggi. Se alcune parti sono esposte al gelo, meglio tornare indietro e scegliere «Disattivare lo sbrinamento ottimizzato»."
           }
         },
         "abort": {

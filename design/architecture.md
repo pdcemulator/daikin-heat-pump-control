@@ -507,8 +507,9 @@ verwendet, wenn eingeschickte Logs sie belegen.
   - T-Frostschutz ändert die Integration nie selbst. Ist der Schalter an und T-Frostschutz nicht
     „Aus“, gibt es eine Reparatur-Meldung (`defrost_antifreeze`). „Beheben“ erklärt, was die
     Optimierung tut (Sommer → Bypass 100 %, die Speicherwärme bleibt im Speicher) und warum sie gerade
-    nicht wirkt, und bietet zwei Wege: „T-Frostschutz ausschalten“ (vorher die Folge: der Frostschutz
-    des Heizkreises entfällt, die Regelung schaltet die Umwälzpumpe bei Frost nicht mehr ein; dann
+    nicht wirkt, und bietet zwei Wege: „T-Frostschutz ausschalten“ (vorher sachlich die Folge: die
+    Frostschutzfunktion schaltet die Umwälzpumpe bei Kälte nicht mehr ein; nötig nur, wenn
+    wasserführende Teile frostgefährdet liegen, im frostfreien Gebäude ohne Nachteil; dann
     T-Frostschutz auf „Aus“, nur als Master) oder „Abtauoptimierung ausschalten“ (T-Frostschutz
     bleibt). Sie verschwindet, sobald T-Frostschutz „Aus“ oder der Schalter aus ist.
   - Je Innengerät (Geräte, oben): HPSU compact V4 und V5 haben den Schalter, Standard an; Ultra (V6)

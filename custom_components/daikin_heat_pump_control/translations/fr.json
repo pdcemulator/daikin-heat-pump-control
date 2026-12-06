@@ -1073,7 +1073,7 @@
           },
           "antifreeze_off": {
             "title": "Désactiver la température antigel ?",
-            "description": "La température antigel (T-Frostschutz) de la régulation (RoCon) est désactivée.\n\n**Conséquence :** la protection antigel du circuit de chauffage disparaît. Si la température extérieure descend sous la valeur réglée jusqu'ici, la régulation ne met plus en marche le circulateur pour éviter le gel de l'installation. Les conduites et émetteurs dans des zones non chauffées (p. ex. garage, cave, mur extérieur) sont menacés.\n\nSi vous ne le souhaitez pas, revenez en arrière et choisissez « Désactiver le dégivrage optimisé »."
+            "description": "La température antigel (T-Frostschutz) de la régulation (RoCon) est désactivée.\n\nLa fonction antigel met en marche le circulateur par basse température extérieure afin que les parties de l'installation contenant de l'eau (conduites, émetteurs, échangeur à plaques) ne gèlent pas. Elle n'est nécessaire que si ces parties se trouvent à des endroits exposés au gel, p. ex. un garage non chauffé ou des conduites passant par des zones extérieures froides.\n\nSi la pompe à chaleur et les conduites sont dans un bâtiment hors gel – le cas habituel –, la désactivation n'a pas d'inconvénient. Si des parties sont exposées au gel, revenez plutôt en arrière et choisissez « Désactiver le dégivrage optimisé »."
           }
         },
         "abort": {

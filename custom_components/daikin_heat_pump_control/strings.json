@@ -1073,7 +1073,7 @@
           },
           "antifreeze_off": {
             "title": "Switch the antifreeze temperature off?",
-            "description": "The antifreeze temperature (T-Frostschutz) of the controller (RoCon) is set to off.\n\n**Consequence:** The frost protection of the heating circuit is gone. When the outside temperature drops below the value set so far, the controller no longer runs the circulation pump to keep the heating system from freezing. Heating pipes and heating surfaces in unheated areas (e.g. garage, basement, outer wall) are at risk.\n\nIf you do not want this, go back and choose “Switch the defrost optimization off”."
+            "description": "The antifreeze temperature (T-Frostschutz) of the controller (RoCon) is set to off.\n\nThe antifreeze function runs the circulation pump at low outside temperatures so that water-carrying parts of the system (pipes, heating surfaces, plate heat exchanger) do not freeze. It is only needed where such parts are in places that can freeze, e.g. an unheated garage or pipes through cold outdoor areas.\n\nIf the heat pump and the pipes are inside a frost-free building – the usual case – switching it off has no drawback. If parts are at risk of frost, better go back and choose “Switch the defrost optimization off”."
           }
         },
         "abort": {

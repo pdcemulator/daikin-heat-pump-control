@@ -1073,7 +1073,7 @@
           },
           "antifreeze_off": {
             "title": "T-Frostschutz ausschalten?",
-            "description": "T-Frostschutz der Regelung (RoCon) wird auf Aus gestellt.\n\n**Folge:** Der Frostschutz des Heizkreises entfällt. Sinkt die Außentemperatur unter den bisher eingestellten Wert, schaltet die Regelung die Umwälzpumpe nicht mehr ein, um ein Einfrieren der Heizungsanlage zu verhindern. Gefährdet sind Heizungsleitungen und Heizflächen in unbeheizten Bereichen (z. B. Garage, Keller, Außenwand).\n\nWer das nicht möchte, geht zurück und wählt „Abtauoptimierung ausschalten“."
+            "description": "T-Frostschutz der Regelung (RoCon) wird auf Aus gestellt.\n\nDie Frostschutzfunktion schaltet bei niedriger Außentemperatur die Umwälzpumpe ein, damit wasserführende Teile der Anlage (Leitungen, Heizflächen, Plattenwärmetauscher) nicht einfrieren. Nötig ist sie nur, wenn solche Teile an Orten liegen, an denen Frost auftreten kann, z. B. in einer unbeheizten Garage oder in Leitungen durch kalte Außenbereiche.\n\nStehen Wärmepumpe und Leitungen im frostfreien Gebäude – der übliche Fall –, hat das Ausschalten keine Nachteile. Liegen Teile frostgefährdet, besser zurückgehen und „Abtauoptimierung ausschalten“ wählen."
           }
         },
         "abort": {
