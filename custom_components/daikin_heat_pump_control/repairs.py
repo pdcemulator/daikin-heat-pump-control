@@ -6,7 +6,7 @@ off for the defrost optimization.
 
 import asyncio
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.config_entries import ConfigEntryState
@@ -17,6 +17,17 @@ from .coordinator import ISSUE_DEFROST_ANTIFREEZE, CanCoordinator
 from .migration import ISSUE_LEGACY_STATISTICS, LegacyMigration
 from .migration.statistics import Job, async_import, async_plan
 from .runtime import DaikinConfigEntry
+
+# Errors of a write that end the repair with a text of their own.
+WRITE_ERRORS: Final = frozenset(
+    {
+        "not_master",
+        "bus_unavailable",
+        "write_not_sent",
+        "write_not_confirmed",
+        "write_rejected",
+    }
+)
 
 # Preview lines shown at most; the rest is summed up.
 PREVIEW_LINES = 60
@@ -124,6 +135,12 @@ class DefrostAntifreezeFlow(RepairsFlow):
         try:
             await self.coordinator.async_set_antifreeze_off()
         except HomeAssistantError as err:
+            # the known errors have their own text in the language of the user
+            if err.translation_key in WRITE_ERRORS:
+                return self.async_abort(
+                    reason=err.translation_key,
+                    description_placeholders=err.translation_placeholders,
+                )
             return self.async_abort(
                 reason="antifreeze_not_set",
                 description_placeholders={"error": str(err)},

@@ -1078,7 +1078,12 @@
         },
         "abort": {
           "not_loaded": "L'integrazione non è caricata.",
-          "antifreeze_not_set": "La temperatura antigelo non è stata modificata: {error}"
+          "antifreeze_not_set": "La temperatura antigelo non è stata modificata: {error}",
+          "not_master": "La temperatura antigelo non è stata modificata: Un'altra istanza di Home Assistant controlla la pompa di calore; questa mostra solo i valori. Renderla master nella dashboard della pompa di calore.",
+          "bus_unavailable": "La temperatura antigelo non è stata modificata: Il bus CAN non è disponibile.",
+          "write_not_sent": "La temperatura antigelo non è stata modificata: Scrittura di {key} non riuscita: il frame non è stato inviato.",
+          "write_not_confirmed": "La temperatura antigelo non è stata modificata: La pompa di calore non ha confermato il nuovo valore di {key}.",
+          "write_rejected": "La temperatura antigelo non è stata modificata: La pompa di calore non ha accettato {value} per {key}; riporta {actual}."
         }
       }
     },

@@ -1078,7 +1078,12 @@
         },
         "abort": {
           "not_loaded": "L'intégration n'est pas chargée.",
-          "antifreeze_not_set": "La température antigel n'a pas été modifiée : {error}"
+          "antifreeze_not_set": "La température antigel n'a pas été modifiée : {error}",
+          "not_master": "La température antigel n'a pas été modifiée : Une autre instance de Home Assistant pilote la pompe à chaleur ; celle-ci affiche seulement les valeurs. La rendre maître dans le tableau de bord de la pompe à chaleur.",
+          "bus_unavailable": "La température antigel n'a pas été modifiée : Le bus CAN n'est pas disponible.",
+          "write_not_sent": "La température antigel n'a pas été modifiée : Échec de l'écriture de {key} : la trame n'a pas été envoyée.",
+          "write_not_confirmed": "La température antigel n'a pas été modifiée : La pompe à chaleur n'a pas confirmé la nouvelle valeur de {key}.",
+          "write_rejected": "La température antigel n'a pas été modifiée : La pompe à chaleur n'a pas accepté {value} pour {key} ; elle indique {actual}."
         }
       }
     },

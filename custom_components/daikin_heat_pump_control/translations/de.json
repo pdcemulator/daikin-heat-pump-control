@@ -1078,7 +1078,12 @@
         },
         "abort": {
           "not_loaded": "Die Integration ist nicht geladen.",
-          "antifreeze_not_set": "T-Frostschutz wurde nicht geändert: {error}"
+          "antifreeze_not_set": "T-Frostschutz wurde nicht geändert: {error}",
+          "not_master": "T-Frostschutz wurde nicht geändert: Eine andere Home-Assistant-Instanz steuert die Wärmepumpe; diese zeigt nur die Werte an. Im Wärmepumpen-Dashboard zum Master machen.",
+          "bus_unavailable": "T-Frostschutz wurde nicht geändert: Der CAN-Bus ist nicht verfügbar.",
+          "write_not_sent": "T-Frostschutz wurde nicht geändert: Schreiben von {key} fehlgeschlagen: der Frame wurde nicht gesendet.",
+          "write_not_confirmed": "T-Frostschutz wurde nicht geändert: Die Wärmepumpe hat den neuen Wert von {key} nicht bestätigt.",
+          "write_rejected": "T-Frostschutz wurde nicht geändert: Die Wärmepumpe hat {value} für {key} nicht übernommen; sie meldet {actual}."
         }
       }
     },

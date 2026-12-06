@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -579,10 +580,25 @@ async def test_defrost_antifreeze_repair_fails(
         hass, freezer, process_repair_fix_flow(client, flow["flow_id"], {})
     )
     assert result["type"] == "abort"
-    assert result["reason"] == "antifreeze_not_set"
-    # not loaded: the flow ends at once
+    # a known error ends with its own text in the language of the user
+    assert result["reason"] == "write_rejected"
+    assert result["description_placeholders"]["actual"] == "minus_4"
+    # any other error with its message
     entry = hass.config_entries.async_get_entry(ENTRY_ID)
     assert entry is not None
+    with patch.object(
+        type(entry.runtime_data.can),
+        "async_set_antifreeze_off",
+        side_effect=HomeAssistantError("boom"),
+    ):
+        flow = await start_repair_fix_flow(client, DOMAIN, issue_id)
+        flow = await process_repair_fix_flow(
+            client, flow["flow_id"], {"next_step_id": "antifreeze_off"}
+        )
+        result = await process_repair_fix_flow(client, flow["flow_id"], {})
+    assert result["reason"] == "antifreeze_not_set"
+    assert result["description_placeholders"] == {"error": "boom"}
+    # not loaded: the flow ends at once
     assert await hass.config_entries.async_unload(entry.entry_id)
     result = await start_repair_fix_flow(client, DOMAIN, issue_id)
     assert result["reason"] == "not_loaded"

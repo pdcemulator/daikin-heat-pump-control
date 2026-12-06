@@ -1078,7 +1078,12 @@
         },
         "abort": {
           "not_loaded": "The integration is not loaded.",
-          "antifreeze_not_set": "The antifreeze temperature was not set: {error}"
+          "antifreeze_not_set": "The antifreeze temperature was not set: {error}",
+          "not_master": "The antifreeze temperature was not set: Another Home Assistant instance controls the heat pump; this one only shows the values. Make it the master in the heat pump dashboard.",
+          "bus_unavailable": "The antifreeze temperature was not set: The CAN bus is not available.",
+          "write_not_sent": "The antifreeze temperature was not set: Writing {key} failed: the frame was not sent.",
+          "write_not_confirmed": "The antifreeze temperature was not set: The heat pump did not confirm the new value of {key}.",
+          "write_rejected": "The antifreeze temperature was not set: The heat pump did not take {value} for {key}; it reports {actual}."
         }
       }
     },
