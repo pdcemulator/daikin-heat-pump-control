@@ -22,6 +22,7 @@
     "system_diagnosis": "Diagnosis:",
     "operating_mode": "Mode:",
     "mode_of_operating": "Operation:",
+    "room_thermostat": "Room thermostat:",
     "thermal_power": "Thermal power:",
     "electric_power": "Electric power:",
     "cop": "COP:",
@@ -43,7 +44,9 @@
   "state": {
     "unavailable": "N/A",
     "not_loaded": "Daikin Heat Pump Control is not set up or not loaded.",
-    "load_error": "The dashboard could not be loaded."
+    "load_error": "The dashboard could not be loaded.",
+    "on": "On",
+    "off": "Off"
   },
   "editor": {
     "layout": "Layout",

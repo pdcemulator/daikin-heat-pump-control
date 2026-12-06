@@ -53,6 +53,17 @@ export function formatValue(
       state: "normal",
     };
   }
+  // on/off of a switch in the language of the dashboard: Home Assistant's
+  // own text needs the translations of the switch domain, which the page may
+  // not have loaded
+  if (
+    (domain === "switch" || domain === "input_boolean") &&
+    (entity.state === "on" || entity.state === "off")
+  )
+    return {
+      text: localize(language, `state.${entity.state}`),
+      state: "normal",
+    };
   const short = spec.short?.[entity.state];
   if (short)
     return { text: localize(language, `short.${short}`), state: "normal" };

@@ -676,6 +676,7 @@ Umsetzung (Teil 5):
   | `dhw_mixer_position` / `bypass_valve` | `dhw_mixer_position` / `bypass_valve` | – |
   | `error_code` / `operating_mode` | `error_code` / `operating_mode` | – |
   | `system_diagnosis` | `system_diagnosis` (Anlagendiagnose) | – |
+  | `room_thermostat` | `room_therm` (Einstellung Raumthermostat) | – |
   | `mode_of_operating` | `mode_of_operating` | `mode_of_operating` |
   | `liquid_temperature` | `tliq` | `t_liq` |
   | `dhw_run` | `dhw_run` (Taste) | – |
@@ -684,14 +685,14 @@ Umsetzung (Teil 5):
 
   Externe Werte: `cop`, `electric_power`, `room_temperature`, `room_setpoint`, `hot_gas_condenser`,
   `backup_heater_power`. Info-Box zur Auswahl: `error_code`, `system_diagnosis`, `operating_mode`,
-  `mode_of_operating`, `thermal_power`, `electric_power`, `cop`, `room_temperature`, `room_setpoint`
-  (Standard: alle, in dieser Reihenfolge). Eine gespeicherte Auswahl ohne `system_diagnosis` bekommt
+  `mode_of_operating`, `room_thermostat`, `thermal_power`, `electric_power`, `cop`,
+  `room_temperature`, `room_setpoint` (Standard: alle, in dieser Reihenfolge). Eine gespeicherte Auswahl ohne `system_diagnosis` bekommt
   die Zeile einmal direkt nach `error_code` (sonst an den Anfang; Migration des Eintrags auf
-  Version 1.2). Die Zeile zeigt kurz „Diagnose: OK“ (sonst passt der Wert nicht in den Kasten), ein Befund ist rot wie ein Fehlercode. Passt die HA-Übersetzung eines Zustands nicht in den Kasten, nimmt das
+  Version 1.2), ebenso `room_thermostat` nach `mode_of_operating` (Version 1.3). Die Zeile zeigt kurz „Diagnose: OK“ (sonst passt der Wert nicht in den Kasten), ein Befund ist rot wie ein Fehlercode. Passt die HA-Übersetzung eines Zustands nicht in den Kasten, nimmt das
   Dashboard einen eigenen kurzen Text (nur dort, die Entity bleibt): Betriebsart `hot_water` →
   „Warmwasser“ / „Hot water“ / „Eau chaude“ / „Acqua calda“ statt „Warmwasserbereitung“ usw.
-- Knopf „Warmwasser bereiten“ (Wert-ID `dhw_run`, CAN-Taste `dhw_run`): immer die letzte Zeile der
-  Info-Box, nicht Teil der Auswahl; nur mit der Taste (CAN). Die Zeile zeigt den Text in der
+- Knopf „Warmwasser bereiten“ (Wert-ID `dhw_run`, CAN-Taste `dhw_run`): eigener Kasten mit Rahmen wie
+  die Wertkästen, unter „Speicher“ und „Soll“ über deren ganze Breite; nur mit der Taste (CAN). Der Knopf zeigt den Text in der
   Akzentfarbe (nicht fett); Doppelklick bzw. Doppeltipp (zwei Klicks innerhalb von 400 ms) löst
   `button.press` aus, ohne Rückfrage; ein einzelner Klick tut nichts (kein More-Info). Danach immer eine kurze
   Meldung (`hass-notification`): „Warmwasser wird bereitet“ bzw. der Fehler (z. B. nicht Master), in

@@ -756,6 +756,7 @@ var Ze = {
 		system_diagnosis: "Diagnose:",
 		operating_mode: "Modus:",
 		mode_of_operating: "Betriebsart:",
+		room_thermostat: "Raumthermostat:",
 		thermal_power: "Therm. Leistung:",
 		electric_power: "El. Leistung:",
 		cop: "COP:",
@@ -777,7 +778,9 @@ var Ze = {
 	state: {
 		unavailable: "n. v.",
 		not_loaded: "Daikin Heat Pump Control ist nicht eingerichtet oder nicht geladen.",
-		load_error: "Das Dashboard konnte nicht geladen werden."
+		load_error: "Das Dashboard konnte nicht geladen werden.",
+		on: "An",
+		off: "Aus"
 	},
 	editor: {
 		layout: "Layout",
@@ -1018,6 +1021,7 @@ var Ze = {
 		system_diagnosis: "Diagnosis:",
 		operating_mode: "Mode:",
 		mode_of_operating: "Operation:",
+		room_thermostat: "Room thermostat:",
 		thermal_power: "Thermal power:",
 		electric_power: "Electric power:",
 		cop: "COP:",
@@ -1039,7 +1043,9 @@ var Ze = {
 	state: {
 		unavailable: "N/A",
 		not_loaded: "Daikin Heat Pump Control is not set up or not loaded.",
-		load_error: "The dashboard could not be loaded."
+		load_error: "The dashboard could not be loaded.",
+		on: "On",
+		off: "Off"
 	},
 	editor: {
 		layout: "Layout",
@@ -1283,6 +1289,7 @@ var Ze = {
 			system_diagnosis: "Diagnostic :",
 			operating_mode: "Mode :",
 			mode_of_operating: "Fonctionnement :",
+			room_thermostat: "Thermostat d'ambiance :",
 			thermal_power: "Puiss. thermique :",
 			electric_power: "Puiss. électrique :",
 			cop: "COP :",
@@ -1304,7 +1311,9 @@ var Ze = {
 		state: {
 			unavailable: "N/D",
 			not_loaded: "Daikin Heat Pump Control n'est pas configuré ou pas chargé.",
-			load_error: "Le tableau de bord n'a pas pu être chargé."
+			load_error: "Le tableau de bord n'a pas pu être chargé.",
+			on: "Marche",
+			off: "Arrêt"
 		},
 		editor: {
 			layout: "Disposition",
@@ -1546,6 +1555,7 @@ var Ze = {
 			system_diagnosis: "Diagnosi:",
 			operating_mode: "Modalità:",
 			mode_of_operating: "Funzionamento:",
+			room_thermostat: "Termostato ambiente:",
 			thermal_power: "Potenza termica:",
 			electric_power: "Potenza elettrica:",
 			cop: "COP:",
@@ -1567,7 +1577,9 @@ var Ze = {
 		state: {
 			unavailable: "N/D",
 			not_loaded: "Daikin Heat Pump Control non è configurato o non è caricato.",
-			load_error: "Impossibile caricare la dashboard."
+			load_error: "Impossibile caricare la dashboard.",
+			on: "Acceso",
+			off: "Spento"
 		},
 		editor: {
 			layout: "Layout",
@@ -1995,6 +2007,10 @@ function ct(e, t, n) {
 			state: "normal"
 		};
 	}
+	if ((i === "switch" || i === "input_boolean") && (t.state === "on" || t.state === "off")) return {
+		text: F(r, `state.${t.state}`),
+		state: "normal"
+	};
 	let o = n.short?.[t.state];
 	return o ? {
 		text: F(r, `short.${o}`),
@@ -2190,6 +2206,11 @@ var R = { framed: !0 }, ht = [
 		...R
 	},
 	{
+		id: "dhw_run",
+		...R,
+		fontSize: 46
+	},
+	{
 		id: "DHW-Valve",
 		fontSize: 40
 	},
@@ -2244,6 +2265,7 @@ var R = { framed: !0 }, ht = [
 	bypass_valve: B,
 	error_code: z,
 	system_diagnosis: z,
+	room_thermostat: z,
 	operating_mode: z,
 	mode_of_operating: {
 		...z,

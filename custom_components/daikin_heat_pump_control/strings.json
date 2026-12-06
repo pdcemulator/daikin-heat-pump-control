@@ -1234,6 +1234,7 @@
         "system_diagnosis": "System diagnosis",
         "operating_mode": "Operating mode",
         "mode_of_operating": "Mode of operating",
+        "room_thermostat": "Room thermostat",
         "thermal_power": "Thermal power",
         "electric_power": "Electric power",
         "cop": "COP",

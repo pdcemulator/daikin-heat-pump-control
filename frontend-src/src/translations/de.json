@@ -22,6 +22,7 @@
     "system_diagnosis": "Diagnose:",
     "operating_mode": "Modus:",
     "mode_of_operating": "Betriebsart:",
+    "room_thermostat": "Raumthermostat:",
     "thermal_power": "Therm. Leistung:",
     "electric_power": "El. Leistung:",
     "cop": "COP:",
@@ -43,7 +44,9 @@
   "state": {
     "unavailable": "n. v.",
     "not_loaded": "Daikin Heat Pump Control ist nicht eingerichtet oder nicht geladen.",
-    "load_error": "Das Dashboard konnte nicht geladen werden."
+    "load_error": "Das Dashboard konnte nicht geladen werden.",
+    "on": "An",
+    "off": "Aus"
   },
   "editor": {
     "layout": "Layout",

@@ -1234,6 +1234,7 @@
         "system_diagnosis": "Diagnosi dell'impianto",
         "operating_mode": "Modalità di funzionamento",
         "mode_of_operating": "Tipo di funzionamento",
+        "room_thermostat": "Termostato ambiente",
         "thermal_power": "Potenza termica",
         "electric_power": "Potenza elettrica",
         "cop": "COP",

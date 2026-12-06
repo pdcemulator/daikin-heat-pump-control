@@ -16,7 +16,7 @@ from custom_components.daikin_heat_pump_control.dashboard import (
     INFO_VALUES,
     VALUE_IDS,
     info_rows,
-    info_rows_with_diagnosis,
+    info_rows_with,
 )
 from custom_components.daikin_heat_pump_control.panel import panel_title
 from custom_components.daikin_heat_pump_control.uart.table import UART_VALUES
@@ -81,17 +81,17 @@ def test_layouts_present() -> None:
     ]
 
 
-def test_info_rows_with_diagnosis() -> None:
-    """The system diagnosis goes after the error code, else to the top, once."""
-    assert info_rows_with_diagnosis(["cop", "error_code", "cop"]) == [
+def test_info_rows_with() -> None:
+    """A new row goes after its neighbour, else to the top, once."""
+    assert info_rows_with(["cop", "error_code", "cop"], "x", "error_code") == [
         "cop",
         "error_code",
-        "system_diagnosis",
+        "x",
         "cop",
     ]
-    assert info_rows_with_diagnosis(["cop"]) == ["system_diagnosis", "cop"]
-    assert info_rows_with_diagnosis(["system_diagnosis"]) == ["system_diagnosis"]
-    assert info_rows_with_diagnosis([]) == ["system_diagnosis"]
+    assert info_rows_with(["cop"], "x", "error_code") == ["x", "cop"]
+    assert info_rows_with(["x"], "x", "error_code") == ["x"]
+    assert info_rows_with([], "x", "error_code") == ["x"]
 
 
 async def test_migration_of_the_info_rows(
@@ -101,8 +101,8 @@ async def test_migration_of_the_info_rows(
     entry = daikin_entry(hass, can=can_esp, options={"info_rows": ["cop"]})
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 2
-    assert entry.options["info_rows"] == ["system_diagnosis", "cop"]
+    assert entry.minor_version == 3
+    assert entry.options["info_rows"] == ["room_thermostat", "system_diagnosis", "cop"]
     assert await hass.config_entries.async_unload(entry.entry_id)
     # already migrated: kept as it is
     hass.config_entries.async_update_entry(entry, options={"info_rows": ["cop"]})
@@ -277,8 +277,13 @@ async def test_entities_external_and_info(
     result = await _entities(hass, hass_ws_client)
     assert result["entities"]["cop"] == "sensor.heat_pump_cop"
     assert "room_setpoint" not in result["entities"]
-    # an entry of version 1.1 gets the system diagnosis after the error code
-    assert result["info"] == ["cop", "error_code", "system_diagnosis"]
+    # an entry of version 1.1 gets the new rows (diagnosis, room thermostat)
+    assert result["info"] == [
+        "room_thermostat",
+        "cop",
+        "error_code",
+        "system_diagnosis",
+    ]
 
 
 async def test_not_loaded(

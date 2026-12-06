@@ -41,7 +41,7 @@ from .coordinator import (
     error_settings,
     polling_intervals,
 )
-from .dashboard import info_rows_with_diagnosis
+from .dashboard import info_rows_with
 from .debug import bus_log
 from .debug_store import DebugExportView, DebugImportView, DebugStore
 from .entity import (
@@ -365,12 +365,18 @@ async def async_migrate_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> 
     """Migrate the options of an older entry."""
     if entry.version > 1:
         return False
-    if entry.minor_version < 2:
-        # 1.2: the system diagnosis is a row of the info box.
-        options = dict(entry.options)
-        if isinstance(rows := options.get(CONF_INFO_ROWS), list):
-            options[CONF_INFO_ROWS] = info_rows_with_diagnosis(rows)
-        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    # new rows of the info box, shown once in entries that chose their rows
+    for minor, row, after in (
+        (2, "system_diagnosis", "error_code"),
+        (3, "room_thermostat", "mode_of_operating"),
+    ):
+        if entry.minor_version < minor:
+            options = dict(entry.options)
+            if isinstance(rows := options.get(CONF_INFO_ROWS), list):
+                options[CONF_INFO_ROWS] = info_rows_with(rows, row, after)
+            hass.config_entries.async_update_entry(
+                entry, options=options, minor_version=minor
+            )
     return True
 
 
