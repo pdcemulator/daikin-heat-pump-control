@@ -646,7 +646,7 @@
         'writes': 0,
       }),
       'storage': dict({
-        'optimized_defrosting': False,
+        'defrost_switch': None,
         'writes_today': dict({
         }),
       }),

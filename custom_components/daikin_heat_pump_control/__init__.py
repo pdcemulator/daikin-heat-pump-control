@@ -35,6 +35,7 @@ from .const import (
     Bus,
 )
 from .coordinator import (
+    OPTIMIZED_DEFROSTING,
     CanCoordinator,
     entity_defaults,
     error_settings,
@@ -49,8 +50,9 @@ from .entity import (
     bridge_device_identifier,
     bus_device_identifier,
     bus_unique_id,
+    can_unique_id,
 )
-from .indoor import indoor_hot_water_step, indoor_protocol
+from .indoor import indoor_defrost_optimization, indoor_hot_water_step, indoor_protocol
 from .migration import LegacyMigration
 from .panel import async_register_panel, async_setup_frontend
 from .recording import RESTART, Recordings, RecordingView
@@ -155,10 +157,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
     if isinstance(channel := channels.get(Bus.CAN), CanChannel):
         storage = CanStorage(hass, entry.entry_id)
         await storage.async_load()
+        defaults = entity_defaults()
+        # V4/V5: the defrost optimization, on by default; unknown indoor unit:
+        # off by default; other indoor units: none.
+        defrost = indoor_defrost_optimization(entry.options.get(CONF_INDOOR_UNIT))
+        if defrost is False:
+            del defaults[OPTIMIZED_DEFROSTING]
+            _async_remove_entity(hass, entry, Platform.SWITCH, OPTIMIZED_DEFROSTING)
         can = CanCoordinator(
             hass,
             channel,
-            active=_active_keys(hass, entry, Bus.CAN, entity_defaults()),
+            active=_active_keys(hass, entry, Bus.CAN, defaults),
             intervals=polling_intervals(entry.options),
             storage=storage,
             settings=error_settings(entry.options),
@@ -166,6 +175,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
             values=can_values(
                 indoor_hot_water_step(entry.options.get(CONF_INDOOR_UNIT))
             ),
+            defrost_default=defrost is True,
         )
         entry.async_on_unload(can.async_start())
     uart = None
@@ -315,6 +325,16 @@ def _async_remove_other_entities(
         ):
             _LOGGER.debug("Removing entity %s", entity.entity_id)
             registry.async_remove(entity.entity_id)
+
+
+def _async_remove_entity(
+    hass: HomeAssistant, entry: DaikinConfigEntry, platform: Platform, key: str
+) -> None:
+    """Remove a CAN entity the configuration no longer offers."""
+    registry = er.async_get(hass)
+    unique_id = can_unique_id(entry, key)
+    if entity_id := registry.async_get_entity_id(platform, DOMAIN, unique_id):
+        registry.async_remove(entity_id)
 
 
 def _async_update_devices(hass: HomeAssistant, entry: DaikinConfigEntry) -> None:

@@ -985,7 +985,12 @@
         "name": "Heizkurvenadaption"
       },
       "optimized_defrosting": {
-        "name": "Abtau-Optimierung"
+        "name": "Abtau-Optimierung",
+        "state_attributes": {
+          "active": {
+            "name": "Aktiv"
+          }
+        }
       },
       "room_therm": {
         "name": "Raumthermostat"
@@ -1052,6 +1057,30 @@
     "bridge_firmware_outdated": {
       "title": "Bridge-Firmware auf {name} aktualisieren",
       "description": "Auf dem Knoten {name} ({host}) läuft die Bridge-Firmware {version}; diese Version der Integration braucht {required} oder neuer. Seine Busse bleiben nicht verfügbar, bis die aktuelle Bridge-Firmware geflasht ist."
+    },
+    "defrost_antifreeze": {
+      "title": "Abtauoptimierung: T-Frostschutz ist nicht aus",
+      "description": "Die Abtauoptimierung ist eingeschaltet, wirkt aber nicht, weil T-Frostschutz der Regelung (RoCon) nicht auf Aus steht. Unter „Beheben“ steht, was die Optimierung tut und welche Wege es gibt.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Abtauoptimierung wirkt nicht",
+            "description": "**Was die Optimierung tut:** Beim Abtauen holt sich die Wärmepumpe Wärme aus dem Heizwasser. Normalerweise öffnet die HPSU dabei den Bypass nur teilweise, und warmes Wasser aus dem Speicher fließt in die Heizflächen. Die Integration stellt deshalb während des Abtauens den Betriebsmodus auf Sommer: Dann steht der Bypass auf 100 % und die Wärme bleibt im Speicher.\n\n**Warum sie gerade nichts tut:** T-Frostschutz ist eingeschaltet. Dann bringt der Sommerbetrieb beim Abtauen nichts: Der Bypass bleibt teilweise offen, und die Speicherwärme fließt trotzdem in die Heizflächen. Die Integration stellt deshalb gar nicht erst auf Sommer, solange T-Frostschutz nicht auf Aus steht.\n\nBitte einen der beiden Wege wählen:",
+            "menu_options": {
+              "antifreeze_off": "T-Frostschutz ausschalten (Optimierung wirkt)",
+              "optimization_off": "Abtauoptimierung ausschalten (T-Frostschutz bleibt)"
+            }
+          },
+          "antifreeze_off": {
+            "title": "T-Frostschutz ausschalten?",
+            "description": "T-Frostschutz der Regelung (RoCon) wird auf Aus gestellt.\n\n**Folge:** Der Frostschutz des Heizkreises entfällt. Sinkt die Außentemperatur unter den bisher eingestellten Wert, schaltet die Regelung die Umwälzpumpe nicht mehr ein, um ein Einfrieren der Heizungsanlage zu verhindern. Gefährdet sind Heizungsleitungen und Heizflächen in unbeheizten Bereichen (z. B. Garage, Keller, Außenwand).\n\nWer das nicht möchte, geht zurück und wählt „Abtauoptimierung ausschalten“."
+          }
+        },
+        "abort": {
+          "not_loaded": "Die Integration ist nicht geladen.",
+          "antifreeze_not_set": "T-Frostschutz wurde nicht geändert: {error}"
+        }
+      }
     },
     "legacy_statistics": {
       "title": "Messwerte der bisherigen ESPHome-Entities übernehmen",

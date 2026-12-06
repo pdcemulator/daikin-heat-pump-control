@@ -985,7 +985,12 @@
         "name": "Adaptation de la courbe de chauffe"
       },
       "optimized_defrosting": {
-        "name": "Dégivrage optimisé"
+        "name": "Dégivrage optimisé",
+        "state_attributes": {
+          "active": {
+            "name": "Active"
+          }
+        }
       },
       "room_therm": {
         "name": "Thermostat d'ambiance"
@@ -1052,6 +1057,30 @@
     "bridge_firmware_outdated": {
       "title": "Mettre à jour le firmware bridge de {name}",
       "description": "Le nœud {name} ({host}) utilise le firmware bridge {version} ; cette version de l'intégration nécessite {required} ou plus récent. Ses bus restent indisponibles jusqu'à ce que le firmware bridge actuel soit flashé."
+    },
+    "defrost_antifreeze": {
+      "title": "Dégivrage optimisé : la protection antigel n'est pas désactivée",
+      "description": "Le dégivrage optimisé est activé mais sans effet, car la température antigel (T-Frostschutz) de la régulation (RoCon) n'est pas désactivée. « Corriger » explique ce que fait l'optimisation et les solutions.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Le dégivrage optimisé est sans effet",
+            "description": "**Ce que fait l'optimisation :** pendant le dégivrage, la pompe à chaleur prend de la chaleur dans l'eau de chauffage. Normalement, la HPSU n'ouvre le bypass que partiellement et l'eau chaude du ballon part dans les émetteurs. L'intégration passe donc le mode de fonctionnement en été pendant le dégivrage : le bypass est alors à 100 % et la chaleur reste dans le ballon.\n\n**Pourquoi elle ne fait rien pour l'instant :** la température antigel (T-Frostschutz) est activée. Le mode été n'aide alors pas pendant le dégivrage : le bypass reste partiellement ouvert et la chaleur du ballon part quand même dans les émetteurs. L'intégration ne passe donc pas en mode été tant que la température antigel n'est pas désactivée.\n\nChoisissez une solution :",
+            "menu_options": {
+              "antifreeze_off": "Désactiver la température antigel (l'optimisation fonctionne)",
+              "optimization_off": "Désactiver le dégivrage optimisé (l'antigel reste)"
+            }
+          },
+          "antifreeze_off": {
+            "title": "Désactiver la température antigel ?",
+            "description": "La température antigel (T-Frostschutz) de la régulation (RoCon) est désactivée.\n\n**Conséquence :** la protection antigel du circuit de chauffage disparaît. Si la température extérieure descend sous la valeur réglée jusqu'ici, la régulation ne met plus en marche le circulateur pour éviter le gel de l'installation. Les conduites et émetteurs dans des zones non chauffées (p. ex. garage, cave, mur extérieur) sont menacés.\n\nSi vous ne le souhaitez pas, revenez en arrière et choisissez « Désactiver le dégivrage optimisé »."
+          }
+        },
+        "abort": {
+          "not_loaded": "L'intégration n'est pas chargée.",
+          "antifreeze_not_set": "La température antigel n'a pas été modifiée : {error}"
+        }
+      }
     },
     "legacy_statistics": {
       "title": "Reprendre les mesures des anciennes entités ESPHome",

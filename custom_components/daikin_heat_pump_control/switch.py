@@ -43,7 +43,10 @@ async def async_setup_entry(
     entities: list[SwitchEntity] = [
         CanSwitch(coordinator, description) for description in CAN_SWITCHES
     ]
-    entities.append(OptimizedDefrostingSwitch(coordinator, OPTIMIZED_DEFROSTING_SWITCH))
+    if coordinator.has_defrost_switch:
+        entities.append(
+            OptimizedDefrostingSwitch(coordinator, OPTIMIZED_DEFROSTING_SWITCH)
+        )
     async_add_entities(entities)
 
 
@@ -77,12 +80,18 @@ class OptimizedDefrostingSwitch(CanEntity, SwitchEntity):
         """Return True while the optimization is on."""
         return self.coordinator.optimized_defrosting
 
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return whether the optimization acts (antifreeze temperature off)."""
+        return {"active": self.coordinator.defrost_active}
+
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn the optimization on; this sets the antifreeze temperature to off."""
-        await self.coordinator.async_set_optimized_defrosting(True)
+        """Turn the optimization on; the antifreeze temperature stays as it is."""
+        self.coordinator.async_set_optimized_defrosting(True)
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the optimization off."""
-        await self.coordinator.async_set_optimized_defrosting(False)
+        self.coordinator.async_set_optimized_defrosting(False)

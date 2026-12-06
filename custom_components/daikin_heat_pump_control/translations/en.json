@@ -985,7 +985,12 @@
         "name": "Heating curve adaptation"
       },
       "optimized_defrosting": {
-        "name": "Optimized defrosting"
+        "name": "Optimized defrosting",
+        "state_attributes": {
+          "active": {
+            "name": "Active"
+          }
+        }
       },
       "room_therm": {
         "name": "Room thermostat"
@@ -1052,6 +1057,30 @@
     "bridge_firmware_outdated": {
       "title": "Update the bridge firmware on {name}",
       "description": "The node {name} ({host}) runs bridge firmware {version}; this version of the integration needs {required} or later. Its buses stay unavailable until the current bridge firmware is flashed."
+    },
+    "defrost_antifreeze": {
+      "title": "Defrost optimization: antifreeze temperature is not off",
+      "description": "The defrost optimization is on but has no effect, because the antifreeze temperature (T-Frostschutz) of the controller (RoCon) is not off. “Fix” explains what the optimization does and the ways out.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Defrost optimization has no effect",
+            "description": "**What the optimization does:** While defrosting, the heat pump takes heat from the heating water. Normally the HPSU opens the bypass only partly, and warm water from the storage tank flows into the heating surfaces. The integration therefore sets the operating mode to summer while defrosting: the bypass is then at 100 % and the heat stays in the tank.\n\n**Why it does nothing at the moment:** The antifreeze temperature (T-Frostschutz) is switched on. Then summer mode does not help while defrosting: the bypass stays partly open and the heat of the tank still flows into the heating surfaces. The integration therefore does not switch to summer at all while the antifreeze temperature is not off.\n\nPlease choose one way:",
+            "menu_options": {
+              "antifreeze_off": "Switch the antifreeze temperature off (optimization works)",
+              "optimization_off": "Switch the defrost optimization off (antifreeze stays)"
+            }
+          },
+          "antifreeze_off": {
+            "title": "Switch the antifreeze temperature off?",
+            "description": "The antifreeze temperature (T-Frostschutz) of the controller (RoCon) is set to off.\n\n**Consequence:** The frost protection of the heating circuit is gone. When the outside temperature drops below the value set so far, the controller no longer runs the circulation pump to keep the heating system from freezing. Heating pipes and heating surfaces in unheated areas (e.g. garage, basement, outer wall) are at risk.\n\nIf you do not want this, go back and choose “Switch the defrost optimization off”."
+          }
+        },
+        "abort": {
+          "not_loaded": "The integration is not loaded.",
+          "antifreeze_not_set": "The antifreeze temperature was not set: {error}"
+        }
+      }
     },
     "legacy_statistics": {
       "title": "Take over the measurements of the previous ESPHome entities",

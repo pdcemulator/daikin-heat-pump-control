@@ -10,6 +10,7 @@ from typing import Any, Final
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
@@ -50,7 +51,7 @@ from .debug import (
     format_state,
     value_entry,
 )
-from .logic.defrost import ANTIFREEZE_OFF, DefrostOptimizer
+from .logic.defrost import ANTIFREEZE_OFF, STANDBY, SUMMER, DefrostOptimizer
 from .logic.derived import (
     DERIVED,
     SMOOTHED,
@@ -85,6 +86,8 @@ HOT_WATER_SETPOINT: Final = "target_hot_water_temperature_1"
 OPTIMIZED_DEFROSTING: Final = "optimized_defrosting"
 DHW_RUN: Final = "dhw_run"
 WRITES_TODAY: Final = "writes_today"
+# Repair issue: the defrost optimization is on, the antifreeze temperature not off.
+ISSUE_DEFROST_ANTIFREEZE: Final = "defrost_antifreeze"
 
 DHW_RUN_TEMPERATURE: Final = 70.0
 # Upper limit for a write including the wait in the queue.
@@ -250,12 +253,15 @@ class CanCoordinator:
         settings: ErrorSettings | None = None,
         log: BusLog | None = None,
         values: Mapping[str, CanValue] = CAN_VALUES_BY_KEY,
+        defrost_default: bool = False,
     ) -> None:
         """Initialize the coordinator for the given active entity keys.
 
         `values` are the values by key as this heat pump takes them when
-        written (see `can_values`).
+        written (see `can_values`). `defrost_default` is the state of the
+        defrost switch until the user sets it.
         """
+        self.defrost_default = defrost_default
         self.hass = hass
         self.values = values
         self._log = log
@@ -310,8 +316,25 @@ class CanCoordinator:
 
     @property
     def optimized_defrosting(self) -> bool:
-        """Return True while the defrost optimization is on."""
-        return self.storage.optimized_defrosting
+        """Return True while the switch of the defrost optimization is on."""
+        switch = self.storage.defrost_switch
+        return self.defrost_default if switch is None else switch
+
+    @property
+    def has_defrost_switch(self) -> bool:
+        """Return True when the defrost optimization is set up."""
+        return self._defrost is not None
+
+    @property
+    def defrost_active(self) -> bool:
+        """Return True while the optimization may switch to summer mode.
+
+        It needs the antifreeze temperature off: with the antifreeze function
+        the bypass does not open fully in summer mode.
+        """
+        return (
+            self.optimized_defrosting and self._states.get(ANTIFREEZE) == ANTIFREEZE_OFF
+        )
 
     def state(self, key: str) -> CanState:
         """Return the current state of a value."""
@@ -517,6 +540,10 @@ class CanCoordinator:
                 self._smoothers[derived.smoothed].set_raw(value)
         if self._errors is not None:
             self._errors.changed(key)
+        if self._defrost is not None and key == ANTIFREEZE:
+            # the switch shows whether the optimization acts
+            self._update_defrost_issue()
+            changed.add(OPTIMIZED_DEFROSTING)
         if self._defrost is not None and self.master:
             self._defrost_on_change(key, previous, state)
 
@@ -553,21 +580,14 @@ class CanCoordinator:
         mode = self._states.get(OPERATING_MODE)
         if key == OPERATING_MODE:
             defrost.operating_mode_changed(_text(state), _text(operating_state))
-        elif key == ANTIFREEZE:
-            if (
-                state is not None
-                and state != ANTIFREEZE_OFF
-                and self.optimized_defrosting
-            ):
-                _LOGGER.info(
-                    "Optimized defrosting turned off: antifreeze temperature set to %s",
-                    state,
-                )
-                self._set_optimized_defrosting(False)
         elif key == OPERATING_STATE and self.optimized_defrosting:
             new_mode = defrost.operating_state_changed(
                 _text(previous), _text(state), _text(mode)
             )
+            if new_mode == SUMMER and not self.defrost_active:
+                # with the antifreeze function summer mode does not help
+                defrost.saved = STANDBY
+                new_mode = None
             if new_mode is not None:
                 _LOGGER.info(
                     "Optimized defrosting: operating state %s -> %s, mode %s -> %s",
@@ -578,21 +598,40 @@ class CanCoordinator:
                 )
                 self._write_in_background(OPERATING_MODE, new_mode)
 
-    def _set_optimized_defrosting(self, on: bool) -> None:
-        self.storage.set_optimized_defrosting(on)
+    def _update_defrost_issue(self) -> None:
+        """Report the antifreeze temperature that keeps the optimization idle."""
+        if self._defrost is None:
+            return
+        antifreeze = self._states.get(ANTIFREEZE)
+        entry_id = self.channel.node.entry.entry_id
+        issue_id = f"{ISSUE_DEFROST_ANTIFREEZE}_{entry_id}"
+        if self.optimized_defrosting and antifreeze not in (None, ANTIFREEZE_OFF):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=True,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_DEFROST_ANTIFREEZE,
+                data={"entry_id": entry_id},
+            )
+        elif antifreeze is not None or not self.optimized_defrosting:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def async_set_optimized_defrosting(self, on: bool) -> None:
+        """Turn the switch of the defrost optimization on or off.
+
+        The antifreeze temperature stays as it is; while it is not off, a
+        repair issue offers to set it off.
+        """
+        self.storage.set_defrost_switch(on)
+        self._update_defrost_issue()
         self._notify((OPTIMIZED_DEFROSTING,))
 
-    async def async_set_optimized_defrosting(self, on: bool) -> None:
-        """Turn the defrost optimization on or off.
-
-        Turning it on sets the antifreeze temperature to off, which the
-        optimization needs.
-        """
-        if on:
-            self._check_master()
-        self._set_optimized_defrosting(on)
-        if on:
-            await self.async_write(ANTIFREEZE, ANTIFREEZE_OFF)
+    async def async_set_antifreeze_off(self) -> None:
+        """Set the antifreeze temperature off for the defrost optimization."""
+        await self.async_write(ANTIFREEZE, ANTIFREEZE_OFF)
 
     # ------------------------------------------------------------- writing
 

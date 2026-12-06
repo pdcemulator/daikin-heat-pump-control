@@ -1,12 +1,19 @@
-"""Repair flows of the integration: taking over the previous statistics."""
+"""Repair flows of the integration.
+
+Taking over the previous statistics, and setting the antifreeze temperature
+off for the defrost optimization.
+"""
 
 import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 
+from .coordinator import ISSUE_DEFROST_ANTIFREEZE, CanCoordinator
 from .migration import ISSUE_LEGACY_STATISTICS, LegacyMigration
 from .migration.statistics import Job, async_import, async_plan
 from .runtime import DaikinConfigEntry
@@ -90,13 +97,60 @@ class LegacyStatisticsFlow(RepairsFlow):
         return self.async_create_entry(data={})
 
 
+class DefrostAntifreezeFlow(RepairsFlow):
+    """Explain the conflict; set the antifreeze off or the optimization off."""
+
+    def __init__(self, coordinator: CanCoordinator | None) -> None:
+        """Initialize the flow."""
+        self.coordinator = coordinator
+
+    async def async_step_init(
+        self, user_input: dict[str, str] | None = None
+    ) -> RepairsFlowResult:
+        """Offer the two ways out."""
+        if self.coordinator is None:
+            return self.async_abort(reason="not_loaded")
+        return self.async_show_menu(
+            step_id="init", menu_options=["antifreeze_off", "optimization_off"]
+        )
+
+    async def async_step_antifreeze_off(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Set the antifreeze temperature off once confirmed."""
+        assert self.coordinator is not None
+        if user_input is None:
+            return self.async_show_form(step_id="antifreeze_off")
+        try:
+            await self.coordinator.async_set_antifreeze_off()
+        except HomeAssistantError as err:
+            return self.async_abort(
+                reason="antifreeze_not_set",
+                description_placeholders={"error": str(err)},
+            )
+        return self.async_create_entry(data={})
+
+    async def async_step_optimization_off(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Switch the defrost optimization off; the antifreeze stays as it is."""
+        assert self.coordinator is not None
+        self.coordinator.async_set_optimized_defrosting(False)
+        return self.async_create_entry(data={})
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
     """Create the flow of a fixable issue."""
-    assert issue_id == ISSUE_LEGACY_STATISTICS and data is not None
+    assert data is not None
     entry: DaikinConfigEntry | None = hass.config_entries.async_get_entry(
         str(data["entry_id"])
     )
+    if issue_id.startswith(ISSUE_DEFROST_ANTIFREEZE):
+        if entry is None or entry.state is not ConfigEntryState.LOADED:
+            return DefrostAntifreezeFlow(None)
+        return DefrostAntifreezeFlow(entry.runtime_data.can)
+    assert issue_id == ISSUE_LEGACY_STATISTICS
     assert entry is not None and entry.runtime_data.migration is not None
     return LegacyStatisticsFlow(entry.runtime_data.migration)

@@ -7105,6 +7105,7 @@
 # name: test_entities[switch][switch.daikin_can_optimized_defrosting-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
+      'active': False,
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin CAN Optimized defrosting',
     }),
     'context': <ANY>,

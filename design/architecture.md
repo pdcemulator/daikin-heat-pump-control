@@ -428,7 +428,8 @@ verwendet, wenn eingeschickte Logs sie belegen.
     Schlüssel. Aufgenommen werden nur Geräte, deren Typenschild vorliegt; Generationen laut den
     Rotex-Handbüchern. Je Gerät optional das UART-Protokoll (`i`/`s`), sobald Logs des Geräts es
     belegen (heute I: `141532`, `141533`, `141574-01`, `141575-01`, `EHSX16P50BB`); es bestimmt das
-    Protokoll (6.2). Je Gerät optional der Schritt von T-WW-Soll 1–3, sobald ein Log des Geräts
+    Protokoll (6.2). Je Gerät, ob es die Abtauoptimierung hat (HPSU compact V4/V5; siehe
+    Abtauoptimierung). Je Gerät optional der Schritt von T-WW-Soll 1–3, sobald ein Log des Geräts
     einen Wert außerhalb der festen Liste zeigt (heute `RHSX08P50D`: 0,5 °C, belegt durch 47,5 °C an
     der RoCon); ohne Angabe gilt die feste Liste (siehe Plattformen). Sonst steuert das Innengerät
     nichts; es steht in Diagnose und Log-Kopf (mit Beschriftung, `indoor_unit_protocol`).
@@ -495,11 +496,26 @@ verwendet, wenn eingeschickte Logs sie belegen.
 
 - Glättung (Leistung, Spreizung): gleiches Verhalten wie die Komponenten (Nachführung höchstens alle
   10 s, auf 0,01 gerundet), neu umgesetzt.
-- Abtauoptimierung, Verhalten wie heute: Bei Abtauen aus Heizen/Warmwasser in heizähnlichem Modus
-  (Heizen, Absenken, Auto 1/2) auf „Sommer“ stellen und den Modus merken; nach dem Abtauen (→ Heizen,
-  → Warmwasser, → Standby) den gemerkten Modus zurückstellen; beim Einschalten T-Frostschutz auf „Aus“
-  setzen; jede andere Frostschutz-Einstellung schaltet die Optimierung ab. Der Schalter selbst übersteht
-  Neustarts, der gemerkte Modus nicht (wie heute).
+- Abtauoptimierung: Beim Abtauen stellt die HPSU den Bypass sonst auf einen Teil (etwa 30–50 %),
+  dann fließt Wärme aus dem Speicher in die Heizflächen. Im Betriebsmodus „Sommer“ steht der Bypass
+  beim Abtauen auf 100 %, das Speicherwasser bleibt im Speicher; das gilt nur, solange T-Frostschutz
+  „Aus“ ist.
+  - Ablauf: Bei Abtauen aus Heizen/Warmwasser in heizähnlichem Modus (Heizen, Absenken, Auto 1/2) auf
+    „Sommer“ stellen und den Modus merken; nach dem Abtauen (→ Heizen, → Warmwasser, → Standby) den
+    gemerkten Modus zurückstellen. Auf „Sommer“ stellt die Optimierung nur, wenn T-Frostschutz „Aus“
+    ist (Attribut `active` am Schalter); das Zurückstellen läuft immer.
+  - T-Frostschutz ändert die Integration nie selbst. Ist der Schalter an und T-Frostschutz nicht
+    „Aus“, gibt es eine Reparatur-Meldung (`defrost_antifreeze`). „Beheben“ erklärt, was die
+    Optimierung tut (Sommer → Bypass 100 %, die Speicherwärme bleibt im Speicher) und warum sie gerade
+    nicht wirkt, und bietet zwei Wege: „T-Frostschutz ausschalten“ (vorher die Folge: der Frostschutz
+    des Heizkreises entfällt, die Regelung schaltet die Umwälzpumpe bei Frost nicht mehr ein; dann
+    T-Frostschutz auf „Aus“, nur als Master) oder „Abtauoptimierung ausschalten“ (T-Frostschutz
+    bleibt). Sie verschwindet, sobald T-Frostschutz „Aus“ oder der Schalter aus ist.
+  - Je Innengerät (Geräte, oben): HPSU compact V4 und V5 haben den Schalter, Standard an; Ultra (V6)
+    und alle anderen gewählten Innengeräte haben keine Optimierung und keinen Schalter (eine
+    vorhandene Entity wird entfernt); ohne gewähltes Innengerät gibt es den Schalter, Standard aus.
+  - Der Schalter übersteht Neustarts, solange der Nutzer ihn gestellt hat; sonst gilt der Standard.
+    Der gemerkte Modus übersteht keinen Neustart.
 - Warmwasser bereiten: T-WW-Soll 1 auf 70 °C, nach der Bestätigung den alten Wert zurück.
 - Wenn CAN und UART beide laufen, bleiben die Werte beider Busse getrennt erhalten (wie heute).
 
@@ -1176,7 +1192,7 @@ Tests und Frontend-Build.
 | Systemzeit | ein Zeitstempel-Sensor, standardmäßig aus |
 | Abfrageintervalle | global + Gruppen Messwerte/Zustände/Einstellungen/Zähler |
 | Heizprogramm 1 | vorerst nicht |
-| Abtauoptimierung | Verhalten wie heute |
+| Abtauoptimierung | Modus „Sommer“ beim Abtauen (Bypass 100 %), nur bei T-Frostschutz „Aus“; T-Frostschutz nie selbst geändert, sonst Reparatur-Meldung mit „Beheben“; Schalter bei V4/V5 standardmäßig an, ohne Innengerät aus, sonst nicht vorhanden |
 | Dampfdrucktabelle | CoolProp, feiner; Qualität mindestens gleich |
 | Fehlersuche | Dienst, Log-Level, Diagnose statt Entities |
 | Dashboard | SVG-Layouts übernehmen und anpassen, Card-/Editor-Logik neu |
@@ -1210,7 +1226,7 @@ Tests und Frontend-Build.
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
 | Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange jemand zuhört (10.1) |
 | Datenbestand des Debuggers | eine Quelle zur Zeit im Backend (Live mit Aufnahme Start/Stopp, geladene Aufzeichnung, Import); Log und Kennlinien sind Ansichten darauf, gemeinsamer Zeitraum als Filter; Export des ganzen Bestands; Live als Aufzeichnung speicherbar (10.4) |
-| Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät: Protokoll, Schritt von T-WW-Soll, sonst Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Aufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
+| Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät: Protokoll, Schritt von T-WW-Soll, Abtauoptimierung, sonst Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Aufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
 | Aufzeichnung | in der Integration, Höchstdauer 1/10/30 min, 1/2/5/12/24 h, dazu wählbare Ziele (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; Ende, sobald erreicht, + 20 min, die Höchstdauer gewinnt), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
 | Inhalt einer Aufzeichnung | Heizen, WW und Abtauen während der Aufnahme gezählt (`contents`); „TX / Master“ ja/nein; beides in Liste und Datei (10.2) |
 | Zusatzregister | in der Aufzeichnung alle UART-Register mit gültiger Antwort der Bestandsaufnahme, die nicht regulär laufen, 1/min im selben Planer, dekodiert soweit bekannt; nur UART, keine Bestandsaufnahme beim CAN (6.2, 10.2) |

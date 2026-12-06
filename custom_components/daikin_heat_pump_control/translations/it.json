@@ -985,7 +985,12 @@
         "name": "Adattamento della curva di riscaldamento"
       },
       "optimized_defrosting": {
-        "name": "Sbrinamento ottimizzato"
+        "name": "Sbrinamento ottimizzato",
+        "state_attributes": {
+          "active": {
+            "name": "Attiva"
+          }
+        }
       },
       "room_therm": {
         "name": "Termostato ambiente"
@@ -1052,6 +1057,30 @@
     "bridge_firmware_outdated": {
       "title": "Aggiornare il firmware bridge su {name}",
       "description": "Il nodo {name} ({host}) usa il firmware bridge {version}; questa versione dell'integrazione richiede {required} o successivo. I suoi bus restano non disponibili finché non viene installato il firmware bridge attuale."
+    },
+    "defrost_antifreeze": {
+      "title": "Sbrinamento ottimizzato: la protezione antigelo non è disattivata",
+      "description": "Lo sbrinamento ottimizzato è attivo ma non ha effetto, perché la temperatura antigelo (T-Frostschutz) della regolazione (RoCon) non è disattivata. «Correggi» spiega cosa fa l'ottimizzazione e le soluzioni.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Lo sbrinamento ottimizzato non ha effetto",
+            "description": "**Cosa fa l'ottimizzazione:** durante lo sbrinamento la pompa di calore preleva calore dall'acqua di riscaldamento. Normalmente la HPSU apre il bypass solo in parte e l'acqua calda dell'accumulo va nei terminali. L'integrazione imposta quindi la modalità estate durante lo sbrinamento: il bypass è al 100 % e il calore resta nell'accumulo.\n\n**Perché al momento non fa nulla:** la temperatura antigelo (T-Frostschutz) è attiva. In questo caso la modalità estate non aiuta durante lo sbrinamento: il bypass resta parzialmente aperto e il calore dell'accumulo va comunque nei terminali. Per questo l'integrazione non passa alla modalità estate finché la temperatura antigelo non è disattivata.\n\nScegliere una soluzione:",
+            "menu_options": {
+              "antifreeze_off": "Disattivare la temperatura antigelo (l'ottimizzazione funziona)",
+              "optimization_off": "Disattivare lo sbrinamento ottimizzato (l'antigelo resta)"
+            }
+          },
+          "antifreeze_off": {
+            "title": "Disattivare la temperatura antigelo?",
+            "description": "La temperatura antigelo (T-Frostschutz) della regolazione (RoCon) viene disattivata.\n\n**Conseguenza:** la protezione antigelo del circuito di riscaldamento viene meno. Se la temperatura esterna scende sotto il valore impostato finora, la regolazione non accende più il circolatore per evitare il congelamento dell'impianto. Tubazioni e terminali in zone non riscaldate (ad es. garage, cantina, parete esterna) sono a rischio.\n\nSe non lo si desidera, tornare indietro e scegliere «Disattivare lo sbrinamento ottimizzato»."
+          }
+        },
+        "abort": {
+          "not_loaded": "L'integrazione non è caricata.",
+          "antifreeze_not_set": "La temperatura antigelo non è stata modificata: {error}"
+        }
+      }
     },
     "legacy_statistics": {
       "title": "Riprendere le misure delle precedenti entità ESPHome",
