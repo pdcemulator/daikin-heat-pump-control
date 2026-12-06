@@ -1060,7 +1060,6 @@
     },
     "defrost_antifreeze": {
       "title": "Sbrinamento ottimizzato: la protezione antigelo non è disattivata",
-      "description": "Lo sbrinamento ottimizzato è attivo ma non ha effetto, perché la temperatura antigelo (T-Frostschutz) della regolazione (RoCon) non è disattivata. «Correggi» spiega cosa fa l'ottimizzazione e le soluzioni.",
       "fix_flow": {
         "step": {
           "init": {

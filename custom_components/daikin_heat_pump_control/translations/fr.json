@@ -1060,7 +1060,6 @@
     },
     "defrost_antifreeze": {
       "title": "Dégivrage optimisé : la protection antigel n'est pas désactivée",
-      "description": "Le dégivrage optimisé est activé mais sans effet, car la température antigel (T-Frostschutz) de la régulation (RoCon) n'est pas désactivée. « Corriger » explique ce que fait l'optimisation et les solutions.",
       "fix_flow": {
         "step": {
           "init": {

@@ -1060,7 +1060,6 @@
     },
     "defrost_antifreeze": {
       "title": "Abtauoptimierung: T-Frostschutz ist nicht aus",
-      "description": "Die Abtauoptimierung ist eingeschaltet, wirkt aber nicht, weil T-Frostschutz der Regelung (RoCon) nicht auf Aus steht. Unter „Beheben“ steht, was die Optimierung tut und welche Wege es gibt.",
       "fix_flow": {
         "step": {
           "init": {

@@ -1060,7 +1060,6 @@
     },
     "defrost_antifreeze": {
       "title": "Defrost optimization: antifreeze temperature is not off",
-      "description": "The defrost optimization is on but has no effect, because the antifreeze temperature (T-Frostschutz) of the controller (RoCon) is not off. “Fix” explains what the optimization does and the ways out.",
       "fix_flow": {
         "step": {
           "init": {
