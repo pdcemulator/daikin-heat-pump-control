@@ -42,7 +42,7 @@ from homeassistant.loader import async_get_integration
 from .can.table import CAN_VALUES_BY_KEY, Group
 from .const import DOMAIN, Bus
 from .dashboard import BUS_VALUES
-from .debug import Line, bus_log
+from .debug import CALC, Line, bus_log
 from .device import device_info
 from .uart.table import UART_VALUES, Feature
 
@@ -499,6 +499,7 @@ class _LineListener:
     buses: frozenset[str]
     text: bytes
     send: Callable[[list[Line]], None]
+    calc: bool = True
 
 
 class DebugStore:
@@ -640,6 +641,7 @@ class DebugStore:
                 line
                 for line in lines
                 if line["bus"] in listener.buses
+                and (listener.calc or line["dir"] != CALC)
                 and (not listener.text or listener.text in _encode(line).lower())
             ]
             if sent:
@@ -651,9 +653,14 @@ class DebugStore:
         buses: Iterable[str],
         text: str,
         send: Callable[[list[Line]], None],
+        *,
+        calc: bool = True,
     ) -> CALLBACK_TYPE:
-        """Send the new live lines of the buses that contain `text` to `send`."""
-        listener = _LineListener(frozenset(buses), text.lower().encode(), send)
+        """Send the new live lines of the buses that contain `text` to `send`.
+
+        Without `calc` the lines of computed values are left out.
+        """
+        listener = _LineListener(frozenset(buses), text.lower().encode(), send, calc)
         self._line_listeners.append(listener)
 
         @callback
@@ -774,12 +781,14 @@ class DebugStore:
         limit: int = MAX_LINES_PAGE,
         text: str = "",
         buses: Iterable[str] | None = None,
+        calc: bool = True,
     ) -> dict[str, Any]:
         """Return a page of lines, oldest first.
 
         Without `after` the page ends before `before` (or with the newest
         line); with `after` it starts after it. `text` keeps the lines whose
-        JSON contains it (case-insensitive), `buses` those of these buses.
+        JSON contains it (case-insensitive), `buses` those of these buses;
+        without `calc` the lines of computed values are left out.
         """
         await self.async_flush()
         index = self._index
@@ -794,6 +803,7 @@ class DebugStore:
             limit,
             needle,
             None if buses is None else frozenset(buses),
+            calc,
         )
 
     def _page(
@@ -805,6 +815,7 @@ class DebugStore:
         limit: int,
         needle: bytes,
         buses: frozenset[str] | None,
+        calc: bool = True,
     ) -> dict[str, Any]:
         if not offsets or not self.path.exists():
             return {"lines": [], "more_before": False, "more_after": False}
@@ -821,6 +832,8 @@ class DebugStore:
                     continue
                 line = json.loads(raw)
                 if buses is not None and line.get("bus") not in buses:
+                    continue
+                if not calc and line.get("dir") == CALC:
                     continue
                 if before is not None and line["time"] >= before:
                     continue

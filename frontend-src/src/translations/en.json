@@ -100,6 +100,7 @@
     "event_short_payload": "too few bytes for {target}",
     "event_overflow": "bridge buffer overflow: {count} lost",
     "event_detection": "protocol detection",
+    "calc": "Computed",
     "newest_first": "Newest first",
     "export": "Export",
     "import": "Import…",

@@ -8,6 +8,7 @@ import {
   eventText,
   formatDevice,
   formatLine,
+  lineClass,
   gzipped,
   formatTime,
   isWarning,
@@ -189,6 +190,7 @@ describe("settings", () => {
     expect(loadSettings()).toEqual({
       can: true,
       uart: true,
+      calc: true,
       newestFirst: true,
       tab: "charts",
     });
@@ -204,6 +206,7 @@ describe("settings", () => {
     expect(loadSettings()).toEqual({
       can: true,
       uart: false,
+      calc: true,
       newestFirst: true,
       tab: "charts",
     });
@@ -225,7 +228,7 @@ describe("settings", () => {
     expect(loadSettings(blocked).newestFirst).toBe(true);
     expect(() =>
       saveSettings(
-        { can: true, uart: true, newestFirst: true, tab: "log" },
+        { can: true, uart: true, calc: true, newestFirst: true, tab: "log" },
         blocked,
       ),
     ).not.toThrow();
@@ -435,6 +438,37 @@ describe("debugger panel", () => {
       (call) => call.type === `${P}/lines/subscribe`,
     );
     expect(subscribe.at(-1)).toMatchObject({ buses: ["uart"], text: "40 30" });
+    expect(subscribe.at(-1)).not.toHaveProperty("calc");
+
+    // the lines of computed values can be left out
+    const calc = root(element).querySelector<HTMLInputElement>(".calc")!;
+    expect(calc.checked).toBe(true);
+    calc.checked = false;
+    calc.dispatchEvent(new Event("change"));
+    await settle();
+    await element.updateComplete;
+    await settle();
+    expect(linesCalls(hass).at(-1)).toMatchObject({ calc: false });
+    expect(
+      hass.subscribed
+        .filter((call) => call.type === `${P}/lines/subscribe`)
+        .at(-1),
+    ).toMatchObject({ calc: false });
+    expect(loadSettings().calc).toBe(false);
+  });
+
+  it("shows the lines of computed values", () => {
+    const line: DebugLine = {
+      bus: "can",
+      dir: "calc",
+      time: CAN_LINE.time,
+      esp: 1,
+      values: [{ key: "system_diagnosis", name: "", value: "ok" }],
+    };
+    expect(formatLine(line, "en")).toContain(
+      "CAN  CALC | system_diagnosis: ok",
+    );
+    expect(lineClass(line)).toBe("line calc");
   });
 
   it("adds new live lines and holds the list when it is scrolled", async () => {

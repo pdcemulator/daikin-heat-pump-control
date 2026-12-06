@@ -834,6 +834,7 @@ var Ze = {
 		event_short_payload: "zu wenige Bytes für {target}",
 		event_overflow: "Pufferüberlauf der Bridge: {count} verloren",
 		event_detection: "Protokollerkennung",
+		calc: "Berechnet",
 		newest_first: "Neueste zuerst",
 		export: "Exportieren",
 		import: "Importieren…",
@@ -1095,6 +1096,7 @@ var Ze = {
 		event_short_payload: "too few bytes for {target}",
 		event_overflow: "bridge buffer overflow: {count} lost",
 		event_detection: "protocol detection",
+		calc: "Computed",
 		newest_first: "Newest first",
 		export: "Export",
 		import: "Import…",
@@ -1359,6 +1361,7 @@ var Ze = {
 			event_short_payload: "trop peu d'octets pour {target}",
 			event_overflow: "dépassement du tampon du bridge : {count} perdus",
 			event_detection: "détection du protocole",
+			calc: "Calculé",
 			newest_first: "Plus récentes en premier",
 			export: "Exporter",
 			import: "Importer…",
@@ -1621,6 +1624,7 @@ var Ze = {
 			event_short_payload: "troppo pochi byte per {target}",
 			event_overflow: "overflow del buffer del bridge: {count} persi",
 			event_detection: "rilevamento del protocollo",
+			calc: "Calcolato",
 			newest_first: "Più recenti prima",
 			export: "Esporta",
 			import: "Importa…",
@@ -3615,6 +3619,7 @@ function mn(e, t) {
 var hn = "daikin_heat_pump_control.debugger", gn = {
 	can: !0,
 	uart: !0,
+	calc: !0,
 	newestFirst: !0,
 	tab: "charts"
 };
@@ -3628,6 +3633,7 @@ function _n(e = localStorage) {
 	return {
 		can: n("can"),
 		uart: n("uart"),
+		calc: n("calc"),
 		newestFirst: n("newestFirst"),
 		tab: t.tab === "log" ? "log" : "charts"
 	};
@@ -3651,7 +3657,7 @@ var X = class extends D {
 		super(...e), this.narrow = !1, this.settings = _n(), this.buses = [], this.dev = !1, this.notLoaded = !1, this.show = {
 			can: this.settings.can,
 			uart: this.settings.uart
-		}, this.newestFirst = this.settings.newestFirst, this.tab = this.settings.tab, this.filter = "", this.span = qt, this.heldByScroll = !1, this.heldLines = 0, this.lines = [], this.moreOlder = !1, this.loadingLines = !1, this.copied = !1, this.started = !1, this.loadRequest = 0, this.ownScroll = !1, this.loadInfo = async () => {
+		}, this.newestFirst = this.settings.newestFirst, this.calc = this.settings.calc, this.tab = this.settings.tab, this.filter = "", this.span = qt, this.heldByScroll = !1, this.heldLines = 0, this.lines = [], this.moreOlder = !1, this.loadingLines = !1, this.copied = !1, this.started = !1, this.loadRequest = 0, this.ownScroll = !1, this.loadInfo = async () => {
 			if (this.hass) try {
 				let e = await this.hass.callWS({ type: `${G}/debug/info` });
 				this.buses = e.buses, this.dev = e.dev === !0, this.notLoaded = !1;
@@ -3696,6 +3702,7 @@ var X = class extends D {
 		this.settings = {
 			can: this.show.can,
 			uart: this.show.uart,
+			calc: this.calc,
 			newestFirst: this.newestFirst,
 			tab: this.tab
 		}, vn(this.settings);
@@ -3733,6 +3740,7 @@ var X = class extends D {
 		let e = this.range;
 		return JSON.stringify([
 			this.shownBuses,
+			this.calc,
 			this.filter.trim(),
 			this.span,
 			e.following ? null : e.end,
@@ -3749,6 +3757,7 @@ var X = class extends D {
 				type: `${G}/debug/lines`,
 				limit: 200,
 				buses: this.shownBuses,
+				...this.calc ? {} : { calc: !1 },
 				...this.filter.trim() ? { text: this.filter.trim() } : {},
 				...e === void 0 ? t.following ? {} : { before: t.end + 1 } : { before: e }
 			});
@@ -3769,10 +3778,15 @@ var X = class extends D {
 		this.unsubscribeLines?.then((e) => e?.()), this.unsubscribeLines = void 0, this.linesKey = void 0;
 	}
 	followLines() {
-		let e = this.hass, t = this.tab === "log" && this.range.following && this.isLive && e, n = JSON.stringify([this.shownBuses, this.filter.trim()]);
+		let e = this.hass, t = this.tab === "log" && this.range.following && this.isLive && e, n = JSON.stringify([
+			this.shownBuses,
+			this.calc,
+			this.filter.trim()
+		]);
 		t ? this.unsubscribeLines && n === this.linesKey || (this.stopLines(), this.linesKey = n, this.unsubscribeLines = t.connection.subscribeMessage((e) => this.addLines(e.lines), {
 			type: `${G}/debug/lines/subscribe`,
 			buses: this.shownBuses,
+			...this.calc ? {} : { calc: !1 },
 			...this.filter.trim() ? { text: this.filter.trim() } : {}
 		}).catch(() => void 0)) : this.unsubscribeLines && this.stopLines();
 	}
@@ -4065,6 +4079,17 @@ var X = class extends D {
 		}}
               />` : w}
       ${this.tab === "log" ? S`<label>
+                <input
+                  type="checkbox"
+                  class="calc"
+                  .checked=${this.calc}
+                  @change=${(e) => {
+			this.calc = e.target.checked, this.save();
+		}}
+                />
+                ${this.t("calc")}
+              </label>
+              <label>
                 <input
                   type="checkbox"
                   class="newest-first"
@@ -4368,6 +4393,9 @@ var X = class extends D {
     .line.tx {
       color: var(--secondary-text-color);
     }
+    .line.calc {
+      color: var(--primary-color);
+    }
     .line.warning {
       color: var(--error-color);
     }
@@ -4388,7 +4416,7 @@ var X = class extends D {
   `;
 	}
 };
-M([O({ attribute: !1 })], X.prototype, "hass", void 0), M([O({ type: Boolean })], X.prototype, "narrow", void 0), M([k()], X.prototype, "buses", void 0), M([k()], X.prototype, "dev", void 0), M([k()], X.prototype, "notLoaded", void 0), M([k()], X.prototype, "store", void 0), M([k()], X.prototype, "storeError", void 0), M([k()], X.prototype, "show", void 0), M([k()], X.prototype, "newestFirst", void 0), M([k()], X.prototype, "tab", void 0), M([k()], X.prototype, "filter", void 0), M([k()], X.prototype, "span", void 0), M([k()], X.prototype, "end", void 0), M([k()], X.prototype, "heldByScroll", void 0), M([k()], X.prototype, "heldLines", void 0), M([k()], X.prototype, "lines", void 0), M([k()], X.prototype, "moreOlder", void 0), M([k()], X.prototype, "loadingLines", void 0), M([k()], X.prototype, "importing", void 0), M([k()], X.prototype, "notice", void 0), M([k()], X.prototype, "copied", void 0), M([ze(".list")], X.prototype, "list", void 0), M([ze(".import-file")], X.prototype, "importFile", void 0);
+M([O({ attribute: !1 })], X.prototype, "hass", void 0), M([O({ type: Boolean })], X.prototype, "narrow", void 0), M([k()], X.prototype, "buses", void 0), M([k()], X.prototype, "dev", void 0), M([k()], X.prototype, "notLoaded", void 0), M([k()], X.prototype, "store", void 0), M([k()], X.prototype, "storeError", void 0), M([k()], X.prototype, "show", void 0), M([k()], X.prototype, "newestFirst", void 0), M([k()], X.prototype, "calc", void 0), M([k()], X.prototype, "tab", void 0), M([k()], X.prototype, "filter", void 0), M([k()], X.prototype, "span", void 0), M([k()], X.prototype, "end", void 0), M([k()], X.prototype, "heldByScroll", void 0), M([k()], X.prototype, "heldLines", void 0), M([k()], X.prototype, "lines", void 0), M([k()], X.prototype, "moreOlder", void 0), M([k()], X.prototype, "loadingLines", void 0), M([k()], X.prototype, "importing", void 0), M([k()], X.prototype, "notice", void 0), M([k()], X.prototype, "copied", void 0), M([ze(".list")], X.prototype, "list", void 0), M([ze(".import-file")], X.prototype, "importFile", void 0);
 // src/recordings.ts
 var xn = [
 	1,

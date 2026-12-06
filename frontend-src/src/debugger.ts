@@ -30,7 +30,8 @@ export interface DebugValue {
 /** A line of the bus log (WebSocket `debug/lines`). */
 export interface DebugLine {
   bus: DebugBus;
-  dir: "rx" | "tx" | "event";
+  /** `calc`: values the integration computed from the bus values. */
+  dir: "rx" | "tx" | "event" | "calc";
   /** Home Assistant time in ms. */
   time: number;
   /** ESP time in ms. */
@@ -217,6 +218,8 @@ export type Tab = "log" | "charts";
 export interface DebuggerSettings {
   can: boolean;
   uart: boolean;
+  /** Show the lines of computed values in the log. */
+  calc: boolean;
   newestFirst: boolean;
   tab: Tab;
 }
@@ -224,11 +227,12 @@ export interface DebuggerSettings {
 const DEFAULT_SETTINGS: DebuggerSettings = {
   can: true,
   uart: true,
+  calc: true,
   newestFirst: true,
   tab: "charts",
 };
 
-type Flag = "can" | "uart" | "newestFirst";
+type Flag = "can" | "uart" | "calc" | "newestFirst";
 
 /** Return the stored settings; missing or broken entries get the default. */
 export function loadSettings(
@@ -248,6 +252,7 @@ export function loadSettings(
   return {
     can: flag("can"),
     uart: flag("uart"),
+    calc: flag("calc"),
     newestFirst: flag("newestFirst"),
     tab: stored.tab === "log" ? "log" : "charts",
   };
@@ -313,6 +318,7 @@ export class DaikinDebuggerPanel extends LitElement {
     uart: this.settings.uart,
   };
   @state() private newestFirst = this.settings.newestFirst;
+  @state() private calc = this.settings.calc;
   @state() private tab: Tab = this.settings.tab;
   @state() private filter = "";
   /** Length of the time span (ms); undefined: the whole store. */
@@ -441,6 +447,7 @@ export class DaikinDebuggerPanel extends LitElement {
     this.settings = {
       can: this.show.can,
       uart: this.show.uart,
+      calc: this.calc,
       newestFirst: this.newestFirst,
       tab: this.tab,
     };
@@ -521,6 +528,7 @@ export class DaikinDebuggerPanel extends LitElement {
     const range = this.range;
     return JSON.stringify([
       this.shownBuses,
+      this.calc,
       this.filter.trim(),
       this.span,
       range.following ? null : range.end,
@@ -540,6 +548,7 @@ export class DaikinDebuggerPanel extends LitElement {
         type: `${DOMAIN}/debug/lines`,
         limit: PAGE,
         buses: this.shownBuses,
+        ...(this.calc ? {} : { calc: false }),
         ...(this.filter.trim() ? { text: this.filter.trim() } : {}),
         ...(before !== undefined
           ? { before }
@@ -574,7 +583,11 @@ export class DaikinDebuggerPanel extends LitElement {
     const hass = this.hass;
     const wanted =
       this.tab === "log" && this.range.following && this.isLive && hass;
-    const key = JSON.stringify([this.shownBuses, this.filter.trim()]);
+    const key = JSON.stringify([
+      this.shownBuses,
+      this.calc,
+      this.filter.trim(),
+    ]);
     if (!wanted) {
       if (this.unsubscribeLines) this.stopLines();
       return;
@@ -588,6 +601,7 @@ export class DaikinDebuggerPanel extends LitElement {
       }>((message) => this.addLines(message.lines), {
         type: `${DOMAIN}/debug/lines/subscribe`,
         buses: this.shownBuses,
+        ...(this.calc ? {} : { calc: false }),
         ...(this.filter.trim() ? { text: this.filter.trim() } : {}),
       })
       .catch(() => undefined);
@@ -1002,6 +1016,18 @@ export class DaikinDebuggerPanel extends LitElement {
           ? html`<label>
                 <input
                   type="checkbox"
+                  class="calc"
+                  .checked=${this.calc}
+                  @change=${(event: Event) => {
+                    this.calc = (event.target as HTMLInputElement).checked;
+                    this.save();
+                  }}
+                />
+                ${this.t("calc")}
+              </label>
+              <label>
+                <input
+                  type="checkbox"
                   class="newest-first"
                   .checked=${this.newestFirst}
                   @change=${(event: Event) => {
@@ -1350,6 +1376,9 @@ export class DaikinDebuggerPanel extends LitElement {
     }
     .line.tx {
       color: var(--secondary-text-color);
+    }
+    .line.calc {
+      color: var(--primary-color);
     }
     .line.warning {
       color: var(--error-color);

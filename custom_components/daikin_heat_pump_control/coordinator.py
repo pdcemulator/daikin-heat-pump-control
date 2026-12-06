@@ -442,6 +442,8 @@ class CanCoordinator:
             if smoother.update(now / 1000):
                 self._set(key, smoother.value, changed)
         self._diagnose(now, changed)
+        if lines is not None:
+            lines.computed(self._states, changed)
         self._notify(changed)
         if (
             self.channel.available

@@ -408,6 +408,7 @@ def ws_series_get(
         ),
         probatio.Optional("text"): str,
         probatio.Optional("buses"): [probatio.In([bus.value for bus in Bus])],
+        probatio.Optional("calc"): bool,
     }
 )
 @websocket_api.async_response
@@ -421,7 +422,7 @@ async def ws_store_lines(
         return
     kwargs = {
         key: msg[key]
-        for key in ("before", "after", "limit", "text", "buses")
+        for key in ("before", "after", "limit", "text", "buses", "calc")
         if key in msg
     }
     connection.send_result(msg["id"], await store.async_lines(**kwargs))
@@ -549,6 +550,7 @@ async def ws_store_save(
         probatio.Required("type"): f"{DOMAIN}/debug/lines/subscribe",
         probatio.Required("buses"): [probatio.In([bus.value for bus in Bus])],
         probatio.Optional("text", default=""): str,
+        probatio.Optional("calc", default=True): bool,
     }
 )
 @callback
@@ -566,6 +568,6 @@ def ws_lines_subscribe(
         connection.send_event(msg["id"], {"lines": lines})
 
     connection.subscriptions[msg["id"]] = store.async_subscribe_lines(
-        msg["buses"], msg["text"], _lines
+        msg["buses"], msg["text"], _lines, calc=msg["calc"]
     )
     connection.send_result(msg["id"])

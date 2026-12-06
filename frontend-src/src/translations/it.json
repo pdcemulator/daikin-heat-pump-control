@@ -100,6 +100,7 @@
     "event_short_payload": "troppo pochi byte per {target}",
     "event_overflow": "overflow del buffer del bridge: {count} persi",
     "event_detection": "rilevamento del protocollo",
+    "calc": "Calcolato",
     "newest_first": "Più recenti prima",
     "export": "Esporta",
     "import": "Importa…",

@@ -790,12 +790,19 @@ Nutzers, als Log und als Kennlinien.
   und jedes UART-Stück mit ESP-Zeitstempel und dekodiert sie selbst. Die Bridge bleibt unverändert.
   Zeilen entstehen, solange jemand zuhört: der Datenbestand bei laufender Aufnahme (10.4) oder eine
   Aufzeichnung (10.2); sonst keine (keine Last).
-- Eine Zeile: `bus`, `dir` (`rx`, `tx` oder `event`), `time` (HA-Uhr in ms, aus dem ESP-Zeitstempel
+- Eine Zeile: `bus`, `dir` (`rx`, `tx`, `event` oder `calc`), `time` (HA-Uhr in ms, aus dem ESP-Zeitstempel
   zurückgerechnet), `esp` (ESP-Zeit in ms), bei Frames `data` (hex; CAN zusätzlich `can_id`), dazu
   `values` (dekodierte Werte: `key`, `name` = Übersetzungsschlüssel des Entity-Namens oder leer,
   `value` als Text mit Einheit, `unconfirmed: true` bei einem Wert eines Zusatzregisters, den das
   Profil nur als unbestätigt kennt; die Liste zeigt dahinter „(?)“) und bei Ereignissen `event` mit
   `key`/`register`/`count`.
+  Berechnete Werte (`calc`): bei jedem Austausch mit der Bridge, in dem sich berechnete Werte eines
+  Busses geändert haben, eine Zeile `dir: "calc"` mit diesen Werten (`values` wie oben, Einheit und
+  Nachkommastellen wie die Entity, `name` = Übersetzungsschlüssel der Entity), ohne `data`. Das sind
+  die Werte, die die Integration zu der Zeit gerechnet hat: CAN thermische Leistung und Spreizung
+  (roh und geglättet), die Differenzen, TV-Maximum, Anlagendiagnose; UART thermische Leistung und
+  Spreizung (roh und geglättet), Unterkühlung, Heißgas-Überhitzung, Druck und Sättigung nach Rolle
+  (Hoch-/Niederdruck). Nur die aktiven Werte; ältere Logs haben keine `calc`-Zeilen.
   Ereignisse: `unknown` (CAN-Frame ohne abgefragten Wert), `implausible`, `no_answer`,
   `no_read_back`, `checksum` (S-Frame mit falscher Prüfsumme, trotzdem genutzt), `dropped`
   (verworfene UART-Bytes, auch I-Frames mit falscher Prüfsumme), `nak`, `short_payload`, `overflow`
@@ -812,9 +819,10 @@ Nutzers, als Log und als Kennlinien.
   4. „Aufzeichnungen“ (Ablage, 10.2) und „CAN-Nachricht senden“ (10.3), aufklappbar.
 - Reiter Log: Checkboxen CAN und UART (reine Anzeigefilter des Logs; ein Bus, der
   nicht eingerichtet ist und im Bestand fehlt, ist gesperrt), Textfilter (findet auch Schlüssel und
-  Frames; sucht im Backend), „Neueste zuerst“ (Standard an), „Kopieren“ (Kopf und die geladenen
-  Zeilen in der Reihenfolge der Liste), die Liste (10.4). Checkboxen und „Neueste zuerst“ merkt
-  sich der Browser (`localStorage`, Schlüssel `daikin_heat_pump_control.debugger`).
+  Frames; sucht im Backend), „Berechnet“ (`calc`-Zeilen zeigen, Standard an; Filter im Backend),
+  „Neueste zuerst“ (Standard an), „Kopieren“ (Kopf und die geladenen
+  Zeilen in der Reihenfolge der Liste), die Liste (10.4). Checkboxen, „Berechnet“ und „Neueste
+  zuerst“ merkt sich der Browser (`localStorage`, Schlüssel `daikin_heat_pump_control.debugger`).
 - Werte heißen in Log und Kennlinien immer mit dem Entity-Namen aus den Übersetzungen der
   Integration (`component.<domain>.entity.<platform>.<key>.name` über `hass.localize`, in der
   Sprache des Nutzers, nicht der in HA umbenannte Name), ohne Übersetzung mit dem Schlüssel der
@@ -1013,10 +1021,11 @@ ausgeschaltetem Debug-Panel):
   - `debug/store/clear` (leert; bei `recording`/`import` zurück zu Live mit Aufnahme an),
     `debug/store/load` mit `recording_id` (`not_found`), `debug/store/save` (`not_live`, `busy`,
     `too_many`).
-  - `debug/lines` mit `before` bzw. `after` (ms), `limit` (1–1000), `buses`, `text` → `lines`
+  - `debug/lines` mit `before` bzw. `after` (ms), `limit` (1–1000), `buses`, `text`, `calc`
+    (false: ohne `calc`-Zeilen) → `lines`
     (älteste zuerst; ohne `after` die neuesten vor `before`), `more_before`, `more_after`. `text`
     behält die Zeilen, deren JSON den Text enthält (Groß/Klein egal).
-  - `debug/lines/subscribe` mit `buses`, `text` → neue Zeilen des Bestands, sobald sie kommen (je
+  - `debug/lines/subscribe` mit `buses`, `text`, `calc` → neue Zeilen des Bestands, sobald sie kommen (je
     Austausch mit der Bridge ein Ereignis `{"lines": […]}`); nur bei `live`.
   - `debug/series/get` mit `ids`, `start`, `end` (ms; ohne `end` die neueste Zeile, ohne `start`
     `span` ms davor bzw. die älteste Zeile), `span`, `points` (4–10 000, Standard 1000) → `start`,

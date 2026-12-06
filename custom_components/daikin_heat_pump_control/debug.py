@@ -5,7 +5,7 @@ otherwise no line is built. The log lives in `hass.data` and outlasts a reload
 of the config entry, so an open panel keeps reading.
 """
 
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 import time
 from typing import Any, Final
 
@@ -20,6 +20,27 @@ DATA_BUS_LOG: Final[HassKey[BusLog]] = HassKey(f"{DOMAIN}_bus_log")
 RX: Final = "rx"
 TX: Final = "tx"
 EVENT: Final = "event"
+# Values the integration computed from the bus values.
+CALC: Final = "calc"
+
+# Unit and decimals of the computed values in the log, as their entities.
+COMPUTED_FORMAT: Final[dict[str, tuple[str | None, int | None]]] = {
+    "thermal_power": ("kW", 2),
+    "thermal_power_raw": ("kW", 2),
+    "temperature_spread": ("K", 1),
+    "temperature_spread_raw": ("K", 1),
+    "tv_tvbh_delta": ("K", 1),
+    "tvbh_tr_delta": ("K", 1),
+    "vorlauf_soll_tv_delta": ("K", 1),
+    "tv_max": ("°C", 1),
+    "system_diagnosis": (None, None),
+    "subcooling": ("K", 1),
+    "discharge_superheat": ("K", 1),
+    "refrigerant_high_pressure": ("bar", 1),
+    "refrigerant_low_pressure": ("bar", 1),
+    "condensing_temp": ("°C", 1),
+    "evaporating_temp": ("°C", 1),
+}
 
 type Line = dict[str, Any]
 type LineListener = Callable[[list[Line]], None]
@@ -95,6 +116,20 @@ class LineBuilder:
         if event is not None:
             fields["event"] = event
         self._line(direction, esp, **fields)
+
+    def computed(self, states: Mapping[str, object], keys: Iterable[str]) -> None:
+        """Add a line with the computed values among `keys` (sorted), if any."""
+        values = [
+            value_entry(
+                key,
+                entity_name_key("sensor", key),
+                format_state(states.get(key), *COMPUTED_FORMAT[key]),
+            )
+            for key in sorted(keys)
+            if key in COMPUTED_FORMAT
+        ]
+        if values:
+            self._line(CALC, self.now, values=values)
 
     def event(self, kind: str, esp: int | None = None, **details: Any) -> None:
         """Add an event such as a request without answer (at `esp` or now)."""

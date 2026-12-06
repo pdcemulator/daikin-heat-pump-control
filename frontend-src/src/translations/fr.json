@@ -100,6 +100,7 @@
     "event_short_payload": "trop peu d'octets pour {target}",
     "event_overflow": "dépassement du tampon du bridge : {count} perdus",
     "event_detection": "détection du protocole",
+    "calc": "Calculé",
     "newest_first": "Plus récentes en premier",
     "export": "Exporter",
     "import": "Importer…",

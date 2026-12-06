@@ -459,6 +459,8 @@ class UartCoordinator:
         for key, smoother in self._smoothers.items():
             if smoother.update(now / 1000):
                 self._set(key, smoother.value, changed)
+        if self._lines is not None:
+            self._lines.computed(self._states, changed)
         self._notify(changed)
         if not self.channel.available or not master:
             return

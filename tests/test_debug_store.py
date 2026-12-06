@@ -213,6 +213,29 @@ async def test_store_takes_lines_and_serves_them(
     await store.async_flush()
     assert file.read_text(encoding="utf-8").count("\n") == store.keys()["lines"]
 
+    # the values the integration computed come as lines of their own
+    ids = {value["id"]: value for value in store.keys()["values"]}
+    assert ids["can.system_diagnosis"]["kind"] == TEXT
+    assert ids["can.system_diagnosis"]["group"] == "dashboard"
+    assert ids["can.temperature_spread"]["unit"] == "K"
+    assert ids["can.thermal_power"]["unit"] == "kW"
+    computed = (
+        await _ws(client, {"type": f"{PREFIX}/lines", "text": "calc", "limit": 1000})
+    )["result"]["lines"]
+    calc = [line for line in computed if line["dir"] == "calc"]
+    assert calc
+    assert all("data" not in line for line in calc)
+    assert any(
+        value["key"] == "system_diagnosis" and value["value"] == "ok"
+        for line in calc
+        for value in line["values"]
+    )
+    without = (
+        await _ws(client, {"type": f"{PREFIX}/lines", "calc": False, "limit": 1000})
+    )["result"]["lines"]
+    assert without
+    assert all(line["dir"] != "calc" for line in without)
+
     assert (await _ws(client, {"type": f"{PREFIX}/store/clear"}))["success"]
     assert store.keys()["values"] == []
     assert file.read_bytes() == b""
@@ -490,6 +513,26 @@ async def test_store_recording_on_and_off(
     page = await store.async_lines(buses=["can"], limit=50)
     assert page["lines"]
     assert {line["bus"] for line in page["lines"]} == {"can"}
+    # UART computes values as well, e.g. the spread
+    uart_calc = await store.async_lines(buses=["uart"], text='"calc"', limit=1000)
+    assert any(
+        value["key"] == "temperature_spread_raw"
+        for line in uart_calc["lines"]
+        for value in line["values"]
+    )
+
+    # a subscription without the lines of computed values
+    await client.send_json_auto_id(
+        {"type": f"{PREFIX}/lines/subscribe", "buses": ["can"], "calc": False}
+    )
+    plain_sub = (await client.receive_json())["id"]
+    await run_bus(hass, freezer, 10)
+    plain: list[dict[str, Any]] = []
+    while not plain:
+        message = await client.receive_json()
+        if message["id"] == plain_sub:
+            plain += message["event"]["lines"]
+    assert all(line["dir"] != "calc" for line in plain)
 
     stop = await _ws(client, {"type": f"{PREFIX}/store/record", "on": False})
     assert stop["success"]
