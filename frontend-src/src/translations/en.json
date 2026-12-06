@@ -19,6 +19,7 @@
   },
   "info": {
     "error_code": "Error code:",
+    "system_diagnosis": "Diagnosis:",
     "operating_mode": "Mode:",
     "mode_of_operating": "Operation:",
     "thermal_power": "Thermal power:",

@@ -4,7 +4,6 @@
     'can': dict({
       'available': True,
       'defrost_saved_mode': 'standby',
-      'finding': None,
       'master': True,
       'scheduler': dict({
         'open_request': dict({

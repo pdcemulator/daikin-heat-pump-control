@@ -59,7 +59,13 @@ from .logic.derived import (
     controller_software,
     system_time,
 )
-from .logic.errors import INPUTS as ERROR_INPUTS, ErrorDetection, ErrorSettings, Finding
+from .logic.errors import (
+    INPUTS as DIAGNOSIS_INPUTS,
+    OK,
+    ErrorDetection,
+    ErrorSettings,
+    known,
+)
 from .logic.smoothing import Smoother
 from .storage import CanStorage
 
@@ -70,6 +76,7 @@ TV_MAX: Final = "tv_max"
 SYSTEM_TIME: Final = "system_time"
 CONTROLLER_SOFTWARE: Final = "controller_software"
 ERROR_CODE: Final = "error_code"
+SYSTEM_DIAGNOSIS: Final = "system_diagnosis"
 TEMPERATURE_SPREAD: Final = "temperature_spread"
 OPERATING_STATE: Final = "mode_of_operating"
 OPERATING_MODE: Final = "operating_mode"
@@ -90,12 +97,15 @@ COMPUTED_DISABLED_BY_DEFAULT: Final = frozenset(
     {"thermal_power_raw", "temperature_spread_raw", SYSTEM_TIME}
 )
 
-# Values the extra entities and the checks of the error code need.
+# Values the extra entities and the system diagnosis need.
 EXTRA_INPUTS: Final[dict[str, tuple[str, ...]]] = {
     OPTIMIZED_DEFROSTING: (OPERATING_MODE, OPERATING_STATE, ANTIFREEZE),
     DHW_RUN: (HOT_WATER_SETPOINT,),
-    ERROR_CODE: tuple(key for key in ERROR_INPUTS if key in CAN_VALUES_BY_KEY),
+    SYSTEM_DIAGNOSIS: tuple(
+        key for key in DIAGNOSIS_INPUTS if key in CAN_VALUES_BY_KEY
+    ),
 }
+_DIAGNOSIS_INPUTS: Final = frozenset(DIAGNOSIS_INPUTS)
 
 
 def computed_keys() -> list[str]:
@@ -110,6 +120,7 @@ def computed_keys() -> list[str]:
             OPTIMIZED_DEFROSTING,
             DHW_RUN,
             WRITES_TODAY,
+            SYSTEM_DIAGNOSIS,
         )
     )
     return keys
@@ -169,7 +180,7 @@ def error_settings(options: Mapping[str, Any]) -> ErrorSettings:
 def expand_active(active: Iterable[str]) -> set[str]:
     """Add the computed values the logic needs to the active entity keys."""
     active = set(active)
-    if ERROR_CODE in active:
+    if SYSTEM_DIAGNOSIS in active:
         active.add(TEMPERATURE_SPREAD)
     return active
 
@@ -275,10 +286,10 @@ class CanCoordinator:
         self._system_time = SYSTEM_TIME in active
         self._errors = (
             ErrorDetection(settings or ErrorSettings())
-            if ERROR_CODE in active
+            if SYSTEM_DIAGNOSIS in active
             else None
         )
-        self.finding: Finding | None = None
+        self._diagnosis_due: int | None = None
         self._defrost = DefrostOptimizer() if OPTIMIZED_DEFROSTING in active else None
         self._states: dict[str, CanState] = {}
         self._raw: dict[str, int] = {}
@@ -367,7 +378,7 @@ class CanCoordinator:
         self._states.clear()
         self._raw.clear()
         self._updated.clear()
-        self.finding = None
+        self._diagnosis_due = None
         for smoother in self._smoothers.values():
             smoother.reset()
         if self._tv_window is not None:
@@ -407,6 +418,7 @@ class CanCoordinator:
         for key, smoother in self._smoothers.items():
             if smoother.update(now / 1000):
                 self._set(key, smoother.value, changed)
+        self._diagnose(now, changed)
         self._notify(changed)
         if (
             self.channel.available
@@ -491,8 +503,6 @@ class CanCoordinator:
             # The parts are attributes of the entity: a new part updates it.
             if key in changed:
                 changed.add(CONTROLLER_SOFTWARE)
-        if key == ERROR_CODE and self._errors is not None:
-            self._check_errors(timestamp, changed)
 
     def _set(self, key: str, state: CanState, changed: set[str]) -> None:
         previous = self._states.get(key)
@@ -510,19 +520,29 @@ class CanCoordinator:
         if self._defrost is not None and self.master:
             self._defrost_on_change(key, previous, state)
 
-    # --------------------------------------------------------- error code
+    # --------------------------------------------------- system diagnosis
 
-    def _check_errors(self, timestamp: int, changed: set[str]) -> None:
-        assert self._errors is not None
-        finding = self._errors.evaluate(self._states, timestamp)
-        if finding == self.finding:
+    def _diagnose(self, now: int, changed: set[str]) -> None:
+        """Run the checks when an input changed or a holding time ran out."""
+        errors = self._errors
+        if errors is None:
             return
-        if finding is not None:
-            _LOGGER.warning("Heat pump check found a fault: %s", finding)
-        else:
-            _LOGGER.info("Heat pump check no longer finds %s", self.finding)
-        self.finding = finding
-        changed.add(ERROR_CODE)
+        due = self._diagnosis_due
+        if not (changed & _DIAGNOSIS_INPUTS) and (due is None or now <= due):
+            return
+        state: str | None = None
+        if known(self._states):
+            finding = errors.evaluate(self._states, now)
+            state = OK if finding is None else str(finding)
+        self._diagnosis_due = errors.next_due(now)
+        previous = self._states.get(SYSTEM_DIAGNOSIS)
+        if state == previous:
+            return
+        if state not in (None, OK):
+            _LOGGER.warning("System diagnosis found a fault: %s", state)
+        elif previous not in (None, OK):
+            _LOGGER.info("System diagnosis no longer finds %s", previous)
+        self._set(SYSTEM_DIAGNOSIS, state, changed)
 
     # ------------------------------------------------- optimized defrosting
 
@@ -753,7 +773,6 @@ class CanCoordinator:
                 }
                 for key, state in sorted(self._states.items())
             },
-            "finding": self.finding,
             "defrost_saved_mode": self._defrost.saved
             if self._defrost is not None
             else None,

@@ -695,15 +695,6 @@
         "state_attributes": {
           "code": {
             "name": "Codice"
-          },
-          "finding": {
-            "name": "Rilevamento",
-            "state": {
-              "dhw_valve_defect": "Valvola a 3 vie ACS guasta",
-              "bypass_valve_defect": "Valvola di bypass guasta",
-              "low_temperature_spread": "Differenza di temperatura troppo bassa",
-              "missing_flow": "Assenza di circolazione"
-            }
           }
         }
       },
@@ -840,6 +831,16 @@
       },
       "supply_setpoint": {
         "name": "Setpoint di mandata"
+      },
+      "system_diagnosis": {
+        "name": "Diagnosi dell'impianto",
+        "state": {
+          "ok": "OK",
+          "dhw_valve_defect": "Valvola a 3 vie ACS guasta",
+          "bypass_valve_defect": "Valvola di bypass guasta",
+          "low_temperature_spread": "Differenza di temperatura troppo bassa",
+          "missing_flow": "Portata mancante"
+        }
       },
       "system_time": {
         "name": "Ora di sistema"
@@ -1110,8 +1111,8 @@
             }
           },
           "error_checks": {
-            "name": "Rilevamento guasti (CAN)",
-            "description": "Correzioni delle sonde e limiti dei controlli aggiuntivi del codice di errore.",
+            "name": "Diagnosi dell'impianto (CAN)",
+            "description": "Correzioni delle sonde e limiti dei controlli della diagnosi dell'impianto.",
             "data": {
               "tv_offset": "Offset TV",
               "tvbh_offset": "Offset TVBH",
@@ -1120,9 +1121,9 @@
               "max_spread_tvbh_tr": "Differenza max. TVBH − TR"
             },
             "data_description": {
-              "tv_offset": "Correzione di TV per i controlli delle valvole del codice errore.",
-              "tvbh_offset": "Correzione di TVBH per i controlli delle valvole del codice errore.",
-              "tr_offset": "Correzione di TR per i controlli delle valvole del codice errore.",
+              "tv_offset": "Correzione di TV per i controlli delle valvole della diagnosi dell'impianto.",
+              "tvbh_offset": "Correzione di TVBH per i controlli delle valvole della diagnosi dell'impianto.",
+              "tr_offset": "Correzione di TR per i controlli delle valvole della diagnosi dell'impianto.",
               "max_spread_tvbh_tv": "Con il miscelatore ACS a 0 % e oltre 600 L/h, una differenza maggiore per 10 minuti segnala la valvola a 3 vie come guasta.",
               "max_spread_tvbh_tr": "Con la valvola di bypass al 100 % e oltre 600 L/h, una differenza maggiore per 10 minuti segnala la valvola di bypass come guasta."
             }
@@ -1197,6 +1198,7 @@
     "info_rows": {
       "options": {
         "error_code": "Codice errore",
+        "system_diagnosis": "Diagnosi dell'impianto",
         "operating_mode": "Modalità di funzionamento",
         "mode_of_operating": "Tipo di funzionamento",
         "thermal_power": "Potenza termica",

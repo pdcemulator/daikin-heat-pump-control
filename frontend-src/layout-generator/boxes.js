@@ -50,6 +50,7 @@ export const BOXES = [
     placeholder: "space-placeholder",
     rows: [
       ["fehlercode_value", "error_code", "Fehlercode: 0"],
+      ["anlagendiagnose_value", "system_diagnosis", "Diagnose: OK"],
       ["betriebsmodus_value", "operating_mode", "Modus: Heizen"],
       ["betriebsart_value", "mode_of_operating", "Betriebsart: Warmwasser"],
       ["therm_leistung_value", "thermal_power", "Therm. Leistung: -10,5 kW"],

@@ -695,15 +695,6 @@
         "state_attributes": {
           "code": {
             "name": "Code"
-          },
-          "finding": {
-            "name": "Finding",
-            "state": {
-              "dhw_valve_defect": "3-way valve hot water defective",
-              "bypass_valve_defect": "Bypass valve defective",
-              "low_temperature_spread": "Temperature spread too low",
-              "missing_flow": "Missing flow"
-            }
           }
         }
       },
@@ -840,6 +831,16 @@
       },
       "supply_setpoint": {
         "name": "Flow setpoint"
+      },
+      "system_diagnosis": {
+        "name": "System diagnosis",
+        "state": {
+          "ok": "OK",
+          "dhw_valve_defect": "3-way valve hot water defective",
+          "bypass_valve_defect": "Bypass valve defective",
+          "low_temperature_spread": "Temperature spread too low",
+          "missing_flow": "Missing flow"
+        }
       },
       "system_time": {
         "name": "System time"
@@ -1110,8 +1111,8 @@
             }
           },
           "error_checks": {
-            "name": "Error detection (CAN)",
-            "description": "Sensor corrections and limits of the additional checks of the error code.",
+            "name": "System diagnosis (CAN)",
+            "description": "Sensor corrections and limits of the checks of the system diagnosis.",
             "data": {
               "tv_offset": "Offset TV",
               "tvbh_offset": "Offset TVBH",
@@ -1120,9 +1121,9 @@
               "max_spread_tvbh_tr": "Max. difference TVBH − TR"
             },
             "data_description": {
-              "tv_offset": "Correction of TV for the valve checks of the error code.",
-              "tvbh_offset": "Correction of TVBH for the valve checks of the error code.",
-              "tr_offset": "Correction of TR for the valve checks of the error code.",
+              "tv_offset": "Correction of TV for the valve checks of the system diagnosis.",
+              "tvbh_offset": "Correction of TVBH for the valve checks of the system diagnosis.",
+              "tr_offset": "Correction of TR for the valve checks of the system diagnosis.",
               "max_spread_tvbh_tv": "With the hot water mixer at 0 % and more than 600 L/h, a larger difference for 10 minutes reports the 3-way valve as defective.",
               "max_spread_tvbh_tr": "With the bypass valve at 100 % and more than 600 L/h, a larger difference for 10 minutes reports the bypass valve as defective."
             }
@@ -1197,6 +1198,7 @@
     "info_rows": {
       "options": {
         "error_code": "Error code",
+        "system_diagnosis": "System diagnosis",
         "operating_mode": "Operating mode",
         "mode_of_operating": "Mode of operating",
         "thermal_power": "Thermal power",

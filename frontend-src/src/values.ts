@@ -102,6 +102,7 @@ export const VALUES: Readonly<Record<string, ValueSpec>> = {
   dhw_mixer_position: WHOLE,
   bypass_valve: WHOLE,
   error_code: ONE,
+  system_diagnosis: ONE,
   operating_mode: ONE,
   mode_of_operating: { ...ONE, short: { hot_water: "hot_water" } },
   thermal_power: ONE,
@@ -114,3 +115,6 @@ export const VALUES: Readonly<Record<string, ValueSpec>> = {
 
 /** State of the error code without an error. */
 export const NO_ERROR = "no_error";
+
+/** State of the system diagnosis without a finding. */
+export const DIAGNOSIS_OK = "ok";

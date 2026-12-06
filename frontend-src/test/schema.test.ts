@@ -74,6 +74,7 @@ const STATES: HassEntity[] = [
   entity("sensor.tr", "27", { unit_of_measurement: "°C" }),
   entity("sensor.tr_uart", "27.4", { unit_of_measurement: "°C" }),
   entity("sensor.error", "no_error"),
+  entity("sensor.diagnosis", "ok"),
   entity("select.mode", "heating"),
   entity("sensor.power", "4.2", { unit_of_measurement: "kW" }),
   entity("sensor.sub", "unknown", { unit_of_measurement: "K" }),
@@ -90,6 +91,7 @@ const ENTITIES = {
   tr: "sensor.tr",
   tr_uart: "sensor.tr_uart",
   error_code: "sensor.error",
+  system_diagnosis: "sensor.diagnosis",
   operating_mode: "select.mode",
   thermal_power: "sensor.power",
   subcooling: "sensor.sub",
@@ -200,6 +202,32 @@ describe("schema", () => {
     ).toBe("error");
     schema = render(STATES, []);
     expect(hidden(byId(schema, "Info"))).toBe(true);
+  });
+
+  it("shows the system diagnosis below the error code, a finding in red", () => {
+    const info = ["error_code", "system_diagnosis", "operating_mode"];
+    let schema = render(STATES, info);
+    const row = (id: string) => byId(schema, `${id}_text`);
+    expect(
+      Number(row("anlagendiagnose_value").getAttribute("y")),
+    ).toBeGreaterThan(Number(row("fehlercode_value").getAttribute("y")));
+    expect(row("anlagendiagnose_value").textContent).toBe("Diagnose: «ok»");
+    expect(row("anlagendiagnose_value").getAttribute("data-state")).toBe(
+      "normal",
+    );
+    const finding = STATES.map((s) =>
+      s.entity_id === "sensor.diagnosis"
+        ? entity("sensor.diagnosis", "missing_flow")
+        : s,
+    );
+    schema = render(finding, info);
+    expect(row("anlagendiagnose_value").getAttribute("data-state")).toBe(
+      "error",
+    );
+    expect(row("fehlercode_value").getAttribute("data-state")).toBe("normal");
+    // switched off in the dashboard settings: no row
+    schema = render(STATES, ["error_code"]);
+    expect(hidden(byId(schema, "anlagendiagnose_value"))).toBe(true);
   });
 
   it("drives animations and colours", () => {

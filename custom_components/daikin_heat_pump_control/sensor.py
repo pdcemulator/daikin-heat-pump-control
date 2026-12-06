@@ -31,10 +31,12 @@ from .coordinator import (
     COMPUTED_DISABLED_BY_DEFAULT,
     CONTROLLER_SOFTWARE,
     ERROR_CODE,
+    SYSTEM_DIAGNOSIS,
     WRITES_TODAY,
     CanCoordinator,
 )
 from .entity import BridgeEntity, CanEntity, UartEntity, enum_or_none
+from .logic.errors import OK, Finding
 from .runtime import DaikinConfigEntry
 from .uart.table import Platform as UartPlatform
 from .uart_coordinator import UartCoordinator, uart_entities
@@ -308,6 +310,13 @@ def _role_temperature(key: str) -> SensorEntityDescription:
 
 
 COMPUTED_SENSORS: tuple[SensorEntityDescription, ...] = (
+    SensorEntityDescription(
+        key=SYSTEM_DIAGNOSIS,
+        translation_key=SYSTEM_DIAGNOSIS,
+        device_class=SensorDeviceClass.ENUM,
+        options=[OK, *(str(finding) for finding in Finding)],
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
     _power("thermal_power"),
     _power("thermal_power_raw"),
     _delta("temperature_spread"),
@@ -450,17 +459,13 @@ class CanSensor(CanEntity, SensorEntity):
 
 
 class CanErrorCodeSensor(CanSensor):
-    """Error code with the numeric code and the finding of the checks."""
+    """Error code of the controller with the code as the controller sends it."""
 
     @property
     @override
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the numeric code and the finding of the checks."""
-        finding = self.coordinator.finding
-        return {
-            "code": self.coordinator.raw(ERROR_CODE),
-            "finding": None if finding is None else str(finding),
-        }
+        """Return the numeric code."""
+        return {"code": self.coordinator.raw(ERROR_CODE)}
 
 
 class CanSoftwareSensor(CanSensor):

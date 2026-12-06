@@ -46,6 +46,7 @@ ANTIFREEZE = "select.daikin_can_antifreeze_temperature"
 OPTIMIZED_DEFROSTING = "switch.daikin_can_optimized_defrosting"
 WRITES_TODAY = "sensor.daikin_can_writes_today"
 ERROR_CODE = "sensor.daikin_can_error_code"
+SYSTEM_DIAGNOSIS = "sensor.daikin_can_system_diagnosis"
 
 MODE_REGISTER = (0xFA, 0x01, 0x12)
 STATE_REGISTER = (0xFA, 0xC0, 0xF6)
@@ -632,10 +633,10 @@ async def test_hot_water_run_restore_failure_is_logged(
     assert "setting the setpoint back to 50.0 °C failed" in caplog.text
 
 
-# ------------------------------------------------------------- error code
+# ------------------------------------------------------- system diagnosis
 
 
-async def test_error_code_finding(
+async def test_system_diagnosis(
     hass: HomeAssistant,
     can_esp: SimulatedEsp,
     heat_pump: HeatPump,
@@ -646,22 +647,34 @@ async def test_error_code_finding(
     heat_pump.set_can(C, STATE_REGISTER, b"\x00\x04")  # hot water
     heat_pump.set_can(C, (0xFA, 0x00, 0x0E), b"\x01\xc2")  # 45.0 °C
     await _ready(hass, can_esp, freezer, options={"interval_state": 10})
-    error = hass.states.get(ERROR_CODE)
-    assert error is not None
-    assert error.attributes["finding"] is None
+    assert state_of(hass, SYSTEM_DIAGNOSIS) == "ok"
     await run_bus(hass, freezer, 8 * 60, step=1.0)
+    assert state_of(hass, SYSTEM_DIAGNOSIS) == "missing_flow"
+    assert "System diagnosis found a fault: missing_flow" in caplog.text
+    # the error code is the code of the controller only
     error = hass.states.get(ERROR_CODE)
     assert error is not None
     assert error.state == "no_error"
-    assert error.attributes["finding"] == "missing_flow"
-    assert "Heat pump check found a fault: missing_flow" in caplog.text
+    assert error.attributes["code"] == 0
+    assert "finding" not in error.attributes
 
     heat_pump.set_can(C, (0xFA, 0x00, 0x0E), b"\x01\xf4")  # 50.0 °C
     await run_bus(hass, freezer, 60)
-    error = hass.states.get(ERROR_CODE)
-    assert error is not None
-    assert error.attributes["finding"] is None
-    assert "no longer finds missing_flow" in caplog.text
+    assert state_of(hass, SYSTEM_DIAGNOSIS) == "ok"
+    assert "System diagnosis no longer finds missing_flow" in caplog.text
+
+
+async def test_system_diagnosis_unknown_without_inputs(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """While an input has no value the diagnosis is unknown."""
+    del heat_pump.can_registers[(C, (0xFA, 0xC0, 0xFE))]  # TVBH does not answer
+    await _ready(hass, can_esp, freezer)
+    assert state_of(hass, "sensor.daikin_can_tvbh") == "unknown"
+    assert state_of(hass, SYSTEM_DIAGNOSIS) == "unknown"
 
 
 # ------------------------------------------------------------ send_raw_can

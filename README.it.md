@@ -15,8 +15,8 @@ logica gira in Home Assistant.
 - UART: valori del circuito frigorifero (compressore, ventilatore, valvola di espansione, pressioni,
   surriscaldamento, sottoraffreddamento); protocollo I o S dall'unità interna o riconosciuto automaticamente; 13 unità
   esterne.
-- Valori calcolati: potenza termica, salto termico, differenze, valori livellati; controlli del codice
-  di errore; sbrinamento ottimizzato; pulsante per una produzione di acqua calda.
+- Valori calcolati: potenza termica, salto termico, differenze, valori livellati; diagnosi
+  dell'impianto (valvole, salto termico, portata); sbrinamento ottimizzato; pulsante per una produzione di acqua calda.
 - Pannello "Pompa di calore" nella barra laterale e card `custom:daikin-heat-pump-card` con lo schema
   della pompa di calore (chiaro, scuro, petrolio), animazioni e tutti i valori.
 
@@ -67,8 +67,8 @@ con host, porta e chiave API.
 
 *Configura* sull'integrazione:
 
-- **Bus e interrogazione**: intervallo di interrogazione (globale e per gruppo), offset e limiti dei
-  controlli del codice di errore, unità esterna e protocollo UART.
+- **Bus e interrogazione**: intervallo di interrogazione (globale e per gruppo), offset e limiti della
+  diagnosi dell'impianto, unità esterna e protocollo UART.
 - **Dashboard**: pannello nella barra laterale sì/no, valori esterni (COP, potenza elettrica,
   temperatura ambiente, …) e le righe del riquadro informativo.
 

@@ -35,7 +35,7 @@ unberührt. Ihre Langzeit-Statistiken kann der Nutzer übernehmen (Abschnitt 9.1
 ESP32-Knoten (Bridge-Firmware: CAN, UART oder beide) ──┐                         ┌─ Entities (sensor, number, select, …)
    CAN 20 kbit/s / UART 9600 8E1, Ringpuffer RX        │  eigene aioesphomeapi-  │
 ggf. zweiter ESP32-Knoten ─────────────────────────────┼─ Verbindung je Knoten ──┼─ Logik (berechnete Werte, Abtauen,
-                                                       │  (verschlüsselt)        │   Fehlererkennung)
+                                                       │  (verschlüsselt)        │   Anlagendiagnose)
                                                        │                         └─ Panel + Card (Lit/TS), WebSocket-API
 ESPHome-Integration (bleibt) ──────────────────────────┘  OTA, Logs, Firmware-Update, eigene Extras des Nutzers
 ```
@@ -187,7 +187,7 @@ Weitere Wege und Regeln:
 - Host beim Verbinden: bevorzugt aus dem ESPHome-Eintrag mit gleicher MAC (samt Schlüssel), sonst
   `<name>.local`, sonst die gespeicherte IP.
 
-Options-Flow: Menü „Bus und Abfrage“ (Geräte, Abfrageintervalle, Fehlererkennung, Protokoll zur
+Options-Flow: Menü „Bus und Abfrage“ (Geräte, Abfrageintervalle, Anlagendiagnose, Protokoll zur
 Fehlersuche, Mehrere Instanzen) und „Dashboard“ (Panel, Debug-Panel, externe Werte, Info-Box);
 Aufbau in Abschnitt 13, Dashboard in Abschnitt 10. Knoten neu zuordnen über Reconfigure.
 
@@ -211,7 +211,7 @@ custom_components/daikin_heat_pump_control/
   can/           Frame-Kodierung, Entity-Tabelle (Daten), Abfrageplaner, Schreibwarteschlange
   uart/          Protokoll I/S, Erkennung, Rahmen-Parser, Konverter, Entity-Tabelle (Daten),
                  Dampfdrucktabellen (Daten)
-  logic/         berechnete Werte, Glättung, Fehlererkennung, Abtauoptimierung, Warmwasser-Taste
+  logic/         berechnete Werte, Glättung, Anlagendiagnose, Abtauoptimierung, Warmwasser-Taste
   coordinator.py Zustand der CAN-Werte, Verteilung an die Entities, Schreiben
   uart_coordinator.py  Zustand der UART-Werte, Protokollerkennung, Kältekreiswerte
   sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
@@ -272,13 +272,20 @@ testbar.
 - Mithören: Antworten an andere Teilnehmer und Schreib-/Antwort-Frames des RoCon werden dekodiert
   (Änderungen am Bedienteil kommen ohne eigene Abfrage an).
 - Schreiben: Abschnitt 7.
-- Fehlercode: Grundtext aus der Tabelle, ergänzt um die erkannten Zusatzbefunde (3-Wege-Ventil
-  Warmwasser defekt, Bypassventil defekt, zu geringe Spreizung, fehlender Durchfluss) mit den Haltezeiten
-  10/10/20/5 min und der Mindestspreizung abhängig von Tv.
-  Wie bisher läuft die Prüfung bei jedem Lesen von `error_code`; die erste Prüfung, deren Haltezeit
-  abgelaufen ist, ergibt den Befund, die folgenden Prüfungen laufen dann nicht. Attribut `finding`
-  (`dhw_valve_defect`, `bypass_valve_defect`, `low_temperature_spread`, `missing_flow` oder leer),
-  der Zustand bleibt der Fehlercode. Offsets und Grenzwerte im Options-Flow.
+- Fehlercode (`error_code`): der Code der RoCon 1:1 als Zustand (Schlüssel aus der Tabelle,
+  z. B. `e9001`, `no_error`), Attribut `code` mit der Zahl, wie die RoCon sie sendet; keine eigene
+  Logik.
+- Anlagendiagnose (`system_diagnosis`, eigene Entity am CAN-Gerät, `sensor` mit Geräteklasse `enum`,
+  Kategorie Diagnose, standardmäßig aktiv): vier Prüfungen auf Fehler, die die RoCon nicht selbst
+  meldet (3-Wege-Ventil Warmwasser defekt, Bypassventil defekt, zu geringe Spreizung, fehlender
+  Durchfluss) mit den Haltezeiten 10/10/20/5 min und der Mindestspreizung abhängig von Tv
+  (`logic/errors.py`). Zustände `ok`, `dhw_valve_defect`, `bypass_valve_defect`,
+  `low_temperature_spread`, `missing_flow`; nur der erste Befund (die erste Prüfung, deren Haltezeit
+  abgelaufen ist; die folgenden laufen dann nicht). Geprüft wird, wenn sich ein Eingangswert ändert,
+  und wenn eine Haltezeit abläuft (bei der nächsten Antwort danach). Fehlt ein Eingangswert
+  (noch nicht gelesen, unplausibel), ist der Zustand unbekannt. Die Entity fordert ihre Eingänge
+  selbst an, unabhängig vom Fehlercode. Offsets und Grenzwerte im Options-Flow, Abschnitt
+  „Anlagendiagnose (CAN)“; Haltezeiten fest.
 - Softwarestand des Reglers (an der eigenen Anlage mit dem Aufkleber der RoCon BM1 belegt,
   „BE/BM-366-02 G“):
   - Register am Regler (0x180): `FA 01 99` Softwarenummer (u16, z. B. 366), `FA 01 9A` Revision
@@ -544,8 +551,7 @@ Umsetzung (Teil 3):
   `tv`, `temperature_outside`).
 - Zustände sprachunabhängig (HA-Standard):
   - Text-Sensoren → `sensor` mit Geräteklasse `enum`; Zustand ist ein Schlüssel (`heating`,
-    `hot_water`, `defrosting`, Fehlercodes `e9001` …), Anzeige übersetzt. Zusatzbefunde des Fehlercodes
-    als Attribut.
+    `hot_water`, `defrosting`, Fehlercodes `e9001` …), Anzeige übersetzt.
   - Auswahlen mit Text-Optionen (Betriebsmodus, SG-Modus, HK-Funktion, Gebäudedämmung …) → `select` mit
     übersetzten Optionen.
   - Einstellungen mit festen Zahlenwerten (Raumsoll 1–3, T-WW-Soll 1–3 …) → `number` mit
@@ -628,7 +634,7 @@ aktualisieren, Integration einrichten, erst dann die Bridge flashen.
   Pumpe, Kältemittel- und Wasserfluss, 4-Wege-Ventil, Mischer/Bypass-Klappen), Farben nach Temperatur,
   Layouts hell/dunkel/petrol, Hintergrund/Box/Text anpassbar, Klick → More-Info.
 - Logik über Zustandsschlüssel (`heating`, `cooling`, …) statt Texte, Anzeige über die HA-Übersetzung;
-  Fehlercode rot bei Fehler; Texte de/en/fr/it.
+  Fehlercode und Anlagendiagnose rot bei Fehler bzw. Befund; Texte de/en/fr/it.
 
 Umsetzung (Teil 5):
 
@@ -652,6 +658,7 @@ Umsetzung (Teil 5):
   | `hot_water_setpoint` | `target_hot_water_temperature_1` | `dhw_setpoint` |
   | `dhw_mixer_position` / `bypass_valve` | `dhw_mixer_position` / `bypass_valve` | – |
   | `error_code` / `operating_mode` | `error_code` / `operating_mode` | – |
+  | `system_diagnosis` | `system_diagnosis` (Anlagendiagnose) | – |
   | `mode_of_operating` | `mode_of_operating` | `mode_of_operating` |
   | `liquid_temperature` | `tliq` | `t_liq` |
   | `dhw_run` | `dhw_run` (Taste) | – |
@@ -659,9 +666,11 @@ Umsetzung (Teil 5):
   | `condensing_temperature`, `refrigerant_high_pressure`, `evaporating_temperature`, `refrigerant_low_pressure` | – | `condensing_temp`, `refrigerant_high_pressure`, `evaporating_temp`, `refrigerant_low_pressure` (Rollen aus 6.2) |
 
   Externe Werte: `cop`, `electric_power`, `room_temperature`, `room_setpoint`, `hot_gas_condenser`,
-  `backup_heater_power`. Info-Box zur Auswahl: `error_code`, `operating_mode`, `mode_of_operating`,
-  `thermal_power`, `electric_power`, `cop`, `room_temperature`, `room_setpoint` (Standard: alle, in
-  dieser Reihenfolge). Passt die HA-Übersetzung eines Zustands nicht in den Kasten, nimmt das
+  `backup_heater_power`. Info-Box zur Auswahl: `error_code`, `system_diagnosis`, `operating_mode`,
+  `mode_of_operating`, `thermal_power`, `electric_power`, `cop`, `room_temperature`, `room_setpoint`
+  (Standard: alle, in dieser Reihenfolge). Eine gespeicherte Auswahl ohne `system_diagnosis` bekommt
+  die Zeile einmal direkt nach `error_code` (sonst an den Anfang; Migration des Eintrags auf
+  Version 1.2). Die Zeile zeigt kurz „Diagnose: OK“ (sonst passt der Wert nicht in den Kasten), ein Befund ist rot wie ein Fehlercode. Passt die HA-Übersetzung eines Zustands nicht in den Kasten, nimmt das
   Dashboard einen eigenen kurzen Text (nur dort, die Entity bleibt): Betriebsart `hot_water` →
   „Warmwasser“ / „Hot water“ / „Eau chaude“ / „Acqua calda“ statt „Warmwasserbereitung“ usw.
 - Knopf „Warmwasser bereiten“ (Wert-ID `dhw_run`, CAN-Taste `dhw_run`): immer die letzte Zeile der
@@ -1106,7 +1115,7 @@ Testebenen:
 - Unit-Tests (ohne HA): CAN-Kodierung/-Dekodierung je Entity-Art, Planer (Intervalle, Busruhe,
   Zeitüberschreitung, Mithören), Schreiben (Änderung, Rundung, Rücklesen, Zähler), UART-Rahmen (I/S,
   Teilrahmen, CRC-Fehler, NAK, Erkennung), Konverter, Sättigung (Vergleich mit der bisherigen
-  Tabelle), berechnete Werte, Glättung, Fehlererkennung, Abtauoptimierung – gegen den Simulator, wo es
+  Tabelle), berechnete Werte, Glättung, Anlagendiagnose, Abtauoptimierung – gegen den Simulator, wo es
   um Abläufe geht.
 - Integrationstests mit `pytest-homeassistant` gegen simulierte ESPs: Config-Flow
   (Erkennung, Auswahl, bisherige Firmware; je ein ESP pro Bus und ein ESP mit beiden Bussen,
@@ -1182,14 +1191,14 @@ Tests und Frontend-Build.
 | Repo-Aufbau | Standard `custom_components/<domain>/`, Releases über Tags, kein Zip |
 | Test-Umgebung | `pytest-homeassistant==2026.11.3` (offizieller Nachfolger von `pytest-homeassistant-custom-component`, das ab 2026.11 nicht mehr funktioniert) |
 | Schreiben aus HA | Dienstaufruf wartet auf das Rücklesen, Fehler übersetzt |
-| Zusatzbefunde Fehlercode | wie bisher: nur der erste, Attribut `finding` |
+| Fehlercode / Anlagendiagnose | Fehlercode 1:1 (Attribut `code`); Prüfungen als eigene Entity `system_diagnosis` (nur der erste Befund, Diagnose, im Dashboard unter dem Fehlercode) |
 | Zähler Schreibvorgänge | alle gesendeten Schreib-Frames, auch Logik und `send_raw_can` |
 | `send_raw_can` | erste passende Antwort (gleiches Register), höchstens 3 s |
 | Heizkurvenadaption schreiben | zurückgestellt bis zum Test an der Anlage (Teil 6) |
 | Durchfluss UART | 0x62 liefert l/min ×10; umgerechnet in L/h wie CAN |
 | UART-Werte je Gerät | Geräteprofile als Daten: belegt → aktiv, unbelegt → angelegt und deaktiviert, fehlt → nicht angelegt |
 | UART ohne Antwort | nach 3 Fehlschlägen nur noch alle 10 min, Werte `unavailable`, einmal Warnung |
-| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Abfrageintervalle (CAN) / Fehlererkennung (CAN) / Protokoll (UART; Beschreibung beginnt mit „Nur zur Fehlersuche“) / Mehrere Home-Assistant-Instanzen (alle außer Geräte zugeklappt; Namen einheitlich „Thema (Bus)“); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
+| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Abfrageintervalle (CAN) / Anlagendiagnose (CAN) / Protokoll (UART; Beschreibung beginnt mit „Nur zur Fehlersuche“) / Mehrere Home-Assistant-Instanzen (alle außer Geräte zugeklappt; Namen einheitlich „Thema (Bus)“); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
 | Dashboard-Konfiguration | zentral im Options-Flow (externe Werte, Info-Box); Card-Editor nur Darstellung |
 | Wert-IDs Dashboard | nach Bedeutung ohne Bus (`tv`, `cop`); CAN vor UART, fest; deaktivierte Entity zählt als fehlend |
 | TV/TVBH/TR im Dashboard | wie bisher beide Werte: CAN oben, UART in der zweiten Zeile (nur wenn oben CAN steht) |
@@ -1215,7 +1224,7 @@ Tests und Frontend-Build.
    Bridge-YAML, Config-Flow mit Erkennung, Diagnose je Knoten.
 2. CAN: Protokoll, Entity-Tabelle, Planer, Mithören, Entities lesen (auch number/select/switch, die
    bis Teil 3 nur lesen), berechnete Werte mit Glättung, Systemzeit, Abfrageintervalle im Options-Flow.
-3. CAN: Schreiben, Abtauoptimierung, Warmwasser-Taste, Zusatzbefunde des Fehlercodes, Dienst
+3. CAN: Schreiben, Abtauoptimierung, Warmwasser-Taste, Anlagendiagnose, Dienst
    `send_raw_can`.
 4. UART: Protokolle I/S, Erkennung, Konverter, Dampfdrucktabellen, Entities, Kältekreiswerte.
 5. Frontend: gemeinsame Darstellung, Panel, Card, Editor, WebSocket-API.

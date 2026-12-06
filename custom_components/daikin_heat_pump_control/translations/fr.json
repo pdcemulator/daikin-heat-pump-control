@@ -695,15 +695,6 @@
         "state_attributes": {
           "code": {
             "name": "Code"
-          },
-          "finding": {
-            "name": "Constat",
-            "state": {
-              "dhw_valve_defect": "Vanne 3 voies ECS défectueuse",
-              "bypass_valve_defect": "Vanne de dérivation défectueuse",
-              "low_temperature_spread": "Écart de température trop faible",
-              "missing_flow": "Débit manquant"
-            }
           }
         }
       },
@@ -840,6 +831,16 @@
       },
       "supply_setpoint": {
         "name": "Consigne de départ"
+      },
+      "system_diagnosis": {
+        "name": "Diagnostic de l'installation",
+        "state": {
+          "ok": "OK",
+          "dhw_valve_defect": "Vanne 3 voies ECS défectueuse",
+          "bypass_valve_defect": "Vanne de dérivation défectueuse",
+          "low_temperature_spread": "Écart de température trop faible",
+          "missing_flow": "Débit manquant"
+        }
       },
       "system_time": {
         "name": "Heure système"
@@ -1110,8 +1111,8 @@
             }
           },
           "error_checks": {
-            "name": "Détection des défauts (CAN)",
-            "description": "Corrections des sondes et limites des contrôles supplémentaires du code d'erreur.",
+            "name": "Diagnostic de l'installation (CAN)",
+            "description": "Corrections des sondes et limites des contrôles du diagnostic de l'installation.",
             "data": {
               "tv_offset": "Décalage TV",
               "tvbh_offset": "Décalage TVBH",
@@ -1120,9 +1121,9 @@
               "max_spread_tvbh_tr": "Différence max. TVBH − TR"
             },
             "data_description": {
-              "tv_offset": "Correction de TV pour les contrôles des vannes du code d'erreur.",
-              "tvbh_offset": "Correction de TVBH pour les contrôles des vannes du code d'erreur.",
-              "tr_offset": "Correction de TR pour les contrôles des vannes du code d'erreur.",
+              "tv_offset": "Correction de TV pour les contrôles des vannes du diagnostic de l'installation.",
+              "tvbh_offset": "Correction de TVBH pour les contrôles des vannes du diagnostic de l'installation.",
+              "tr_offset": "Correction de TR pour les contrôles des vannes du diagnostic de l'installation.",
               "max_spread_tvbh_tv": "Avec le mélangeur ECS à 0 % et plus de 600 L/h, une différence plus grande pendant 10 minutes signale la vanne 3 voies comme défectueuse.",
               "max_spread_tvbh_tr": "Avec la vanne de dérivation à 100 % et plus de 600 L/h, une différence plus grande pendant 10 minutes signale la vanne de dérivation comme défectueuse."
             }
@@ -1197,6 +1198,7 @@
     "info_rows": {
       "options": {
         "error_code": "Code d'erreur",
+        "system_diagnosis": "Diagnostic de l'installation",
         "operating_mode": "Mode de fonctionnement",
         "mode_of_operating": "Type de fonctionnement",
         "thermal_power": "Puissance thermique",

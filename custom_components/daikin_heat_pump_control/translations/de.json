@@ -695,15 +695,6 @@
         "state_attributes": {
           "code": {
             "name": "Code"
-          },
-          "finding": {
-            "name": "Befund",
-            "state": {
-              "dhw_valve_defect": "3-Wege-Ventil Warmwasser defekt",
-              "bypass_valve_defect": "Bypassventil defekt",
-              "low_temperature_spread": "Zu geringe Spreizung",
-              "missing_flow": "Fehlender Durchfluss"
-            }
           }
         }
       },
@@ -840,6 +831,16 @@
       },
       "supply_setpoint": {
         "name": "Vorlauf-Soll"
+      },
+      "system_diagnosis": {
+        "name": "Anlagendiagnose",
+        "state": {
+          "ok": "OK",
+          "dhw_valve_defect": "3-Wege-Ventil Warmwasser defekt",
+          "bypass_valve_defect": "Bypassventil defekt",
+          "low_temperature_spread": "Spreizung zu gering",
+          "missing_flow": "Durchfluss fehlt"
+        }
       },
       "system_time": {
         "name": "Systemzeit"
@@ -1110,8 +1111,8 @@
             }
           },
           "error_checks": {
-            "name": "Fehlererkennung (CAN)",
-            "description": "Fühlerkorrekturen und Grenzwerte der Zusatzprüfungen des Fehlercodes.",
+            "name": "Anlagendiagnose (CAN)",
+            "description": "Fühlerkorrekturen und Grenzwerte der Prüfungen der Anlagendiagnose.",
             "data": {
               "tv_offset": "Offset TV",
               "tvbh_offset": "Offset TVBH",
@@ -1120,9 +1121,9 @@
               "max_spread_tvbh_tr": "Max. Differenz TVBH − TR"
             },
             "data_description": {
-              "tv_offset": "Korrektur von TV für die Ventilprüfungen des Fehlercodes.",
-              "tvbh_offset": "Korrektur von TVBH für die Ventilprüfungen des Fehlercodes.",
-              "tr_offset": "Korrektur von TR für die Ventilprüfungen des Fehlercodes.",
+              "tv_offset": "Korrektur von TV für die Ventilprüfungen der Anlagendiagnose.",
+              "tvbh_offset": "Korrektur von TVBH für die Ventilprüfungen der Anlagendiagnose.",
+              "tr_offset": "Korrektur von TR für die Ventilprüfungen der Anlagendiagnose.",
               "max_spread_tvbh_tv": "Bei Mischer Warmwasser 0 % und mehr als 600 L/h meldet eine größere Differenz über 10 Minuten das 3-Wege-Ventil als defekt.",
               "max_spread_tvbh_tr": "Bei Bypassventil 100 % und mehr als 600 L/h meldet eine größere Differenz über 10 Minuten das Bypassventil als defekt."
             }
@@ -1197,6 +1198,7 @@
     "info_rows": {
       "options": {
         "error_code": "Fehlercode",
+        "system_diagnosis": "Anlagendiagnose",
         "operating_mode": "Betriebsmodus",
         "mode_of_operating": "Betriebsart",
         "thermal_power": "Thermische Leistung",

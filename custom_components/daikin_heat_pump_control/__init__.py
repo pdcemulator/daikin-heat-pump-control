@@ -21,6 +21,7 @@ from .can.table import can_values
 from .const import (
     BUS_CONF,
     CONF_INDOOR_UNIT,
+    CONF_INFO_ROWS,
     CONF_NODE_NAME,
     CONF_NODES,
     CONF_NOISE_PSK,
@@ -39,6 +40,7 @@ from .coordinator import (
     error_settings,
     polling_intervals,
 )
+from .dashboard import info_rows_with_diagnosis
 from .debug import bus_log
 from .debug_store import DebugExportView, DebugImportView, DebugStore
 from .entity import (
@@ -337,6 +339,19 @@ def _async_remove_stale_issues(hass: HomeAssistant, entry: DaikinConfigEntry) ->
             and issue_id not in current
         ):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bool:
+    """Migrate the options of an older entry."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        # 1.2: the system diagnosis is a row of the info box.
+        options = dict(entry.options)
+        if isinstance(rows := options.get(CONF_INFO_ROWS), list):
+            options[CONF_INFO_ROWS] = info_rows_with_diagnosis(rows)
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bool:

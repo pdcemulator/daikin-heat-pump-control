@@ -68,6 +68,7 @@ BUS_VALUES: Final[tuple[BusValue, ...]] = (
     BusValue(id="dhw_mixer_position", can="dhw_mixer_position"),
     BusValue(id="bypass_valve", can="bypass_valve"),
     BusValue(id="error_code", can="error_code"),
+    BusValue(id="system_diagnosis", can="system_diagnosis"),
     BusValue(id="dhw_run", can="dhw_run"),
     BusValue(id="operating_mode", can="operating_mode"),
     BusValue(id="mode_of_operating", can="mode_of_operating", uart="mode_of_operating"),
@@ -105,6 +106,7 @@ EXTERNAL_VALUES: Final[tuple[ExternalValue, ...]] = (
 # Values the info box can show, in their default order.
 INFO_VALUES: Final[tuple[str, ...]] = (
     "error_code",
+    "system_diagnosis",
     "operating_mode",
     "mode_of_operating",
     "thermal_power",
@@ -130,6 +132,14 @@ def info_rows(options: Mapping[str, Any]) -> list[str]:
     if not isinstance(rows, list):
         return list(INFO_VALUES)
     return [row for row in dict.fromkeys(rows) if row in INFO_VALUES]
+
+
+def info_rows_with_diagnosis(rows: list[Any]) -> list[Any]:
+    """Return stored info rows with the system diagnosis after the error code."""
+    if "system_diagnosis" in rows:
+        return list(rows)
+    at = rows.index("error_code") + 1 if "error_code" in rows else 0
+    return [*rows[:at], "system_diagnosis", *rows[at:]]
 
 
 def _bus_entities(hass: HomeAssistant, entry: ConfigEntry, bus: Bus) -> dict[str, str]:

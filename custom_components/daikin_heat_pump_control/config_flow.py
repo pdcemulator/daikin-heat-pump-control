@@ -279,7 +279,7 @@ class DaikinConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Daikin Heat Pump Control."""
 
     VERSION = 1
-    MINOR_VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         """Initialize the flow."""
