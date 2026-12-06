@@ -836,8 +836,8 @@
         "name": "System diagnosis",
         "state": {
           "ok": "OK",
-          "dhw_valve_defect": "3-way valve hot water defective",
-          "bypass_valve_defect": "Bypass valve defective",
+          "dhw_valve_defect": "Defective 3-way valve for hot water",
+          "bypass_valve_defect": "Defective bypass valve",
           "low_temperature_spread": "Temperature spread too low",
           "missing_flow": "Missing flow"
         }
