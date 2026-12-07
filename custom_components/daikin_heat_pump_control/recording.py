@@ -1,9 +1,9 @@
-"""Long recordings of the CAN and UART traffic.
+"""Recordings of the CAN and UART traffic.
 
-A recording takes every log line of the buses for a chosen time (at most
-`MAX_MINUTES`) without a panel being open, or until the heat pump went through
-hot water, heating and defrost (`logic.recording_goals`, at most
-`UNTIL_COMPLETE_MINUTES`). Each recording counts its heating, hot water and
+A recording takes every log line of the buses for a chosen maximum time
+(`MINUTES`) without a panel being open; with goals it ends earlier, once the
+heat pump went through the chosen ones of hot water, heating and defrost
+(`logic.recording_goals`). The maximum time always ends it. Each recording counts its heating, hot water and
 defrost (`contents`) and whether this instance was the master all the time
 (`master`: without it the requests of the other instance are missing), kept
 in the list and at the end of the file. It starts with a survey of the UART
@@ -17,7 +17,7 @@ Assistant did not stop cleanly) is finished when the entry is set up again.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import gzip
@@ -40,8 +40,10 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, Bus
 from .debug import Line, bus_log
+from .debug_store import LIVE, LOG_FORMAT, LOG_VERSION
 from .device import device_info, master_status
 from .logic.recording_goals import (
+    GOALS,
     PumpState,
     RecordingContents,
     RecordingGoals,
@@ -50,19 +52,17 @@ from .logic.recording_goals import (
 from .uart.scheduler import EXTRA_INTERVAL_MS
 
 if TYPE_CHECKING:
+    from .debug_store import DebugStore
     from .runtime import DaikinConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
-MINUTES: Final = (1, 10, 30, 60, 120, 300)
+MINUTES: Final = (1, 10, 30, 60, 120, 300, 720, 1440)
 MAX_MINUTES: Final = max(MINUTES)
-UNTIL_COMPLETE_MINUTES: Final = 24 * 60
 EXTRA_INTERVAL_S: Final = EXTRA_INTERVAL_MS // 1000
 MAX_RECORDINGS: Final = 5
 FLUSH_INTERVAL: Final = timedelta(seconds=10)
 NOTIFY_DELAY: Final = 1.0
-LOG_FORMAT: Final = "daikin_heat_pump_control.debug_log"
-LOG_VERSION: Final = 1
 STORAGE_VERSION: Final = 1
 SAVE_DELAY: Final = 10.0
 ID_PATTERN: Final = re.compile(r"^\d{8}T\d{6}Z$")
@@ -72,6 +72,7 @@ COMPLETE: Final = "complete"
 STOPPED: Final = "stopped"
 RESTART: Final = "restart"
 INTERRUPTED: Final = "interrupted"
+SAVED: Final = "saved"
 
 type Listener = Callable[[dict[str, Any]], None]
 
@@ -171,6 +172,10 @@ class _Active:
     unsubs: list[CALLBACK_TYPE] = field(default_factory=list)
 
 
+def _wanted(active: _Active) -> list[str]:
+    return list(active.goals.wanted) if active.goals else []
+
+
 class Recordings:
     """The recordings of a config entry and the one running."""
 
@@ -255,7 +260,7 @@ class Recordings:
                 "started": active.item["started"],
                 "ends": active.item["ends"],
                 "minutes": active.minutes,
-                "until_complete": active.goals is not None,
+                "goals_wanted": _wanted(active),
                 "goals": active.goals.status() if active.goals else None,
                 "contents": active.contents.status(),
                 "master": active.item["master"],
@@ -306,18 +311,17 @@ class Recordings:
 
     # ------------------------------------------------------------- record
 
-    async def async_start(self, minutes: int, *, until_complete: bool = False) -> None:
-        """Start a recording of the buses for `minutes`.
+    async def async_start(self, minutes: int, goals: Iterable[str] = ()) -> None:
+        """Start a recording of the buses for at most `minutes`.
 
-        `until_complete` records until the goals are reached, at most
-        `UNTIL_COMPLETE_MINUTES`; `minutes` is then not used.
+        With `goals` (of `GOALS`) it ends once they are reached and the tail
+        is over; `minutes` ends it in any case.
         """
         if self.active is not None:
             raise RecordingError("active")
-        if until_complete:
-            minutes = UNTIL_COMPLETE_MINUTES
-        elif minutes not in MINUTES:
+        if minutes not in MINUTES:
             raise RecordingError("minutes")
+        goals = [goal for goal in GOALS if goal in set(goals)]
         if len(self.items) >= MAX_RECORDINGS:
             raise RecordingError("too_many")
         started = dt_util.utcnow().replace(microsecond=0)
@@ -326,13 +330,16 @@ class Recordings:
             raise RecordingError("active")
         part = self._part(recording_id)
         await self.hass.async_add_executor_job(self._create, part)
+        # the data store of the debug panel shows the recording from its start
+        if (store := self.entry.runtime_data.debug_store) is not None:
+            await store.async_clear(record=True)
         buses = sorted(bus.value for bus in self.entry.runtime_data.channels)
         item: dict[str, Any] = {
             "id": recording_id,
             "started": started.isoformat(),
             "ends": (started + timedelta(minutes=minutes)).isoformat(),
             "minutes": minutes,
-            "until_complete": until_complete,
+            "goals_wanted": goals,
             "buses": buses,
             "lines": 0,
             "master": master_status(self.entry)["master"] is not False,
@@ -346,7 +353,7 @@ class Recordings:
             minutes=minutes,
             started=started,
             part=part,
-            goals=RecordingGoals() if until_complete else None,
+            goals=RecordingGoals(goals) if goals else None,
         )
         await self._store.async_save(self._data())
         active.unsubs.append(
@@ -371,6 +378,8 @@ class Recordings:
         if not self._start_survey(active):
             await self._async_write_head(active)
         self._notify()
+        if (store := self.entry.runtime_data.debug_store) is not None:
+            store.async_notify()
 
     def _create(self, part: Path) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -432,7 +441,7 @@ class Recordings:
         return {
             "started": active.started.isoformat(),
             "minutes": active.minutes,
-            "until_complete": active.goals is not None,
+            "goals_wanted": _wanted(active),
             "extra": active.extra,
         }
 
@@ -560,6 +569,61 @@ class Recordings:
         item["reason"] = reason
         await self._store.async_save(self._data())
         self._notify()
+        if (store := self.entry.runtime_data.debug_store) is not None:
+            store.async_notify()
+
+    async def async_save_store(self, store: DebugStore) -> dict[str, Any]:
+        """Keep the live data store of the debug panel as a finished recording."""
+        if store.source != LIVE:
+            raise RecordingError("not_live")
+        if self.active is not None:
+            raise RecordingError("busy")
+        if len(self.items) >= MAX_RECORDINGS:
+            raise RecordingError("too_many")
+        keys = store.keys()
+        if not keys["lines"]:
+            raise RecordingError("empty")
+        now = dt_util.utcnow().replace(microsecond=0)
+        started = dt_util.utc_from_timestamp(keys["first"] / 1000).replace(
+            microsecond=0
+        )
+        recording_id = now.strftime("%Y%m%dT%H%M%SZ")
+        if self.find(recording_id) is not None:
+            raise RecordingError("busy")
+        minutes = max(1, round((now - started).total_seconds() / 60))
+        head = {
+            "format": LOG_FORMAT,
+            "version": LOG_VERSION,
+            "exported": now.isoformat(),
+            "recording": {
+                "started": started.isoformat(),
+                "minutes": minutes,
+                "goals_wanted": [],
+                "saved": True,
+            },
+            "device": store.device,
+        }
+        size = await store.async_write_log(
+            self.file(recording_id), head, {"contents": None, "master": None}
+        )
+        item: dict[str, Any] = {
+            "id": recording_id,
+            "started": started.isoformat(),
+            "ends": now.isoformat(),
+            "minutes": minutes,
+            "goals_wanted": [],
+            "buses": keys["buses"],
+            "lines": keys["lines"],
+            "master": None,
+            "contents": None,
+            "ended": now.isoformat(),
+            "reason": SAVED,
+            "size": size,
+        }
+        self.items.append(item)
+        await self._store.async_save(self._data())
+        self._notify()
+        return item
 
     async def async_delete(self, recording_id: str) -> None:
         """Delete a finished recording and its file."""

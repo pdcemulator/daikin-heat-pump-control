@@ -5,20 +5,24 @@ import { bundleLanguage, localize } from "./localize";
 import type { HomeAssistant, UnsubscribeFunc } from "./types";
 import { DOMAIN } from "./view";
 
-/** Durations of the selection; "complete" records until all goals are reached. */
-export const RECORDING_MINUTES = [1, 10, 30, 60, 120, 300, "complete"] as const;
+/** Maximum durations of the selection, in minutes. */
+export const RECORDING_MINUTES = [1, 10, 30, 60, 120, 300, 720, 1440] as const;
 export type RecordingMinutes = (typeof RECORDING_MINUTES)[number];
 
-/** State of a goal of a recording "until complete". */
+/** Goals that end a recording early once reached. */
+export const GOALS = ["hot_water", "heating", "defrost"] as const;
+export type Goal = (typeof GOALS)[number];
+
+/** State of a goal of a recording. */
 export type GoalState = "open" | "running" | "done" | "not_needed";
 
-/** Goals of a recording "until complete". */
+/** The chosen goals of a recording; the others are missing. */
 export interface RecordingGoals {
-  hot_water: GoalState;
-  heating: GoalState;
-  heating_minutes: number;
-  defrost: GoalState;
-  outdoor: number | null;
+  hot_water?: GoalState;
+  heating?: GoalState;
+  heating_minutes?: number;
+  defrost?: GoalState;
+  outdoor?: number | null;
   complete: boolean;
 }
 
@@ -53,8 +57,17 @@ export interface RecordingItem {
   buses: string[];
   lines: number;
   ended: string | null;
-  reason: "done" | "complete" | "stopped" | "restart" | "interrupted" | null;
+  reason:
+    | "done"
+    | "complete"
+    | "stopped"
+    | "restart"
+    | "interrupted"
+    | "saved"
+    | null;
   size: number | null;
+  goals_wanted?: Goal[];
+  /** Recordings made before the goals could be chosen: all three. */
   until_complete?: boolean;
   goals?: RecordingGoals;
   contents?: RecordingContents | null;
@@ -69,7 +82,7 @@ export interface RecordingState {
     started: string;
     ends: string;
     minutes: number;
-    until_complete?: boolean;
+    goals_wanted?: Goal[];
     goals?: RecordingGoals | null;
     contents?: RecordingContents | null;
     master?: boolean;
@@ -92,6 +105,7 @@ export const RECORDINGS_KEY = "daikin_heat_pump_control.recordings";
 interface SectionSettings {
   open: boolean;
   minutes: RecordingMinutes;
+  goals: Goal[];
 }
 
 /** Return the stored section settings; broken entries get the default. */
@@ -105,11 +119,15 @@ export function loadSection(storage: Storage = localStorage): SectionSettings {
   } catch {
     // Unreadable: the defaults apply.
   }
+  const goals = Array.isArray(stored.goals)
+    ? GOALS.filter((goal) => (stored.goals as unknown[]).includes(goal))
+    : [...GOALS];
   return {
     open: stored.open === true,
     minutes: RECORDING_MINUTES.includes(stored.minutes as RecordingMinutes)
       ? (stored.minutes as RecordingMinutes)
-      : "complete",
+      : 1440,
+    goals,
   };
 }
 
@@ -158,14 +176,17 @@ export function formatSize(bytes: number | null): string {
 }
 
 /**
- * The long recordings: a button that opens the section and shows a running
+ * The recordings: a button that opens the section and shows a running
  * recording, inside start/stop, duration and the list with the running one on top.
  */
 export class DaikinDebuggerRecordings extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
+  /** Id of the recording loaded into the data store of the debugger. */
+  @property({ attribute: false }) loaded?: string;
 
   @state() private open = loadSection().open;
   @state() private minutes: RecordingMinutes = loadSection().minutes;
+  @state() private goals: Goal[] = loadSection().goals;
   @state() private recordings?: RecordingState;
   @state() private now = Date.now();
   @state() private error?: string;
@@ -219,7 +240,7 @@ export class DaikinDebuggerRecordings extends LitElement {
   }
 
   private saveSection(): void {
-    saveSection({ open: this.open, minutes: this.minutes });
+    saveSection({ open: this.open, minutes: this.minutes, goals: this.goals });
   }
 
   private toggleOpen(): void {
@@ -242,6 +263,7 @@ export class DaikinDebuggerRecordings extends LitElement {
     await this.call({
       type: `${DOMAIN}/debug/recording/start`,
       minutes: this.minutes,
+      goals: this.goals,
     });
   }
 
@@ -269,6 +291,20 @@ export class DaikinDebuggerRecordings extends LitElement {
       link.click();
     } catch {
       this.error = this.t("error_failed");
+    }
+  }
+
+  /** Load a recording into the data store of the debugger (log and charts). */
+  private async load(item: RecordingItem): Promise<void> {
+    if (!this.hass) return;
+    this.error = undefined;
+    try {
+      await this.hass.callWS({
+        type: `${DOMAIN}/debug/store/load`,
+        recording_id: item.id,
+      });
+    } catch {
+      this.error = this.t("load_error");
     }
   }
 
@@ -336,7 +372,7 @@ export class DaikinDebuggerRecordings extends LitElement {
     </tr>`;
   }
 
-  /** Checklist of a recording "until complete". */
+  /** Checklist of the chosen goals of a recording. */
   private renderGoals(goals: RecordingGoals) {
     const mark = (state: GoalState): string =>
       state === "done"
@@ -353,17 +389,21 @@ export class DaikinDebuggerRecordings extends LitElement {
         ? this.t("goal_heating")
         : this.t("goal_heating_progress").replace(
             "{minutes}",
-            String(goals.heating_minutes),
+            String(goals.heating_minutes ?? 0),
           );
     return html`<ul class="goals">
-      ${item(goals.hot_water, this.t("goal_hot_water"))}
-      ${item(goals.heating, heating)}
-      ${item(
-        goals.defrost,
-        goals.defrost === "not_needed"
-          ? this.t("goal_defrost_not_needed")
-          : this.t("goal_defrost"),
-      )}
+      ${goals.hot_water ? item(goals.hot_water, this.t("goal_hot_water")) : nothing}
+      ${goals.heating ? item(goals.heating, heating) : nothing}
+      ${
+        goals.defrost
+          ? item(
+              goals.defrost,
+              goals.defrost === "not_needed"
+                ? this.t("goal_defrost_not_needed")
+                : this.t("goal_defrost"),
+            )
+          : nothing
+      }
       ${
         goals.complete
           ? html`<li class="goal done">${this.t("goal_complete")}</li>`
@@ -391,8 +431,10 @@ export class DaikinDebuggerRecordings extends LitElement {
 
   private reason(item: RecordingItem): string {
     const reason = item.reason ?? "done";
+    const withGoals =
+      (item.goals_wanted?.length ?? 0) > 0 || item.until_complete === true;
     return this.t(
-      reason === "done" && item.until_complete
+      reason === "done" && withGoals && item.goals?.complete !== true
         ? "reason_done_incomplete"
         : `reason_${reason}`,
     );
@@ -427,7 +469,7 @@ export class DaikinDebuggerRecordings extends LitElement {
                 ${active ? this.renderActive(active) : nothing}
                 ${items.map(
                   (item) =>
-                    html`<tr>
+                    html`<tr class=${item.id === this.loaded ? "loaded" : ""}>
                       <td>${this.time(item.started)}</td>
                       <td>
                         ${
@@ -445,6 +487,19 @@ export class DaikinDebuggerRecordings extends LitElement {
                       <td class="contents">${this.contents(item.contents)}</td>
                       <td class="master">${this.master(item.master)}</td>
                       <td class="actions">
+                        <button
+                          type="button"
+                          class="load"
+                          title=${this.t("load_title")}
+                          ?disabled=${item.id === this.loaded}
+                          @click=${() => this.load(item)}
+                        >
+                          ${
+                            item.id === this.loaded
+                              ? this.t("loaded")
+                              : this.t("load")
+                          }
+                        </button>
                         <button
                           type="button"
                           class="download"
@@ -490,9 +545,7 @@ export class DaikinDebuggerRecordings extends LitElement {
                     ?disabled=${!!active}
                     @change=${(event: Event) => {
                       const value = (event.target as HTMLSelectElement).value;
-                      this.minutes = (
-                        value === "complete" ? value : Number(value)
-                      ) as RecordingMinutes;
+                      this.minutes = Number(value) as RecordingMinutes;
                       this.saveSection();
                     }}
                   >
@@ -502,15 +555,36 @@ export class DaikinDebuggerRecordings extends LitElement {
                           value=${minutes}
                           ?selected=${minutes === this.minutes}
                         >
-                          ${
-                            minutes === "complete"
-                              ? this.t("until_complete")
-                              : formatMinutes(minutes)
-                          }
+                          ${formatMinutes(minutes)}
                         </option>`,
                     )}
                   </select>
                 </label>
+                <span class="goal-choice">
+                  ${this.t("goals")}
+                  ${GOALS.map(
+                    (goal) =>
+                      html`<label>
+                        <input
+                          type="checkbox"
+                          class="goal-${goal}"
+                          ?disabled=${!!active}
+                          .checked=${this.goals.includes(goal)}
+                          @change=${(event: Event) => {
+                            const checked = (event.target as HTMLInputElement)
+                              .checked;
+                            this.goals = GOALS.filter((item) =>
+                              item === goal
+                                ? checked
+                                : this.goals.includes(item),
+                            );
+                            this.saveSection();
+                          }}
+                        />
+                        ${this.t(`goal_${goal}`)}
+                      </label>`,
+                  )}
+                </span>
                 <button
                   type="button"
                   class="start"
@@ -573,6 +647,12 @@ export class DaikinDebuggerRecordings extends LitElement {
       align-items: center;
       gap: 8px 16px;
     }
+    .goal-choice {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+    }
     label {
       display: inline-flex;
       align-items: center;
@@ -627,6 +707,9 @@ export class DaikinDebuggerRecordings extends LitElement {
     td.actions {
       display: flex;
       gap: 8px;
+    }
+    tr.loaded td {
+      background: rgba(3, 169, 244, 0.08);
     }
   `;
 }

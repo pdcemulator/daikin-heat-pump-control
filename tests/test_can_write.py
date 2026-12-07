@@ -2,9 +2,15 @@
 
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
+from pytest_homeassistant.components.repairs import (
+    process_repair_fix_flow,
+    start_repair_fix_flow,
+)
+from pytest_homeassistant.typing import ClientSessionGenerator
 
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
 from homeassistant.components.number import (
@@ -21,6 +27,8 @@ from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import SERVICE_TURN_OFF, SERVICE_TURN_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from helpers import (
@@ -46,6 +54,7 @@ ANTIFREEZE = "select.daikin_can_antifreeze_temperature"
 OPTIMIZED_DEFROSTING = "switch.daikin_can_optimized_defrosting"
 WRITES_TODAY = "sensor.daikin_can_writes_today"
 ERROR_CODE = "sensor.daikin_can_error_code"
+SYSTEM_DIAGNOSIS = "sensor.daikin_can_system_diagnosis"
 
 MODE_REGISTER = (0xFA, 0x01, 0x12)
 STATE_REGISTER = (0xFA, 0xC0, 0xF6)
@@ -151,6 +160,52 @@ async def test_write_setting(
     assert writes is not None
     assert writes.state == "1"
     assert sum(v for k, v in writes.attributes.items() if isinstance(v, int)) == 1
+
+
+@pytest.mark.parametrize(
+    ("indoor_unit", "requested_value", "stored", "state", "step"),
+    [
+        # the fixed list of the hot water setpoints
+        (None, 47.5, b"\x01\xd6", "47.0", 1),
+        ("141532", 47.5, b"\x01\xd6", "47.0", 1),
+        # an indoor unit whose controller holds half degrees
+        ("RHSX08P50D", 47.5, b"\x01\xdb", "47.5", 0.5),
+        ("RHSX08P50D", 47.3, b"\x01\xdb", "47.5", 0.5),
+        ("RHSX08P50D", 42.0, b"\x01\xa4", "42.0", 0.5),
+    ],
+)
+async def test_hot_water_setpoint_step(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+    indoor_unit: str | None,
+    requested_value: float,
+    stored: bytes,
+    state: str,
+    step: float,
+) -> None:
+    """The indoor unit sets the step of the hot water setpoints."""
+    options = {"indoor_unit": indoor_unit} if indoor_unit else {}
+    await _ready(hass, can_esp, freezer, options=options)
+    entity = hass.states.get(HOT_WATER_SETPOINT_1)
+    assert entity is not None
+    assert entity.attributes["step"] == step
+    assert entity.attributes["min"] == 35
+    assert entity.attributes["max"] == 70
+    await call_with_bus(
+        hass,
+        freezer,
+        _call(
+            hass,
+            NUMBER_DOMAIN,
+            SERVICE_SET_VALUE,
+            entity_id=HOT_WATER_SETPOINT_1,
+            value=requested_value,
+        ),
+    )
+    assert heat_pump.can_registers[(C, (0x13,))] == stored
+    assert state_of(hass, HOT_WATER_SETPOINT_1) == state
 
 
 async def test_unchanged_value_is_not_written(
@@ -429,52 +484,193 @@ async def test_defrost_write_failure_is_logged(
     assert "Writing operating_mode = summer failed" in caplog.text
 
 
-async def test_defrost_switch_sets_antifreeze_off(
+async def test_defrost_antifreeze_repair(
     hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
     can_esp: SimulatedEsp,
     heat_pump: HeatPump,
     freezer: FrozenDateTimeFactory,
     hass_storage: dict[str, Any],
 ) -> None:
-    """Turning on sets the antifreeze off; another antifreeze value turns it off."""
+    """The switch leaves the antifreeze alone; a repair issue offers to set it off."""
     heat_pump.set_can(C, ANTIFREEZE_REGISTER, b"\xff\xd8")  # -4 °C
-    await _ready(hass, can_esp, freezer)
-    assert state_of(hass, ANTIFREEZE) == "minus_4"
+    await _ready(hass, can_esp, freezer, options={"interval_state": 2})
+    issue_id = f"defrost_antifreeze_{ENTRY_ID}"
+    registry = ir.async_get(hass)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
     await call_with_bus(
         hass,
         freezer,
         _call(hass, SWITCH_DOMAIN, SERVICE_TURN_ON, entity_id=OPTIMIZED_DEFROSTING),
     )
-    assert heat_pump.can_registers[(C, ANTIFREEZE_REGISTER)] == b"\xff\x60"
-    assert state_of(hass, ANTIFREEZE) == "off"
     assert state_of(hass, OPTIMIZED_DEFROSTING) == "on"
+    assert state_of(hass, ANTIFREEZE) == "minus_4"
+    assert requested(can_esp, ANTIFREEZE_REGISTER, kind=0) == 0
+    switch = hass.states.get(OPTIMIZED_DEFROSTING)
+    assert switch is not None
+    assert switch.attributes["active"] is False
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
     await run_bus(hass, freezer, 11)
-    assert hass_storage[STORAGE_KEY]["data"]["optimized_defrosting"] is True
+    assert hass_storage[STORAGE_KEY]["data"]["defrost_switch"] is True
 
+    # without the antifreeze off, defrosting leaves the mode alone
+    heat_pump.set_can(C, STATE_REGISTER, b"\x00\x03")
+    await run_bus(hass, freezer, 10)
+    assert state_of(hass, OPERATING_MODE) == "heating"
+    heat_pump.set_can(C, STATE_REGISTER, b"\x00\x01")
+    await run_bus(hass, freezer, 10)
+
+    # the repair offers both ways; this one sets the antifreeze off
+    assert await async_setup_component(hass, "repairs", {})
+    client = await hass_client()
+    flow = await start_repair_fix_flow(client, DOMAIN, issue_id)
+    assert flow["type"] == "menu"
+    assert flow["menu_options"] == ["antifreeze_off", "optimization_off"]
+    flow = await process_repair_fix_flow(
+        client, flow["flow_id"], {"next_step_id": "antifreeze_off"}
+    )
+    assert flow["step_id"] == "antifreeze_off"
+    result = await call_with_bus(
+        hass, freezer, process_repair_fix_flow(client, flow["flow_id"], {})
+    )
+    assert result["type"] == "create_entry"
+    assert heat_pump.can_registers[(C, ANTIFREEZE_REGISTER)] == b"\xff\x60"
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    switch = hass.states.get(OPTIMIZED_DEFROSTING)
+    assert switch is not None
+    assert switch.attributes["active"] is True
+
+    # another antifreeze value at the panel: issue again, the switch stays on
     assert can_esp.can is not None
     can_esp.can.inject(heat_pump.panel_write(ANTIFREEZE_REGISTER, b"\xff\xec"))
     await run_bus(hass, freezer, 0.4)
     assert state_of(hass, ANTIFREEZE) == "minus_2"
+    assert state_of(hass, OPTIMIZED_DEFROSTING) == "on"
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    # the other way: the optimization off, the antifreeze stays
+    flow = await start_repair_fix_flow(client, DOMAIN, issue_id)
+    result = await process_repair_fix_flow(
+        client, flow["flow_id"], {"next_step_id": "optimization_off"}
+    )
+    assert result["type"] == "create_entry"
     assert state_of(hass, OPTIMIZED_DEFROSTING) == "off"
+    assert state_of(hass, ANTIFREEZE) == "minus_2"
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
 
 
+async def test_defrost_antifreeze_repair_fails(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    can_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A write the heat pump refuses ends the repair with the reason."""
+    heat_pump.set_can(C, ANTIFREEZE_REGISTER, b"\xff\xd8")
+    heat_pump.can_read_only.add((C, ANTIFREEZE_REGISTER))
+    await _ready(hass, can_esp, freezer, options={"indoor_unit": "141532"})
+    issue_id = f"defrost_antifreeze_{ENTRY_ID}"
+    assert await async_setup_component(hass, "repairs", {})
+    client = await hass_client()
+    flow = await start_repair_fix_flow(client, DOMAIN, issue_id)
+    flow = await process_repair_fix_flow(
+        client, flow["flow_id"], {"next_step_id": "antifreeze_off"}
+    )
+    result = await call_with_bus(
+        hass, freezer, process_repair_fix_flow(client, flow["flow_id"], {})
+    )
+    assert result["type"] == "abort"
+    # a known error ends with its own text in the language of the user
+    assert result["reason"] == "write_rejected"
+    assert result["description_placeholders"]["actual"] == "minus_4"
+    # any other error with its message
+    entry = hass.config_entries.async_get_entry(ENTRY_ID)
+    assert entry is not None
+    with patch.object(
+        type(entry.runtime_data.can),
+        "async_set_antifreeze_off",
+        side_effect=HomeAssistantError("boom"),
+    ):
+        flow = await start_repair_fix_flow(client, DOMAIN, issue_id)
+        flow = await process_repair_fix_flow(
+            client, flow["flow_id"], {"next_step_id": "antifreeze_off"}
+        )
+        result = await process_repair_fix_flow(client, flow["flow_id"], {})
+    assert result["reason"] == "antifreeze_not_set"
+    assert result["description_placeholders"] == {"error": "boom"}
+    # not loaded: the flow ends at once
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    result = await start_repair_fix_flow(client, DOMAIN, issue_id)
+    assert result["reason"] == "not_loaded"
+
+
+@pytest.mark.parametrize(
+    ("indoor_unit", "state"),
+    [(None, "off"), ("141532", "on"), ("141575-01", "on"), ("RHSX08P50D", None)],
+)
+async def test_defrost_switch_by_indoor_unit(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+    indoor_unit: str | None,
+    state: str | None,
+) -> None:
+    """V4/V5 have the switch on by default, Ultra has none, no unit: off."""
+    options = {"indoor_unit": indoor_unit} if indoor_unit else {}
+    await _ready(hass, can_esp, freezer, options=options)
+    entity = hass.states.get(OPTIMIZED_DEFROSTING)
+    if state is None:
+        assert entity is None
+    else:
+        assert entity is not None
+        assert entity.state == state
+
+
+async def test_defrost_switch_removed_for_ultra(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Choosing an indoor unit without the optimization removes the switch."""
+    entry = await _ready(hass, can_esp, freezer)
+    registry = er.async_get(hass)
+    assert registry.async_get(OPTIMIZED_DEFROSTING) is not None
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "indoor_unit": "RHSX08P50D"}
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(OPTIMIZED_DEFROSTING) is None
+
+
+@pytest.mark.parametrize(
+    ("stored", "state"),
+    [
+        ({"optimized_defrosting": True, "writes": []}, "on"),
+        # earlier versions stored off also when it was never set
+        ({"optimized_defrosting": False, "writes": []}, "on"),
+        ({"defrost_switch": False, "writes": []}, "off"),
+        ({"defrost_switch": None, "writes": []}, "on"),
+    ],
+)
 async def test_defrost_switch_restored(
     hass: HomeAssistant,
     can_esp: SimulatedEsp,
     freezer: FrozenDateTimeFactory,
     hass_storage: dict[str, Any],
+    stored: dict[str, Any],
+    state: str,
 ) -> None:
-    """The switch keeps its state over a restart."""
+    """The switch keeps the state the user set; else the default of the unit."""
     hass_storage[STORAGE_KEY] = {
         "version": 1,
         "minor_version": 1,
         "key": STORAGE_KEY,
-        "data": {"optimized_defrosting": True, "writes": []},
+        "data": stored,
     }
-    entry = await _ready(hass, can_esp, freezer)
-    assert state_of(hass, OPTIMIZED_DEFROSTING) == "on"
+    entry = await _ready(hass, can_esp, freezer, options={"indoor_unit": "141532"})
+    assert state_of(hass, OPTIMIZED_DEFROSTING) == state
     diagnostics = entry.runtime_data.can.diagnostics()
-    assert diagnostics["storage"]["optimized_defrosting"] is True
     assert diagnostics["defrost_saved_mode"] == "standby"
 
 
@@ -586,10 +782,10 @@ async def test_hot_water_run_restore_failure_is_logged(
     assert "setting the setpoint back to 50.0 °C failed" in caplog.text
 
 
-# ------------------------------------------------------------- error code
+# ------------------------------------------------------- system diagnosis
 
 
-async def test_error_code_finding(
+async def test_system_diagnosis(
     hass: HomeAssistant,
     can_esp: SimulatedEsp,
     heat_pump: HeatPump,
@@ -600,22 +796,34 @@ async def test_error_code_finding(
     heat_pump.set_can(C, STATE_REGISTER, b"\x00\x04")  # hot water
     heat_pump.set_can(C, (0xFA, 0x00, 0x0E), b"\x01\xc2")  # 45.0 °C
     await _ready(hass, can_esp, freezer, options={"interval_state": 10})
-    error = hass.states.get(ERROR_CODE)
-    assert error is not None
-    assert error.attributes["finding"] is None
+    assert state_of(hass, SYSTEM_DIAGNOSIS) == "ok"
     await run_bus(hass, freezer, 8 * 60, step=1.0)
+    assert state_of(hass, SYSTEM_DIAGNOSIS) == "missing_flow"
+    assert "System diagnosis found a fault: missing_flow" in caplog.text
+    # the error code is the code of the controller only
     error = hass.states.get(ERROR_CODE)
     assert error is not None
     assert error.state == "no_error"
-    assert error.attributes["finding"] == "missing_flow"
-    assert "Heat pump check found a fault: missing_flow" in caplog.text
+    assert error.attributes["code"] == 0
+    assert "finding" not in error.attributes
 
     heat_pump.set_can(C, (0xFA, 0x00, 0x0E), b"\x01\xf4")  # 50.0 °C
     await run_bus(hass, freezer, 60)
-    error = hass.states.get(ERROR_CODE)
-    assert error is not None
-    assert error.attributes["finding"] is None
-    assert "no longer finds missing_flow" in caplog.text
+    assert state_of(hass, SYSTEM_DIAGNOSIS) == "ok"
+    assert "System diagnosis no longer finds missing_flow" in caplog.text
+
+
+async def test_system_diagnosis_unknown_without_inputs(
+    hass: HomeAssistant,
+    can_esp: SimulatedEsp,
+    heat_pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """While an input has no value the diagnosis is unknown."""
+    del heat_pump.can_registers[(C, (0xFA, 0xC0, 0xFE))]  # TVBH does not answer
+    await _ready(hass, can_esp, freezer)
+    assert state_of(hass, "sensor.daikin_can_tvbh") == "unknown"
+    assert state_of(hass, SYSTEM_DIAGNOSIS) == "unknown"
 
 
 # ------------------------------------------------------------ send_raw_can

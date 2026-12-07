@@ -2,7 +2,7 @@
 
 from collections import Counter
 from datetime import date, datetime
-from typing import Any, Final, TypedDict
+from typing import Any, Final, TypedDict, cast
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -15,7 +15,8 @@ SAVE_DELAY: Final = 10.0
 
 
 class _StoredData(TypedDict):
-    optimized_defrosting: bool
+    # The defrost switch as the user set it, None while never set.
+    defrost_switch: bool | None
     writes: list[list[str]]
 
 
@@ -27,7 +28,7 @@ class CanStorage:
         self._store: Store[_StoredData] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}"
         )
-        self.optimized_defrosting = False
+        self.defrost_switch: bool | None = None
         self._writes: list[tuple[datetime, str]] = []
 
     async def async_load(self) -> None:
@@ -35,7 +36,13 @@ class CanStorage:
         data = await self._store.async_load()
         if data is None:
             return
-        self.optimized_defrosting = bool(data.get("optimized_defrosting", False))
+        stored = cast(dict[str, Any], data)
+        if "defrost_switch" in stored:
+            switch = stored["defrost_switch"]
+            self.defrost_switch = switch if isinstance(switch, bool) else None
+        else:
+            # Earlier versions kept off also when it was never set.
+            self.defrost_switch = True if stored.get("optimized_defrosting") else None
         self._writes = [
             (time, str(item[1]))
             for item in data.get("writes", [])
@@ -47,7 +54,7 @@ class CanStorage:
 
     def _data(self) -> _StoredData:
         return {
-            "optimized_defrosting": self.optimized_defrosting,
+            "defrost_switch": self.defrost_switch,
             "writes": [[time.isoformat(), key] for time, key in self._writes],
         }
 
@@ -69,10 +76,10 @@ class CanStorage:
             if dt_util.as_local(time).date() == today
         ]
 
-    def set_optimized_defrosting(self, on: bool) -> None:
-        """Store the state of the defrost switch."""
-        if on != self.optimized_defrosting:
-            self.optimized_defrosting = on
+    def set_defrost_switch(self, on: bool) -> None:
+        """Store the state of the defrost switch as the user set it."""
+        if on != self.defrost_switch:
+            self.defrost_switch = on
             self._save()
 
     def record_write(self, key: str) -> None:
@@ -94,7 +101,7 @@ class CanStorage:
     def diagnostics(self) -> dict[str, Any]:
         """Return the stored state."""
         return {
-            "optimized_defrosting": self.optimized_defrosting,
+            "defrost_switch": self.defrost_switch,
             "writes_today": self.writes_by_key(),
         }
 

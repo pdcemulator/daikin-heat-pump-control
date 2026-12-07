@@ -142,7 +142,7 @@ async def test_record_and_stop(
     assert data["recording"] == {
         "started": item["started"],
         "minutes": 120,
-        "until_complete": False,
+        "goals_wanted": [],
         # Every register that answered is polled anyway.
         "extra": {"registers": [], "interval_s": 60},
     }
@@ -380,14 +380,14 @@ async def test_websocket_not_loaded(
         assert (await _ws(client, message))["error"]["code"] == "not_loaded"
 
 
-async def test_record_until_complete(
+async def test_record_with_goals(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,
     can_esp: SimulatedEsp,
     freezer: FrozenDateTimeFactory,
     folder: Path,
 ) -> None:
-    """A recording until complete ends after hot water, heating and defrost."""
+    """A recording with all goals ends after hot water, heating and defrost."""
     entry = await _setup(hass, can=can_esp)
     recordings = _recordings(entry)
     can = entry.runtime_data.can
@@ -398,10 +398,14 @@ async def test_record_until_complete(
     }
     client = await hass_ws_client(hass)
     with patch.object(type(can), "state", lambda _self, key: states.get(key)):
-        start = {"type": f"{PREFIX}/recording/start", "minutes": "complete"}
+        start = {
+            "type": f"{PREFIX}/recording/start",
+            "minutes": 24 * 60,
+            "goals": ["defrost", "heating", "hot_water"],
+        }
         assert (await _ws(client, start))["success"]
         active = recordings.state()["active"]
-        assert active["until_complete"] is True
+        assert active["goals_wanted"] == ["hot_water", "heating", "defrost"]
         assert active["minutes"] == 24 * 60
 
         async def phase(mode: str, compressor: bool, minutes: float) -> None:
@@ -430,7 +434,7 @@ async def test_record_until_complete(
     assert item["reason"] == "complete"
     assert item["goals"]["defrost"] == "done"
     data = _read(folder / f"{item['id']}.json.gz")
-    assert data["recording"]["until_complete"] is True
+    assert data["recording"]["goals_wanted"] == ["hot_water", "heating", "defrost"]
     assert data["goals"]["heating"] == "done"
     contents = item["contents"]
     assert contents["hot_water"] == 1
@@ -439,6 +443,47 @@ async def test_record_until_complete(
     assert contents["defrost"] == 1
     assert 4 <= contents["defrost_minutes"] <= 5
     assert data["contents"] == contents
+
+
+async def test_maximum_time_ends_open_goals(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    can_esp: SimulatedEsp,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The maximum time ends a recording whose goals are still open."""
+    entry = await _setup(hass, can=can_esp)
+    recordings = _recordings(entry)
+    can = entry.runtime_data.can
+    states: dict[str, Any] = {
+        "mode_of_operating": "heating",
+        "status_kompressor": True,
+        "temperature_outside": 2.0,
+    }
+    client = await hass_ws_client(hass)
+    bad = {"type": f"{PREFIX}/recording/start", "minutes": 60, "goals": ["x"]}
+    assert not (await _ws(client, bad))["success"]
+    with patch.object(type(can), "state", lambda _self, key: states.get(key)):
+        start = {
+            "type": f"{PREFIX}/recording/start",
+            "minutes": 60,
+            "goals": ["defrost"],
+        }
+        assert (await _ws(client, start))["success"]
+        assert set(recordings.state()["active"]["goals"]) == {
+            "defrost",
+            "outdoor",
+            "complete",
+        }
+        for _ in range(61 * 6):
+            freezer.tick(timedelta(seconds=10))
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+    assert recordings.state()["active"] is None
+    [item] = recordings.state()["recordings"]
+    assert item["reason"] == "done"
+    assert item["goals_wanted"] == ["defrost"]
+    assert item["goals"] == {"defrost": "open", "outdoor": 2.0, "complete": False}
 
 
 async def test_extra_registers(

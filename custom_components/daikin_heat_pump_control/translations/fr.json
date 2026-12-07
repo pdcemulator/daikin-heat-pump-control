@@ -695,15 +695,6 @@
         "state_attributes": {
           "code": {
             "name": "Code"
-          },
-          "finding": {
-            "name": "Constat",
-            "state": {
-              "dhw_valve_defect": "Vanne 3 voies ECS défectueuse",
-              "bypass_valve_defect": "Vanne de dérivation défectueuse",
-              "low_temperature_spread": "Écart de température trop faible",
-              "missing_flow": "Débit manquant"
-            }
           }
         }
       },
@@ -842,6 +833,16 @@
       },
       "supply_setpoint": {
         "name": "Consigne de départ"
+      },
+      "system_diagnosis": {
+        "name": "Diagnostic de l'installation",
+        "state": {
+          "ok": "OK",
+          "dhw_valve_defect": "Vanne 3 voies ECS défectueuse",
+          "bypass_valve_defect": "Vanne de dérivation défectueuse",
+          "low_temperature_spread": "Écart de température trop faible",
+          "missing_flow": "Débit manquant"
+        }
       },
       "system_time": {
         "name": "Heure système"
@@ -986,7 +987,12 @@
         "name": "Adaptation de la courbe de chauffe"
       },
       "optimized_defrosting": {
-        "name": "Dégivrage optimisé"
+        "name": "Dégivrage optimisé",
+        "state_attributes": {
+          "active": {
+            "name": "Active"
+          }
+        }
       },
       "room_therm": {
         "name": "Thermostat d'ambiance"
@@ -1054,6 +1060,34 @@
       "title": "Mettre à jour le firmware bridge de {name}",
       "description": "Le nœud {name} ({host}) utilise le firmware bridge {version} ; cette version de l'intégration nécessite {required} ou plus récent. Ses bus restent indisponibles jusqu'à ce que le firmware bridge actuel soit flashé."
     },
+    "defrost_antifreeze": {
+      "title": "Dégivrage optimisé : la protection antigel n'est pas désactivée",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Le dégivrage optimisé est sans effet",
+            "description": "**Ce que fait l'optimisation :** pendant le dégivrage, la pompe à chaleur prend de la chaleur dans l'eau de chauffage. Normalement, la HPSU n'ouvre le bypass que partiellement et l'eau chaude du ballon part dans les émetteurs. L'intégration passe donc le mode de fonctionnement en été pendant le dégivrage : le bypass est alors à 100 % et la chaleur reste dans le ballon.\n\n**Pourquoi elle ne fait rien pour l'instant :** la température antigel (T-Frostschutz) est activée. Le mode été n'aide alors pas pendant le dégivrage : le bypass reste partiellement ouvert et la chaleur du ballon part quand même dans les émetteurs. L'intégration ne passe donc pas en mode été tant que la température antigel n'est pas désactivée.\n\nChoisissez une solution :",
+            "menu_options": {
+              "antifreeze_off": "Désactiver la température antigel (l'optimisation fonctionne)",
+              "optimization_off": "Désactiver le dégivrage optimisé (l'antigel reste)"
+            }
+          },
+          "antifreeze_off": {
+            "title": "Désactiver la température antigel ?",
+            "description": "La température antigel (T-Frostschutz) de la régulation (RoCon) est désactivée.\n\nLa fonction antigel met en marche le circulateur par basse température extérieure afin que les parties de l'installation contenant de l'eau (conduites, émetteurs, échangeur à plaques) ne gèlent pas. Elle n'est nécessaire que si ces parties se trouvent à des endroits exposés au gel, p. ex. un garage non chauffé ou des conduites passant par des zones extérieures froides.\n\nSi la pompe à chaleur et les conduites sont dans un bâtiment hors gel – le cas habituel –, la désactivation n'a pas d'inconvénient. Si des parties sont exposées au gel, revenez plutôt en arrière et choisissez « Désactiver le dégivrage optimisé »."
+          }
+        },
+        "abort": {
+          "not_loaded": "L'intégration n'est pas chargée.",
+          "antifreeze_not_set": "La température antigel n'a pas été modifiée : {error}",
+          "not_master": "La température antigel n'a pas été modifiée : Une autre instance de Home Assistant pilote la pompe à chaleur ; celle-ci affiche seulement les valeurs. La rendre maître dans le tableau de bord de la pompe à chaleur.",
+          "bus_unavailable": "La température antigel n'a pas été modifiée : Le bus CAN n'est pas disponible.",
+          "write_not_sent": "La température antigel n'a pas été modifiée : Échec de l'écriture de {key} : la trame n'a pas été envoyée.",
+          "write_not_confirmed": "La température antigel n'a pas été modifiée : La pompe à chaleur n'a pas confirmé la nouvelle valeur de {key}.",
+          "write_rejected": "La température antigel n'a pas été modifiée : La pompe à chaleur n'a pas accepté {value} pour {key} ; elle indique {actual}."
+        }
+      }
+    },
     "legacy_statistics": {
       "title": "Reprendre les mesures des anciennes entités ESPHome",
       "fix_flow": {
@@ -1112,8 +1146,8 @@
             }
           },
           "error_checks": {
-            "name": "Détection des défauts (CAN)",
-            "description": "Corrections des sondes et limites des contrôles supplémentaires du code d'erreur.",
+            "name": "Diagnostic de l'installation (CAN)",
+            "description": "Corrections des sondes et limites des contrôles du diagnostic de l'installation.",
             "data": {
               "tv_offset": "Décalage TV",
               "tvbh_offset": "Décalage TVBH",
@@ -1122,9 +1156,9 @@
               "max_spread_tvbh_tr": "Différence max. TVBH − TR"
             },
             "data_description": {
-              "tv_offset": "Correction de TV pour les contrôles des vannes du code d'erreur.",
-              "tvbh_offset": "Correction de TVBH pour les contrôles des vannes du code d'erreur.",
-              "tr_offset": "Correction de TR pour les contrôles des vannes du code d'erreur.",
+              "tv_offset": "Correction de TV pour les contrôles des vannes du diagnostic de l'installation.",
+              "tvbh_offset": "Correction de TVBH pour les contrôles des vannes du diagnostic de l'installation.",
+              "tr_offset": "Correction de TR pour les contrôles des vannes du diagnostic de l'installation.",
               "max_spread_tvbh_tv": "Avec le mélangeur ECS à 0 % et plus de 600 L/h, une différence plus grande pendant 10 minutes signale la vanne 3 voies comme défectueuse.",
               "max_spread_tvbh_tr": "Avec la vanne de dérivation à 100 % et plus de 600 L/h, une différence plus grande pendant 10 minutes signale la vanne de dérivation comme défectueuse."
             }
@@ -1168,8 +1202,8 @@
           "external_cop": "Capteur du coefficient de performance.",
           "external_electric_power": "Capteur de puissance de la pompe à chaleur.",
           "external_hot_gas_condenser": "Capteur de température à l'entrée du condenseur.",
-          "external_room_setpoint": "Entité de la consigne ambiante.",
-          "external_room_temperature": "Capteur de température de la pièce.",
+          "external_room_setpoint": "Entité avec la consigne de la pièce ou un thermostat (sa température de consigne).",
+          "external_room_temperature": "Sonde de température de la pièce ou un thermostat (sa température actuelle).",
           "info_rows": "Lignes de l'encadré dans l'ordre de la sélection.",
           "show_debug_panel": "Affiche le Daikin Debugger avec la communication CAN et UART comme page dans la barre latérale (administrateurs uniquement).",
           "show_panel": "Affiche le tableau de bord de la pompe à chaleur comme page dans la barre latérale."
@@ -1199,8 +1233,10 @@
     "info_rows": {
       "options": {
         "error_code": "Code d'erreur",
+        "system_diagnosis": "Diagnostic de l'installation",
         "operating_mode": "Mode de fonctionnement",
         "mode_of_operating": "Type de fonctionnement",
+        "room_thermostat": "Thermostat d'ambiance",
         "thermal_power": "Puissance thermique",
         "electric_power": "Puissance électrique",
         "cop": "COP",

@@ -6,7 +6,7 @@ depend on Home Assistant) and the polling group it belongs to.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 import math
 from typing import Any, Final
@@ -1016,6 +1016,24 @@ CAN_VALUES: Final[tuple[CanValue, ...]] = (
 CAN_VALUES_BY_KEY: Final[dict[str, CanValue]] = {
     value.key: value for value in CAN_VALUES
 }
+
+HOT_WATER_SETPOINT_KEYS: Final = tuple(
+    f"target_hot_water_temperature_{number}" for number in (1, 2, 3)
+)
+
+
+def can_values(hot_water_step: float | None = None) -> dict[str, CanValue]:
+    """Return the values by key, the hot water setpoints in `hot_water_step`.
+
+    Without a step the hot water setpoints keep their fixed list.
+    """
+    if hot_water_step is None:
+        return CAN_VALUES_BY_KEY
+    values = dict(CAN_VALUES_BY_KEY)
+    for key in HOT_WATER_SETPOINT_KEYS:
+        values[key] = replace(values[key], step=hot_water_step, allowed=())
+    return values
+
 
 # Software version of the controller: number, revision, index letter and a
 # value of unknown meaning; always polled, at a fixed interval.

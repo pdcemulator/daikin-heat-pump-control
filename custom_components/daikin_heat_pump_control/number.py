@@ -51,7 +51,8 @@ async def async_setup_entry(
     if (coordinator := entry.runtime_data.can) is None:
         return
     async_add_entities(
-        CanNumber(coordinator, description) for description in CAN_NUMBERS
+        CanNumber(coordinator, _description(coordinator.values[description.key]))
+        for description in CAN_NUMBERS
     )
 
 

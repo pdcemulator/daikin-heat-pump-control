@@ -68,6 +68,8 @@ BUS_VALUES: Final[tuple[BusValue, ...]] = (
     BusValue(id="dhw_mixer_position", can="dhw_mixer_position"),
     BusValue(id="bypass_valve", can="bypass_valve"),
     BusValue(id="error_code", can="error_code"),
+    BusValue(id="system_diagnosis", can="system_diagnosis"),
+    BusValue(id="room_thermostat", can="room_therm"),
     BusValue(id="dhw_run", can="dhw_run"),
     BusValue(id="operating_mode", can="operating_mode"),
     BusValue(id="mode_of_operating", can="mode_of_operating", uart="mode_of_operating"),
@@ -93,10 +95,15 @@ BUS_VALUES: Final[tuple[BusValue, ...]] = (
 EXTERNAL_VALUES: Final[tuple[ExternalValue, ...]] = (
     ExternalValue(id="cop"),
     ExternalValue(id="electric_power", device_class="power"),
-    ExternalValue(id="room_temperature", device_class="temperature"),
+    # A thermostat gives its current or target temperature (attributes).
+    ExternalValue(
+        id="room_temperature",
+        domains=(Platform.SENSOR, Platform.CLIMATE),
+        device_class="temperature",
+    ),
     ExternalValue(
         id="room_setpoint",
-        domains=("input_number", Platform.NUMBER, Platform.SENSOR),
+        domains=("input_number", Platform.NUMBER, Platform.SENSOR, Platform.CLIMATE),
     ),
     ExternalValue(id="hot_gas_condenser", device_class="temperature"),
     ExternalValue(id="backup_heater_power", device_class="power"),
@@ -105,8 +112,10 @@ EXTERNAL_VALUES: Final[tuple[ExternalValue, ...]] = (
 # Values the info box can show, in their default order.
 INFO_VALUES: Final[tuple[str, ...]] = (
     "error_code",
+    "system_diagnosis",
     "operating_mode",
     "mode_of_operating",
+    "room_thermostat",
     "thermal_power",
     "electric_power",
     "cop",
@@ -130,6 +139,14 @@ def info_rows(options: Mapping[str, Any]) -> list[str]:
     if not isinstance(rows, list):
         return list(INFO_VALUES)
     return [row for row in dict.fromkeys(rows) if row in INFO_VALUES]
+
+
+def info_rows_with(rows: list[Any], row: str, after: str) -> list[Any]:
+    """Return stored info rows with a new row after `after` (else at the top)."""
+    if row in rows:
+        return list(rows)
+    at = rows.index(after) + 1 if after in rows else 0
+    return [*rows[:at], row, *rows[at:]]
 
 
 def _bus_entities(hass: HomeAssistant, entry: ConfigEntry, bus: Bus) -> dict[str, str]:

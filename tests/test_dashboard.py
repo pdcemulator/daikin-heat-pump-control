@@ -16,6 +16,7 @@ from custom_components.daikin_heat_pump_control.dashboard import (
     INFO_VALUES,
     VALUE_IDS,
     info_rows,
+    info_rows_with,
 )
 from custom_components.daikin_heat_pump_control.panel import panel_title
 from custom_components.daikin_heat_pump_control.uart.table import UART_VALUES
@@ -78,6 +79,39 @@ def test_layouts_present() -> None:
         "daikin_glass_light.svg",
         "daikin_glass_petrol.svg",
     ]
+
+
+def test_info_rows_with() -> None:
+    """A new row goes after its neighbour, else to the top, once."""
+    assert info_rows_with(["cop", "error_code", "cop"], "x", "error_code") == [
+        "cop",
+        "error_code",
+        "x",
+        "cop",
+    ]
+    assert info_rows_with(["cop"], "x", "error_code") == ["x", "cop"]
+    assert info_rows_with(["x"], "x", "error_code") == ["x"]
+    assert info_rows_with([], "x", "error_code") == ["x"]
+
+
+async def test_migration_of_the_info_rows(
+    hass: HomeAssistant, can_esp: SimulatedEsp
+) -> None:
+    """Version 1.1 gets the diagnosis row; newer versions are not set up."""
+    entry = daikin_entry(hass, can=can_esp, options={"info_rows": ["cop"]})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.minor_version == 3
+    assert entry.options["info_rows"] == ["room_thermostat", "system_diagnosis", "cop"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    # already migrated: kept as it is
+    hass.config_entries.async_update_entry(entry, options={"info_rows": ["cop"]})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.options["info_rows"] == ["cop"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.config_entries.async_update_entry(entry, version=2)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
 
 
 def test_info_rows() -> None:
@@ -243,7 +277,13 @@ async def test_entities_external_and_info(
     result = await _entities(hass, hass_ws_client)
     assert result["entities"]["cop"] == "sensor.heat_pump_cop"
     assert "room_setpoint" not in result["entities"]
-    assert result["info"] == ["cop", "error_code"]
+    # an entry of version 1.1 gets the new rows (diagnosis, room thermostat)
+    assert result["info"] == [
+        "room_thermostat",
+        "cop",
+        "error_code",
+        "system_diagnosis",
+    ]
 
 
 async def test_not_loaded(
@@ -425,6 +465,13 @@ async def test_options_dashboard(hass: HomeAssistant, can_esp: SimulatedEsp) -> 
         "info_rows",
         *(f"external_{value.id}" for value in EXTERNAL_VALUES),
     }
+    # room temperature and setpoint also take a thermostat
+    selectors = {str(key): value for key, value in result["data_schema"].schema.items()}
+    room = selectors["external_room_temperature"].config["filter"]
+    assert {"domain": ["sensor"], "device_class": ["temperature"]} in room
+    assert {"domain": ["climate"]} in room
+    setpoint = selectors["external_room_setpoint"].config["filter"]
+    assert {"domain": ["climate"]} in setpoint
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {

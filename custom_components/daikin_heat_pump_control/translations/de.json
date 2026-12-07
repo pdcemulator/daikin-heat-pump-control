@@ -695,15 +695,6 @@
         "state_attributes": {
           "code": {
             "name": "Code"
-          },
-          "finding": {
-            "name": "Befund",
-            "state": {
-              "dhw_valve_defect": "3-Wege-Ventil Warmwasser defekt",
-              "bypass_valve_defect": "Bypassventil defekt",
-              "low_temperature_spread": "Zu geringe Spreizung",
-              "missing_flow": "Fehlender Durchfluss"
-            }
           }
         }
       },
@@ -842,6 +833,16 @@
       },
       "supply_setpoint": {
         "name": "Vorlauf-Soll"
+      },
+      "system_diagnosis": {
+        "name": "Anlagendiagnose",
+        "state": {
+          "ok": "OK",
+          "dhw_valve_defect": "3-Wege-Ventil Warmwasser defekt",
+          "bypass_valve_defect": "Bypassventil defekt",
+          "low_temperature_spread": "Spreizung zu gering",
+          "missing_flow": "Durchfluss fehlt"
+        }
       },
       "system_time": {
         "name": "Systemzeit"
@@ -986,7 +987,12 @@
         "name": "Heizkurvenadaption"
       },
       "optimized_defrosting": {
-        "name": "Abtau-Optimierung"
+        "name": "Abtau-Optimierung",
+        "state_attributes": {
+          "active": {
+            "name": "Aktiv"
+          }
+        }
       },
       "room_therm": {
         "name": "Raumthermostat"
@@ -1054,6 +1060,34 @@
       "title": "Bridge-Firmware auf {name} aktualisieren",
       "description": "Auf dem Knoten {name} ({host}) läuft die Bridge-Firmware {version}; diese Version der Integration braucht {required} oder neuer. Seine Busse bleiben nicht verfügbar, bis die aktuelle Bridge-Firmware geflasht ist."
     },
+    "defrost_antifreeze": {
+      "title": "Abtauoptimierung: T-Frostschutz ist nicht aus",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Abtauoptimierung wirkt nicht",
+            "description": "**Was die Optimierung tut:** Beim Abtauen holt sich die Wärmepumpe Wärme aus dem Heizwasser. Normalerweise öffnet die HPSU dabei den Bypass nur teilweise, und warmes Wasser aus dem Speicher fließt in die Heizflächen. Die Integration stellt deshalb während des Abtauens den Betriebsmodus auf Sommer: Dann steht der Bypass auf 100 % und die Wärme bleibt im Speicher.\n\n**Warum sie gerade nichts tut:** T-Frostschutz ist eingeschaltet. Dann bringt der Sommerbetrieb beim Abtauen nichts: Der Bypass bleibt teilweise offen, und die Speicherwärme fließt trotzdem in die Heizflächen. Die Integration stellt deshalb gar nicht erst auf Sommer, solange T-Frostschutz nicht auf Aus steht.\n\nBitte einen der beiden Wege wählen:",
+            "menu_options": {
+              "antifreeze_off": "T-Frostschutz ausschalten (Optimierung wirkt)",
+              "optimization_off": "Abtauoptimierung ausschalten (T-Frostschutz bleibt)"
+            }
+          },
+          "antifreeze_off": {
+            "title": "T-Frostschutz ausschalten?",
+            "description": "T-Frostschutz der Regelung (RoCon) wird auf Aus gestellt.\n\nDie Frostschutzfunktion schaltet bei niedriger Außentemperatur die Umwälzpumpe ein, damit wasserführende Teile der Anlage (Leitungen, Heizflächen, Plattenwärmetauscher) nicht einfrieren. Nötig ist sie nur, wenn solche Teile an Orten liegen, an denen Frost auftreten kann, z. B. in einer unbeheizten Garage oder in Leitungen durch kalte Außenbereiche.\n\nStehen Wärmepumpe und Leitungen im frostfreien Gebäude – der übliche Fall –, hat das Ausschalten keine Nachteile. Liegen Teile frostgefährdet, besser zurückgehen und „Abtauoptimierung ausschalten“ wählen."
+          }
+        },
+        "abort": {
+          "not_loaded": "Die Integration ist nicht geladen.",
+          "antifreeze_not_set": "T-Frostschutz wurde nicht geändert: {error}",
+          "not_master": "T-Frostschutz wurde nicht geändert: Eine andere Home-Assistant-Instanz steuert die Wärmepumpe; diese zeigt nur die Werte an. Im Wärmepumpen-Dashboard zum Master machen.",
+          "bus_unavailable": "T-Frostschutz wurde nicht geändert: Der CAN-Bus ist nicht verfügbar.",
+          "write_not_sent": "T-Frostschutz wurde nicht geändert: Schreiben von {key} fehlgeschlagen: der Frame wurde nicht gesendet.",
+          "write_not_confirmed": "T-Frostschutz wurde nicht geändert: Die Wärmepumpe hat den neuen Wert von {key} nicht bestätigt.",
+          "write_rejected": "T-Frostschutz wurde nicht geändert: Die Wärmepumpe hat {value} für {key} nicht übernommen; sie meldet {actual}."
+        }
+      }
+    },
     "legacy_statistics": {
       "title": "Messwerte der bisherigen ESPHome-Entities übernehmen",
       "fix_flow": {
@@ -1112,8 +1146,8 @@
             }
           },
           "error_checks": {
-            "name": "Fehlererkennung (CAN)",
-            "description": "Fühlerkorrekturen und Grenzwerte der Zusatzprüfungen des Fehlercodes.",
+            "name": "Anlagendiagnose (CAN)",
+            "description": "Fühlerkorrekturen und Grenzwerte der Prüfungen der Anlagendiagnose.",
             "data": {
               "tv_offset": "Offset TV",
               "tvbh_offset": "Offset TVBH",
@@ -1122,9 +1156,9 @@
               "max_spread_tvbh_tr": "Max. Differenz TVBH − TR"
             },
             "data_description": {
-              "tv_offset": "Korrektur von TV für die Ventilprüfungen des Fehlercodes.",
-              "tvbh_offset": "Korrektur von TVBH für die Ventilprüfungen des Fehlercodes.",
-              "tr_offset": "Korrektur von TR für die Ventilprüfungen des Fehlercodes.",
+              "tv_offset": "Korrektur von TV für die Ventilprüfungen der Anlagendiagnose.",
+              "tvbh_offset": "Korrektur von TVBH für die Ventilprüfungen der Anlagendiagnose.",
+              "tr_offset": "Korrektur von TR für die Ventilprüfungen der Anlagendiagnose.",
               "max_spread_tvbh_tv": "Bei Mischer Warmwasser 0 % und mehr als 600 L/h meldet eine größere Differenz über 10 Minuten das 3-Wege-Ventil als defekt.",
               "max_spread_tvbh_tr": "Bei Bypassventil 100 % und mehr als 600 L/h meldet eine größere Differenz über 10 Minuten das Bypassventil als defekt."
             }
@@ -1168,8 +1202,8 @@
           "external_cop": "Sensor mit der Leistungszahl.",
           "external_electric_power": "Leistungssensor der Wärmepumpe.",
           "external_hot_gas_condenser": "Temperatursensor am Eingang des Kondensators.",
-          "external_room_setpoint": "Entity mit dem Raum-Soll.",
-          "external_room_temperature": "Temperatursensor des Raums.",
+          "external_room_setpoint": "Entity mit dem Raum-Soll oder ein Thermostat (dessen Soll-Temperatur).",
+          "external_room_temperature": "Temperatursensor des Raums oder ein Thermostat (dessen Ist-Temperatur).",
           "info_rows": "Zeilen der Info-Box in der Reihenfolge der Auswahl.",
           "show_debug_panel": "Zeigt den Daikin Debugger mit der CAN- und UART-Kommunikation als Seite in der Seitenleiste (nur für Administratoren).",
           "show_panel": "Zeigt das Dashboard der Wärmepumpe als Seite in der Seitenleiste."
@@ -1199,8 +1233,10 @@
     "info_rows": {
       "options": {
         "error_code": "Fehlercode",
+        "system_diagnosis": "Anlagendiagnose",
         "operating_mode": "Betriebsmodus",
         "mode_of_operating": "Betriebsart",
+        "room_thermostat": "Raumthermostat",
         "thermal_power": "Thermische Leistung",
         "electric_power": "Elektrische Leistung",
         "cop": "COP",

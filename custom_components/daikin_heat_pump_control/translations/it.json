@@ -695,15 +695,6 @@
         "state_attributes": {
           "code": {
             "name": "Codice"
-          },
-          "finding": {
-            "name": "Rilevamento",
-            "state": {
-              "dhw_valve_defect": "Valvola a 3 vie ACS guasta",
-              "bypass_valve_defect": "Valvola di bypass guasta",
-              "low_temperature_spread": "Differenza di temperatura troppo bassa",
-              "missing_flow": "Assenza di circolazione"
-            }
           }
         }
       },
@@ -842,6 +833,16 @@
       },
       "supply_setpoint": {
         "name": "Setpoint di mandata"
+      },
+      "system_diagnosis": {
+        "name": "Diagnosi dell'impianto",
+        "state": {
+          "ok": "OK",
+          "dhw_valve_defect": "Valvola a 3 vie ACS guasta",
+          "bypass_valve_defect": "Valvola di bypass guasta",
+          "low_temperature_spread": "Differenza di temperatura troppo bassa",
+          "missing_flow": "Portata mancante"
+        }
       },
       "system_time": {
         "name": "Ora di sistema"
@@ -986,7 +987,12 @@
         "name": "Adattamento della curva di riscaldamento"
       },
       "optimized_defrosting": {
-        "name": "Sbrinamento ottimizzato"
+        "name": "Sbrinamento ottimizzato",
+        "state_attributes": {
+          "active": {
+            "name": "Attiva"
+          }
+        }
       },
       "room_therm": {
         "name": "Termostato ambiente"
@@ -1054,6 +1060,34 @@
       "title": "Aggiornare il firmware bridge su {name}",
       "description": "Il nodo {name} ({host}) usa il firmware bridge {version}; questa versione dell'integrazione richiede {required} o successivo. I suoi bus restano non disponibili finché non viene installato il firmware bridge attuale."
     },
+    "defrost_antifreeze": {
+      "title": "Sbrinamento ottimizzato: la protezione antigelo non è disattivata",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Lo sbrinamento ottimizzato non ha effetto",
+            "description": "**Cosa fa l'ottimizzazione:** durante lo sbrinamento la pompa di calore preleva calore dall'acqua di riscaldamento. Normalmente la HPSU apre il bypass solo in parte e l'acqua calda dell'accumulo va nei terminali. L'integrazione imposta quindi la modalità estate durante lo sbrinamento: il bypass è al 100 % e il calore resta nell'accumulo.\n\n**Perché al momento non fa nulla:** la temperatura antigelo (T-Frostschutz) è attiva. In questo caso la modalità estate non aiuta durante lo sbrinamento: il bypass resta parzialmente aperto e il calore dell'accumulo va comunque nei terminali. Per questo l'integrazione non passa alla modalità estate finché la temperatura antigelo non è disattivata.\n\nScegliere una soluzione:",
+            "menu_options": {
+              "antifreeze_off": "Disattivare la temperatura antigelo (l'ottimizzazione funziona)",
+              "optimization_off": "Disattivare lo sbrinamento ottimizzato (l'antigelo resta)"
+            }
+          },
+          "antifreeze_off": {
+            "title": "Disattivare la temperatura antigelo?",
+            "description": "La temperatura antigelo (T-Frostschutz) della regolazione (RoCon) viene disattivata.\n\nLa funzione antigelo accende il circolatore con basse temperature esterne, affinché le parti dell'impianto che contengono acqua (tubazioni, terminali, scambiatore a piastre) non gelino. Serve solo se tali parti si trovano in luoghi esposti al gelo, ad es. un garage non riscaldato o tubazioni che attraversano zone esterne fredde.\n\nSe pompa di calore e tubazioni si trovano in un edificio protetto dal gelo – il caso abituale –, disattivarla non ha svantaggi. Se alcune parti sono esposte al gelo, meglio tornare indietro e scegliere «Disattivare lo sbrinamento ottimizzato»."
+          }
+        },
+        "abort": {
+          "not_loaded": "L'integrazione non è caricata.",
+          "antifreeze_not_set": "La temperatura antigelo non è stata modificata: {error}",
+          "not_master": "La temperatura antigelo non è stata modificata: Un'altra istanza di Home Assistant controlla la pompa di calore; questa mostra solo i valori. Renderla master nella dashboard della pompa di calore.",
+          "bus_unavailable": "La temperatura antigelo non è stata modificata: Il bus CAN non è disponibile.",
+          "write_not_sent": "La temperatura antigelo non è stata modificata: Scrittura di {key} non riuscita: il frame non è stato inviato.",
+          "write_not_confirmed": "La temperatura antigelo non è stata modificata: La pompa di calore non ha confermato il nuovo valore di {key}.",
+          "write_rejected": "La temperatura antigelo non è stata modificata: La pompa di calore non ha accettato {value} per {key}; riporta {actual}."
+        }
+      }
+    },
     "legacy_statistics": {
       "title": "Riprendere le misure delle precedenti entità ESPHome",
       "fix_flow": {
@@ -1112,8 +1146,8 @@
             }
           },
           "error_checks": {
-            "name": "Rilevamento guasti (CAN)",
-            "description": "Correzioni delle sonde e limiti dei controlli aggiuntivi del codice di errore.",
+            "name": "Diagnosi dell'impianto (CAN)",
+            "description": "Correzioni delle sonde e limiti dei controlli della diagnosi dell'impianto.",
             "data": {
               "tv_offset": "Offset TV",
               "tvbh_offset": "Offset TVBH",
@@ -1122,9 +1156,9 @@
               "max_spread_tvbh_tr": "Differenza max. TVBH − TR"
             },
             "data_description": {
-              "tv_offset": "Correzione di TV per i controlli delle valvole del codice errore.",
-              "tvbh_offset": "Correzione di TVBH per i controlli delle valvole del codice errore.",
-              "tr_offset": "Correzione di TR per i controlli delle valvole del codice errore.",
+              "tv_offset": "Correzione di TV per i controlli delle valvole della diagnosi dell'impianto.",
+              "tvbh_offset": "Correzione di TVBH per i controlli delle valvole della diagnosi dell'impianto.",
+              "tr_offset": "Correzione di TR per i controlli delle valvole della diagnosi dell'impianto.",
               "max_spread_tvbh_tv": "Con il miscelatore ACS a 0 % e oltre 600 L/h, una differenza maggiore per 10 minuti segnala la valvola a 3 vie come guasta.",
               "max_spread_tvbh_tr": "Con la valvola di bypass al 100 % e oltre 600 L/h, una differenza maggiore per 10 minuti segnala la valvola di bypass come guasta."
             }
@@ -1168,8 +1202,8 @@
           "external_cop": "Sensore del coefficiente di prestazione.",
           "external_electric_power": "Sensore di potenza della pompa di calore.",
           "external_hot_gas_condenser": "Sensore di temperatura all'ingresso del condensatore.",
-          "external_room_setpoint": "Entità con la temperatura ambiente impostata.",
-          "external_room_temperature": "Sensore di temperatura della stanza.",
+          "external_room_setpoint": "Entità con la temperatura impostata dell'ambiente o un termostato (la sua temperatura impostata).",
+          "external_room_temperature": "Sensore di temperatura dell'ambiente o un termostato (la sua temperatura attuale).",
           "info_rows": "Righe del riquadro nell'ordine della selezione.",
           "show_debug_panel": "Mostra il Daikin Debugger con la comunicazione CAN e UART come pagina nella barra laterale (solo amministratori).",
           "show_panel": "Mostra la dashboard della pompa di calore come pagina nella barra laterale."
@@ -1199,8 +1233,10 @@
     "info_rows": {
       "options": {
         "error_code": "Codice errore",
+        "system_diagnosis": "Diagnosi dell'impianto",
         "operating_mode": "Modalità di funzionamento",
         "mode_of_operating": "Tipo di funzionamento",
+        "room_thermostat": "Termostato ambiente",
         "thermal_power": "Potenza termica",
         "electric_power": "Potenza elettrica",
         "cop": "COP",

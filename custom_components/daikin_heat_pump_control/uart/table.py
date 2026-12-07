@@ -161,6 +161,9 @@ class OutdoorUnit:
     series: str = ""
     # Side of the pressure sensor while heating; None while no log shows it.
     pressure_side: PressureSide | None = None
+    # The bit of the 4-way valve is set in the cooling position (defrost)
+    # instead of the heating position.
+    four_way_valve_inverted: bool = False
 
     def status(self, feature: Feature) -> Status:
         """Return whether the unit has a feature."""
@@ -225,6 +228,11 @@ def decode(
     match layout.converter:
         case Converter.BIT:
             raw = 1 if raw & layout.mask else 0
+            if (
+                layout.feature is Feature.FOUR_WAY_VALVE
+                and unit.four_way_valve_inverted
+            ):
+                raw ^= 1
         case Converter.HIGH_NIBBLE:
             raw >>= 4
         case Converter.TARGET_TEMPERATURE:
@@ -702,6 +710,7 @@ def _unit(
     refrigerant: Refrigerant = Refrigerant.R410A,
     fan_factor: float = 10.0,
     pressure_side: PressureSide | None = None,
+    four_way_valve_inverted: bool = False,
 ) -> OutdoorUnit:
     return OutdoorUnit(
         model=model,
@@ -710,6 +719,7 @@ def _unit(
         features=features,
         series=series,
         pressure_side=pressure_side,
+        four_way_valve_inverted=four_way_valve_inverted,
     )
 
 
@@ -756,8 +766,14 @@ OUTDOOR_UNIT_PROFILES: Final[dict[str, OutdoorUnit]] = {
             refrigerant=Refrigerant.R32,
             fan_factor=100.0,
         ),
+        # A user's display shows a tenth of the fan speed with factor 100.
+        # The 4-way valve bit is clear while heating and set while defrosting,
+        # when the outdoor heat exchanger warms up: set is the cooling position.
         _unit(
-            "RRGA08DAV3", _UNCONFIRMED, refrigerant=Refrigerant.R32, fan_factor=100.0
+            "RRGA08DAV3",
+            {**_UNCONFIRMED, Feature.FOUR_WAY_VALVE: Status.CONFIRMED},
+            refrigerant=Refrigerant.R32,
+            four_way_valve_inverted=True,
         ),
         # Older indoor units with the S protocol.
         _unit("RRLQ008BAV3", _UNCONFIRMED),

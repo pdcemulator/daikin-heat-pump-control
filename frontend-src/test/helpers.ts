@@ -26,6 +26,8 @@ export interface MockHass extends HomeAssistant {
   events: ((event: unknown) => void)[];
   /** Callbacks of `subscribeMessage`, by message type. */
   subscriptions: Record<string, ((message: unknown) => void)[]>;
+  /** Messages of `subscribeMessage`, in order. */
+  subscribed: Record<string, unknown>[];
 }
 
 /** A Home Assistant object with states and canned WebSocket answers. */
@@ -37,8 +39,10 @@ export function mockHass(
   const calls: Record<string, unknown>[] = [];
   const events: ((event: unknown) => void)[] = [];
   const subscriptions: Record<string, ((message: unknown) => void)[]> = {};
+  const subscribed: Record<string, unknown>[] = [];
   return {
     calls,
+    subscribed,
     events,
     subscriptions,
     states: Object.fromEntries(states.map((s) => [s.entity_id, s])),
@@ -55,6 +59,7 @@ export function mockHass(
         message: Record<string, unknown>,
       ) => {
         const type = message.type as string;
+        subscribed.push(message);
         (subscriptions[type] ??= []).push(
           callback as (message: unknown) => void,
         );

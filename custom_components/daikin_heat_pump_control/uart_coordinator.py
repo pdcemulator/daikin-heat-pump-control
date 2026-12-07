@@ -253,7 +253,7 @@ class UartCoordinator:
         self._by_register: dict[int, list[ActiveValue]] = defaultdict(list)
         for value in self._polled.values():
             self._by_register[value.layout.register].append(value)
-        # Extra registers of a long recording: their values are only logged.
+        # Extra registers of a recording: their values are only logged.
         self._extra: dict[int, list[ActiveValue]] = {}
         self._detector = ProtocolDetector()
         # Answer read along while another instance polls and no protocol is known.
@@ -459,6 +459,8 @@ class UartCoordinator:
         for key, smoother in self._smoothers.items():
             if smoother.update(now / 1000):
                 self._set(key, smoother.value, changed)
+        if self._lines is not None:
+            self._lines.computed(self._states, changed)
         self._notify(changed)
         if not self.channel.available or not master:
             return

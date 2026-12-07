@@ -42,3 +42,14 @@ def test_example_is_complete(example: Path) -> None:
         "can": "-can-" in example.name,
         "uart": "uart" in example.name,
     }
+
+
+def test_minimum_esphome_version_matches_readme() -> None:
+    """The component refuses the ESPHome versions the README rules out."""
+    source = (ROOT / "esphome/components/daikin_bridge/__init__.py").read_text()
+    match = re.search(r"MIN_ESPHOME_VERSION = \((\d+), (\d+), (\d+)\)", source)
+    assert match is not None
+    year, month, _ = match.groups()
+    assert "check_esphome_version," in source
+    for readme in ROOT.glob("README*.md"):
+        assert f"ESPHome {year}.{month} " in readme.read_text(), readme.name

@@ -10,6 +10,7 @@ import {
   DEFAULT_OFFSET,
   GROUPS,
   LABEL_FONT_SIZE,
+  DIAGNOSIS_OK,
   NO_ERROR,
   VALUES,
   type GroupSpec,
@@ -587,10 +588,11 @@ export class Schema {
       formatted.text = localize(this.language, `action.${value}`);
       state = "action";
     }
+    // An error of the controller and a finding of the diagnosis show in red.
     if (
-      value === ERROR_CODE &&
       state === "normal" &&
-      entity.state !== NO_ERROR
+      ((value === ERROR_CODE && entity.state !== NO_ERROR) ||
+        (value === SYSTEM_DIAGNOSIS && entity.state !== DIAGNOSIS_OK))
     ) {
       state = "error";
     }
@@ -761,5 +763,6 @@ export class Schema {
 }
 
 const ERROR_CODE = "error_code";
+const SYSTEM_DIAGNOSIS = "system_diagnosis";
 
 type HassEntity = NonNullable<HomeAssistant["states"][string]>;

@@ -12,6 +12,7 @@ from .storage import PanelStorage
 from .uart_coordinator import UartCoordinator
 
 if TYPE_CHECKING:
+    from .debug_store import DebugStore
     from .migration import LegacyMigration
     from .recording import Recordings
 
@@ -27,6 +28,8 @@ class DaikinRuntimeData:
     uart: UartCoordinator | None = None
     migration: LegacyMigration | None = None
     recordings: Recordings | None = None
+    # data store of the debug panel; None while the panel is switched off
+    debug_store: DebugStore | None = None
 
 
 type DaikinConfigEntry = ConfigEntry[DaikinRuntimeData]

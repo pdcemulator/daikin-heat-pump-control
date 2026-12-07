@@ -4810,7 +4810,6 @@
     'attributes': ReadOnlyDict({
       'code': 0,
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
-      'finding': None,
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin CAN Error code',
       <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
         'no_error',
@@ -5827,6 +5826,72 @@
     'last_reported': <ANY>,
     'last_updated': <ANY>,
     'state': 'sgn',
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_can_system_diagnosis-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': dict({
+      <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
+        'ok',
+        'dhw_valve_defect',
+        'bypass_valve_defect',
+        'low_temperature_spread',
+        'missing_flow',
+      ]),
+    }),
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'device_class': None,
+    'device_id': <DeviceEntry identifiers=[('daikin_heat_pump_control', '01JDAIKINTESTENTRY00000000_can')]>,
+    'disabled_by': None,
+    'domain': 'sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'sensor.daikin_can_system_diagnosis',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'System diagnosis',
+    'options': dict({
+    }),
+    'original_device_class': <SensorDeviceClass.ENUM: 'enum'>,
+    'original_icon': None,
+    'original_name': 'System diagnosis',
+    'platform': 'daikin_heat_pump_control',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'system_diagnosis',
+    'unique_id': '01JDAIKINTESTENTRY00000000_can_system_diagnosis',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[sensor][sensor.daikin_can_system_diagnosis-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin CAN System diagnosis',
+      <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
+        'ok',
+        'dhw_valve_defect',
+        'bypass_valve_defect',
+        'low_temperature_spread',
+        'missing_flow',
+      ]),
+    }),
+    'context': <ANY>,
+    'entity_id': 'sensor.daikin_can_system_diagnosis',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': 'ok',
   })
 # ---
 # name: test_entities[sensor][sensor.daikin_can_system_time-entry]
@@ -7044,6 +7109,7 @@
 # name: test_entities[switch][switch.daikin_can_optimized_defrosting-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
+      'active': False,
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Daikin CAN Optimized defrosting',
     }),
     'context': <ANY>,
