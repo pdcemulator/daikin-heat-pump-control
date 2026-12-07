@@ -72,6 +72,14 @@ INDOOR_UNITS: Final[tuple[IndoorUnit, ...]] = (
         protocol="i",
     ),
     IndoorUnit(
+        model="141574",
+        brand="Rotex",
+        type="308 H/C DB-5",
+        generation="HPSU compact V5",
+        defrost_optimization=True,
+        tank_litres=294,
+    ),
+    IndoorUnit(
         model="141574-01",
         brand="Rotex",
         type="308 H/C DB",

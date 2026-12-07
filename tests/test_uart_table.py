@@ -344,6 +344,7 @@ def test_indoor_protocol() -> None:
     assert indoor_protocol("141533") == "i"
     assert indoor_protocol("141574-01") == "i"
     assert indoor_protocol("141575") is None
+    assert indoor_protocol("141574") is None
     assert indoor_protocol("999999") is None
     assert indoor_protocol(None) is None
 
