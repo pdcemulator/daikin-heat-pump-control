@@ -10,6 +10,7 @@ from typing import Any, Final
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
@@ -50,7 +51,7 @@ from .debug import (
     format_state,
     value_entry,
 )
-from .logic.defrost import ANTIFREEZE_OFF, DefrostOptimizer
+from .logic.defrost import ANTIFREEZE_OFF, STANDBY, SUMMER, DefrostOptimizer
 from .logic.derived import (
     DERIVED,
     SMOOTHED,
@@ -59,7 +60,13 @@ from .logic.derived import (
     controller_software,
     system_time,
 )
-from .logic.errors import INPUTS as ERROR_INPUTS, ErrorDetection, ErrorSettings, Finding
+from .logic.errors import (
+    INPUTS as DIAGNOSIS_INPUTS,
+    OK,
+    ErrorDetection,
+    ErrorSettings,
+    known,
+)
 from .logic.smoothing import Smoother
 from .storage import CanStorage
 
@@ -70,6 +77,7 @@ TV_MAX: Final = "tv_max"
 SYSTEM_TIME: Final = "system_time"
 CONTROLLER_SOFTWARE: Final = "controller_software"
 ERROR_CODE: Final = "error_code"
+SYSTEM_DIAGNOSIS: Final = "system_diagnosis"
 TEMPERATURE_SPREAD: Final = "temperature_spread"
 OPERATING_STATE: Final = "mode_of_operating"
 OPERATING_MODE: Final = "operating_mode"
@@ -78,6 +86,8 @@ HOT_WATER_SETPOINT: Final = "target_hot_water_temperature_1"
 OPTIMIZED_DEFROSTING: Final = "optimized_defrosting"
 DHW_RUN: Final = "dhw_run"
 WRITES_TODAY: Final = "writes_today"
+# Repair issue: the defrost optimization is on, the antifreeze temperature not off.
+ISSUE_DEFROST_ANTIFREEZE: Final = "defrost_antifreeze"
 
 DHW_RUN_TEMPERATURE: Final = 70.0
 # Upper limit for a write including the wait in the queue.
@@ -90,12 +100,15 @@ COMPUTED_DISABLED_BY_DEFAULT: Final = frozenset(
     {"thermal_power_raw", "temperature_spread_raw", SYSTEM_TIME}
 )
 
-# Values the extra entities and the checks of the error code need.
+# Values the extra entities and the system diagnosis need.
 EXTRA_INPUTS: Final[dict[str, tuple[str, ...]]] = {
     OPTIMIZED_DEFROSTING: (OPERATING_MODE, OPERATING_STATE, ANTIFREEZE),
     DHW_RUN: (HOT_WATER_SETPOINT,),
-    ERROR_CODE: tuple(key for key in ERROR_INPUTS if key in CAN_VALUES_BY_KEY),
+    SYSTEM_DIAGNOSIS: tuple(
+        key for key in DIAGNOSIS_INPUTS if key in CAN_VALUES_BY_KEY
+    ),
 }
+_DIAGNOSIS_INPUTS: Final = frozenset(DIAGNOSIS_INPUTS)
 
 
 def computed_keys() -> list[str]:
@@ -110,6 +123,7 @@ def computed_keys() -> list[str]:
             OPTIMIZED_DEFROSTING,
             DHW_RUN,
             WRITES_TODAY,
+            SYSTEM_DIAGNOSIS,
         )
     )
     return keys
@@ -169,7 +183,7 @@ def error_settings(options: Mapping[str, Any]) -> ErrorSettings:
 def expand_active(active: Iterable[str]) -> set[str]:
     """Add the computed values the logic needs to the active entity keys."""
     active = set(active)
-    if ERROR_CODE in active:
+    if SYSTEM_DIAGNOSIS in active:
         active.add(TEMPERATURE_SPREAD)
     return active
 
@@ -238,9 +252,18 @@ class CanCoordinator:
         storage: CanStorage,
         settings: ErrorSettings | None = None,
         log: BusLog | None = None,
+        values: Mapping[str, CanValue] = CAN_VALUES_BY_KEY,
+        defrost_default: bool = False,
     ) -> None:
-        """Initialize the coordinator for the given active entity keys."""
+        """Initialize the coordinator for the given active entity keys.
+
+        `values` are the values by key as this heat pump takes them when
+        written (see `can_values`). `defrost_default` is the state of the
+        defrost switch until the user sets it.
+        """
+        self.defrost_default = defrost_default
         self.hass = hass
+        self.values = values
         self._log = log
         self._lines: LineBuilder | None = None
         self._overflows: int | None = None
@@ -269,10 +292,10 @@ class CanCoordinator:
         self._system_time = SYSTEM_TIME in active
         self._errors = (
             ErrorDetection(settings or ErrorSettings())
-            if ERROR_CODE in active
+            if SYSTEM_DIAGNOSIS in active
             else None
         )
-        self.finding: Finding | None = None
+        self._diagnosis_due: int | None = None
         self._defrost = DefrostOptimizer() if OPTIMIZED_DEFROSTING in active else None
         self._states: dict[str, CanState] = {}
         self._raw: dict[str, int] = {}
@@ -293,8 +316,25 @@ class CanCoordinator:
 
     @property
     def optimized_defrosting(self) -> bool:
-        """Return True while the defrost optimization is on."""
-        return self.storage.optimized_defrosting
+        """Return True while the switch of the defrost optimization is on."""
+        switch = self.storage.defrost_switch
+        return self.defrost_default if switch is None else switch
+
+    @property
+    def has_defrost_switch(self) -> bool:
+        """Return True when the defrost optimization is set up."""
+        return self._defrost is not None
+
+    @property
+    def defrost_active(self) -> bool:
+        """Return True while the optimization may switch to summer mode.
+
+        It needs the antifreeze temperature off: with the antifreeze function
+        the bypass does not open fully in summer mode.
+        """
+        return (
+            self.optimized_defrosting and self._states.get(ANTIFREEZE) == ANTIFREEZE_OFF
+        )
 
     def state(self, key: str) -> CanState:
         """Return the current state of a value."""
@@ -361,7 +401,7 @@ class CanCoordinator:
         self._states.clear()
         self._raw.clear()
         self._updated.clear()
-        self.finding = None
+        self._diagnosis_due = None
         for smoother in self._smoothers.values():
             smoother.reset()
         if self._tv_window is not None:
@@ -401,6 +441,9 @@ class CanCoordinator:
         for key, smoother in self._smoothers.items():
             if smoother.update(now / 1000):
                 self._set(key, smoother.value, changed)
+        self._diagnose(now, changed)
+        if lines is not None:
+            lines.computed(self._states, changed)
         self._notify(changed)
         if (
             self.channel.available
@@ -485,8 +528,6 @@ class CanCoordinator:
             # The parts are attributes of the entity: a new part updates it.
             if key in changed:
                 changed.add(CONTROLLER_SOFTWARE)
-        if key == ERROR_CODE and self._errors is not None:
-            self._check_errors(timestamp, changed)
 
     def _set(self, key: str, state: CanState, changed: set[str]) -> None:
         previous = self._states.get(key)
@@ -501,22 +542,36 @@ class CanCoordinator:
                 self._smoothers[derived.smoothed].set_raw(value)
         if self._errors is not None:
             self._errors.changed(key)
+        if self._defrost is not None and key == ANTIFREEZE:
+            # the switch shows whether the optimization acts
+            self._update_defrost_issue()
+            changed.add(OPTIMIZED_DEFROSTING)
         if self._defrost is not None and self.master:
             self._defrost_on_change(key, previous, state)
 
-    # --------------------------------------------------------- error code
+    # --------------------------------------------------- system diagnosis
 
-    def _check_errors(self, timestamp: int, changed: set[str]) -> None:
-        assert self._errors is not None
-        finding = self._errors.evaluate(self._states, timestamp)
-        if finding == self.finding:
+    def _diagnose(self, now: int, changed: set[str]) -> None:
+        """Run the checks when an input changed or a holding time ran out."""
+        errors = self._errors
+        if errors is None:
             return
-        if finding is not None:
-            _LOGGER.warning("Heat pump check found a fault: %s", finding)
-        else:
-            _LOGGER.info("Heat pump check no longer finds %s", self.finding)
-        self.finding = finding
-        changed.add(ERROR_CODE)
+        due = self._diagnosis_due
+        if not (changed & _DIAGNOSIS_INPUTS) and (due is None or now <= due):
+            return
+        state: str | None = None
+        if known(self._states):
+            finding = errors.evaluate(self._states, now)
+            state = OK if finding is None else str(finding)
+        self._diagnosis_due = errors.next_due(now)
+        previous = self._states.get(SYSTEM_DIAGNOSIS)
+        if state == previous:
+            return
+        if state not in (None, OK):
+            _LOGGER.warning("System diagnosis found a fault: %s", state)
+        elif previous not in (None, OK):
+            _LOGGER.info("System diagnosis no longer finds %s", previous)
+        self._set(SYSTEM_DIAGNOSIS, state, changed)
 
     # ------------------------------------------------- optimized defrosting
 
@@ -527,21 +582,14 @@ class CanCoordinator:
         mode = self._states.get(OPERATING_MODE)
         if key == OPERATING_MODE:
             defrost.operating_mode_changed(_text(state), _text(operating_state))
-        elif key == ANTIFREEZE:
-            if (
-                state is not None
-                and state != ANTIFREEZE_OFF
-                and self.optimized_defrosting
-            ):
-                _LOGGER.info(
-                    "Optimized defrosting turned off: antifreeze temperature set to %s",
-                    state,
-                )
-                self._set_optimized_defrosting(False)
         elif key == OPERATING_STATE and self.optimized_defrosting:
             new_mode = defrost.operating_state_changed(
                 _text(previous), _text(state), _text(mode)
             )
+            if new_mode == SUMMER and not self.defrost_active:
+                # with the antifreeze function summer mode does not help
+                defrost.saved = STANDBY
+                new_mode = None
             if new_mode is not None:
                 _LOGGER.info(
                     "Optimized defrosting: operating state %s -> %s, mode %s -> %s",
@@ -552,26 +600,45 @@ class CanCoordinator:
                 )
                 self._write_in_background(OPERATING_MODE, new_mode)
 
-    def _set_optimized_defrosting(self, on: bool) -> None:
-        self.storage.set_optimized_defrosting(on)
+    def _update_defrost_issue(self) -> None:
+        """Report the antifreeze temperature that keeps the optimization idle."""
+        if self._defrost is None:
+            return
+        antifreeze = self._states.get(ANTIFREEZE)
+        entry_id = self.channel.node.entry.entry_id
+        issue_id = f"{ISSUE_DEFROST_ANTIFREEZE}_{entry_id}"
+        if self.optimized_defrosting and antifreeze not in (None, ANTIFREEZE_OFF):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=True,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_DEFROST_ANTIFREEZE,
+                data={"entry_id": entry_id},
+            )
+        elif antifreeze is not None or not self.optimized_defrosting:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def async_set_optimized_defrosting(self, on: bool) -> None:
+        """Turn the switch of the defrost optimization on or off.
+
+        The antifreeze temperature stays as it is; while it is not off, a
+        repair issue offers to set it off.
+        """
+        self.storage.set_defrost_switch(on)
+        self._update_defrost_issue()
         self._notify((OPTIMIZED_DEFROSTING,))
 
-    async def async_set_optimized_defrosting(self, on: bool) -> None:
-        """Turn the defrost optimization on or off.
-
-        Turning it on sets the antifreeze temperature to off, which the
-        optimization needs.
-        """
-        if on:
-            self._check_master()
-        self._set_optimized_defrosting(on)
-        if on:
-            await self.async_write(ANTIFREEZE, ANTIFREEZE_OFF)
+    async def async_set_antifreeze_off(self) -> None:
+        """Set the antifreeze temperature off for the defrost optimization."""
+        await self.async_write(ANTIFREEZE, ANTIFREEZE_OFF)
 
     # ------------------------------------------------------------- writing
 
     def _queue_write(self, key: str, state: StateValue, done: Done) -> Job:
-        value = CAN_VALUES_BY_KEY[key]
+        value = self.values[key]
         job = self.scheduler.request_write(key, value.encode(state), done)
         self.channel.async_request_exchange()
         return job
@@ -616,7 +683,7 @@ class CanCoordinator:
         Nothing is written if the setting already has the value (after
         rounding to what the setting can store), unless `force` is set.
         """
-        value = CAN_VALUES_BY_KEY[key]
+        value = self.values[key]
         try:
             wanted = value.normalize(state)
             value.encode(wanted)
@@ -747,7 +814,6 @@ class CanCoordinator:
                 }
                 for key, state in sorted(self._states.items())
             },
-            "finding": self.finding,
             "defrost_saved_mode": self._defrost.saved
             if self._defrost is not None
             else None,

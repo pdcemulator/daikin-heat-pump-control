@@ -1,8 +1,8 @@
 """Goals of a recording that ends once the heat pump went through its states.
 
-A recording "until complete" needs a whole hot water run, 30 minutes of
-heating with the compressor running without a break, and a whole defrost.
-The defrost is only needed while the outside temperature is below
+A recording with goals needs the chosen ones of: a whole hot water run, 30
+minutes of heating with the compressor running without a break, and a whole
+defrost. The defrost is only needed while the outside temperature is below
 `DEFROST_BELOW`; without a known outside temperature it is needed. A run
 counts when it starts during the recording; a run already going at the start
 does not. After the last goal the recording goes on for `TAIL_S`.
@@ -14,7 +14,7 @@ and defrost.
 The states come from CAN when it has the value, otherwise from UART.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -26,6 +26,11 @@ OPEN: Final = "open"
 RUNNING: Final = "running"
 DONE: Final = "done"
 NOT_NEEDED: Final = "not_needed"
+
+HOT_WATER: Final = "hot_water"
+HEATING: Final = "heating"
+DEFROST: Final = "defrost"
+GOALS: Final = (HOT_WATER, HEATING, DEFROST)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -111,8 +116,9 @@ class _Run:
 class RecordingGoals:
     """Follow the goals of a recording; times in seconds."""
 
-    def __init__(self) -> None:
-        """Initialize with all goals open."""
+    def __init__(self, wanted: Iterable[str] = GOALS) -> None:
+        """Initialize with the wanted goals open."""
+        self.wanted = tuple(goal for goal in GOALS if goal in set(wanted))
         self._hot_water = _Run()
         self._defrost = _Run()
         self._heating_since: float | None = None
@@ -154,18 +160,19 @@ class RecordingGoals:
 
     @property
     def _all_done(self) -> bool:
-        return (
-            self._hot_water.state == DONE
-            and self._heating_done
-            and self._defrost_state in (DONE, NOT_NEEDED)
-        )
+        done = {
+            HOT_WATER: self._hot_water.state == DONE,
+            HEATING: self._heating_done,
+            DEFROST: self._defrost_state in (DONE, NOT_NEEDED),
+        }
+        return all(done[goal] for goal in self.wanted)
 
     def finished(self, now: float) -> bool:
         """Return True once all goals are done and the tail is over."""
         return self.complete_at is not None and now - self.complete_at >= TAIL_S
 
     def status(self) -> dict[str, Any]:
-        """Return the state of the goals for the panel and the head of the file."""
+        """Return the state of the wanted goals for the panel and the file."""
         heating = (
             DONE
             if self._heating_done
@@ -173,15 +180,19 @@ class RecordingGoals:
             if self._heating_since is not None
             else OPEN
         )
-        return {
-            "hot_water": self._hot_water.state,
-            "heating": heating,
-            "heating_minutes": int(HEATING_S if self._heating_done else self._heating_s)
-            // 60,
-            "defrost": self._defrost_state,
-            "outdoor": self._outdoor,
-            "complete": self.complete_at is not None,
-        }
+        status: dict[str, Any] = {}
+        if HOT_WATER in self.wanted:
+            status[HOT_WATER] = self._hot_water.state
+        if HEATING in self.wanted:
+            status[HEATING] = heating
+            status["heating_minutes"] = (
+                int(HEATING_S if self._heating_done else self._heating_s) // 60
+            )
+        if DEFROST in self.wanted:
+            status[DEFROST] = self._defrost_state
+            status["outdoor"] = self._outdoor
+        status["complete"] = self.complete_at is not None
+        return status
 
 
 class _Count:

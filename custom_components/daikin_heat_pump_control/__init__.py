@@ -17,13 +17,16 @@ from homeassistant.helpers.typing import ConfigType
 
 from .bridge.client import BridgeAuthError, BridgeConnectionError, Firmware
 from .bridge.node import BridgeNode, CanChannel, UartChannel
+from .can.table import can_values
 from .const import (
     BUS_CONF,
     CONF_INDOOR_UNIT,
+    CONF_INFO_ROWS,
     CONF_NODE_NAME,
     CONF_NODES,
     CONF_NOISE_PSK,
     CONF_OUTDOOR_UNIT,
+    CONF_SHOW_DEBUG_PANEL,
     CONF_UART_DETECTED_PROTOCOL,
     CONF_UART_PROTOCOL,
     DEFAULT_PORT,
@@ -32,20 +35,24 @@ from .const import (
     Bus,
 )
 from .coordinator import (
+    OPTIMIZED_DEFROSTING,
     CanCoordinator,
     entity_defaults,
     error_settings,
     polling_intervals,
 )
+from .dashboard import info_rows_with
 from .debug import bus_log
+from .debug_store import DebugExportView, DebugImportView, DebugStore
 from .entity import (
     async_register_devices,
     async_update_bridge_device,
     bridge_device_identifier,
     bus_device_identifier,
     bus_unique_id,
+    can_unique_id,
 )
-from .indoor import indoor_protocol
+from .indoor import indoor_defrost_optimization, indoor_hot_water_step, indoor_protocol
 from .migration import LegacyMigration
 from .panel import async_register_panel, async_setup_frontend
 from .recording import RESTART, Recordings, RecordingView
@@ -109,6 +116,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_services(hass)
     async_setup_websocket(hass)
     hass.http.register_view(RecordingView())
+    hass.http.register_view(DebugImportView())
+    hass.http.register_view(DebugExportView())
     await async_setup_frontend(hass)
     return True
 
@@ -148,14 +157,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
     if isinstance(channel := channels.get(Bus.CAN), CanChannel):
         storage = CanStorage(hass, entry.entry_id)
         await storage.async_load()
+        defaults = entity_defaults()
+        # V4/V5: the defrost optimization, on by default; unknown indoor unit:
+        # off by default; other indoor units: none.
+        defrost = indoor_defrost_optimization(entry.options.get(CONF_INDOOR_UNIT))
+        if defrost is False:
+            del defaults[OPTIMIZED_DEFROSTING]
+            _async_remove_entity(hass, entry, Platform.SWITCH, OPTIMIZED_DEFROSTING)
         can = CanCoordinator(
             hass,
             channel,
-            active=_active_keys(hass, entry, Bus.CAN, entity_defaults()),
+            active=_active_keys(hass, entry, Bus.CAN, defaults),
             intervals=polling_intervals(entry.options),
             storage=storage,
             settings=error_settings(entry.options),
             log=bus_log(hass),
+            values=can_values(
+                indoor_hot_water_step(entry.options.get(CONF_INDOOR_UNIT))
+            ),
+            defrost_default=defrost is True,
         )
         entry.async_on_unload(can.async_start())
     uart = None
@@ -176,11 +196,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
     recordings = Recordings(hass, entry)
     await recordings.async_load()
     entry.runtime_data.recordings = recordings
+    debug_store = DebugStore(hass, entry)
+    if entry.options.get(CONF_SHOW_DEBUG_PANEL, False):
+        await debug_store.async_start()
+        entry.runtime_data.debug_store = debug_store
+    else:
+        await debug_store.async_remove()
     _async_update_devices(hass, entry)
     _async_remove_stale_issues(hass, entry)
 
     async def _async_on_hass_stop(_event: Event) -> None:
         await recordings.async_stop(RESTART)
+        if entry.runtime_data.debug_store is not None:
+            await entry.runtime_data.debug_store.async_stop()
         await _async_stop_nodes(nodes)
 
     entry.async_on_unload(
@@ -299,6 +327,16 @@ def _async_remove_other_entities(
             registry.async_remove(entity.entity_id)
 
 
+def _async_remove_entity(
+    hass: HomeAssistant, entry: DaikinConfigEntry, platform: Platform, key: str
+) -> None:
+    """Remove a CAN entity the configuration no longer offers."""
+    registry = er.async_get(hass)
+    unique_id = can_unique_id(entry, key)
+    if entity_id := registry.async_get_entity_id(platform, DOMAIN, unique_id):
+        registry.async_remove(entity_id)
+
+
 def _async_update_devices(hass: HomeAssistant, entry: DaikinConfigEntry) -> None:
     """Create the bridge and bus devices and remove those no longer used."""
     expected = async_register_devices(hass, entry)
@@ -323,10 +361,31 @@ def _async_remove_stale_issues(hass: HomeAssistant, entry: DaikinConfigEntry) ->
             ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bool:
+    """Migrate the options of an older entry."""
+    if entry.version > 1:
+        return False
+    # new rows of the info box, shown once in entries that chose their rows
+    for minor, row, after in (
+        (2, "system_diagnosis", "error_code"),
+        (3, "room_thermostat", "mode_of_operating"),
+    ):
+        if entry.minor_version < minor:
+            options = dict(entry.options)
+            if isinstance(rows := options.get(CONF_INFO_ROWS), list):
+                options[CONF_INFO_ROWS] = info_rows_with(rows, row, after)
+            hass.config_entries.async_update_entry(
+                entry, options=options, minor_version=minor
+            )
+    return True
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bool:
     """Unload a config entry."""
     if (recordings := entry.runtime_data.recordings) is not None:
         await recordings.async_stop(RESTART)
+    if (debug_store := entry.runtime_data.debug_store) is not None:
+        await debug_store.async_stop()
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await _async_stop_nodes(entry.runtime_data.nodes)
@@ -340,6 +399,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> N
     await MigrationStorage(hass, entry.entry_id).async_remove()
     await SurveyStorage(hass, entry.entry_id).async_remove()
     await Recordings(hass, entry).async_remove()
+    await DebugStore(hass, entry).async_remove()
 
 
 async def async_remove_config_entry_device(

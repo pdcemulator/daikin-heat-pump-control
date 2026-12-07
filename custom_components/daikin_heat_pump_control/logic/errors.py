@@ -1,9 +1,9 @@
-"""Findings added to the error code of the controller.
+"""System diagnosis: faults the controller does not report itself.
 
-Four checks look for faults the controller does not report itself. They run
-whenever the error code is read; the first check that has seen its fault for
-longer than its holding time gives the finding, the later checks are not
-evaluated then. Times are milliseconds of a monotonic clock.
+Four checks look at the water circuit. They run whenever one of their inputs
+changes and when a holding time runs out; the first check that has seen its
+fault for longer than its holding time gives the finding, the later checks
+are not evaluated then. Times are milliseconds of a monotonic clock.
 """
 
 from collections.abc import Mapping
@@ -31,6 +31,10 @@ INPUTS: Final = (
 )
 OPERATING_STATE: Final = "mode_of_operating"
 COMPRESSOR: Final = "status_kompressor"
+
+
+# State of the diagnosis without a finding.
+OK: Final = "ok"
 
 
 class Finding(StrEnum):
@@ -83,6 +87,11 @@ class Detector:
         """Return when the fault was first seen."""
         return self._since
 
+    @property
+    def due(self) -> int | None:
+        """Return when a fault seen now would be confirmed, None without one."""
+        return None if self._since is None else self._since + self._hold_ms
+
     def check(self, fault: bool, now: int) -> bool:
         """Feed one observation; return True if the fault is confirmed."""
         if not fault:
@@ -109,6 +118,11 @@ def _number(values: Mapping[str, object], key: str) -> float:
     return math.nan
 
 
+def known(values: Mapping[str, object]) -> bool:
+    """Return True when every input of the checks has a value."""
+    return all(values.get(key) is not None for key in INPUTS)
+
+
 class ErrorDetection:
     """The four checks with their holding times."""
 
@@ -119,6 +133,21 @@ class ErrorDetection:
         self.bypass_valve = Detector(10 * MINUTE_MS)
         self.spread = Detector(20 * MINUTE_MS, rest_after_good=True)
         self.dhw_flow = Detector(5 * MINUTE_MS)
+        self._detectors = (
+            self.dhw_valve,
+            self.bypass_valve,
+            self.spread,
+            self.dhw_flow,
+        )
+
+    def next_due(self, now: int) -> int | None:
+        """Return when the next holding time after `now` runs out, None without."""
+        due = [
+            time
+            for detector in self._detectors
+            if (time := detector.due) is not None and time >= now
+        ]
+        return min(due, default=None)
 
     def changed(self, key: str) -> None:
         """Take note of a change of an input."""

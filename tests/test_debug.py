@@ -244,7 +244,7 @@ async def test_websocket(
     both_esp: SimulatedEsp,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """The panel asks for the buses and receives the lines of the chosen bus."""
+    """The panel asks for the buses and receives the new lines of a bus."""
     entry = daikin_entry(
         hass,
         can=both_esp,
@@ -253,6 +253,7 @@ async def test_websocket(
             "outdoor_unit": "RRLQ008CAV3",
             "uart_protocol": "i",
             "indoor_unit": "141532",
+            "show_debug_panel": True,
         },
     )
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -278,30 +279,27 @@ async def test_websocket(
     assert device["integration"]
 
     await client.send_json_auto_id(
-        {"type": "daikin_heat_pump_control/debug/subscribe", "buses": ["uart"]}
+        {
+            "type": "daikin_heat_pump_control/debug/lines/subscribe",
+            "buses": ["uart"],
+        }
     )
     response = await client.receive_json()
     assert response["success"]
     subscription = response["id"]
+    # the data store takes the lines of both buses
     assert bus_log(hass).active(Bus.UART)
-    assert not bus_log(hass).active(Bus.CAN)
+    assert bus_log(hass).active(Bus.CAN)
     await run_bus(hass, freezer, 1, step=0.1)
     async with asyncio.timeout(5):
-        event = await client.receive_json()
-    assert event["id"] == subscription
+        while (event := await client.receive_json())["id"] != subscription:
+            pass
     assert {line["bus"] for line in event["event"]["lines"]} == {"uart"}
-
-    await client.send_json_auto_id(
-        {"type": "unsubscribe_events", "subscription": subscription}
-    )
-    while (response := await client.receive_json())["id"] == subscription:
-        pass
-    assert response["success"]
-    assert not bus_log(hass).active(Bus.UART)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await client.send_json_auto_id({"type": "daikin_heat_pump_control/debug/info"})
-    response = await client.receive_json()
+    while (response := await client.receive_json())["id"] == subscription:
+        pass
     assert response["error"]["code"] == "not_loaded"
 
 
@@ -309,7 +307,7 @@ async def test_websocket(
     "message",
     [
         {"type": "daikin_heat_pump_control/debug/info"},
-        {"type": "daikin_heat_pump_control/debug/subscribe", "buses": ["can"]},
+        {"type": "daikin_heat_pump_control/debug/lines/subscribe", "buses": ["can"]},
     ],
 )
 async def test_websocket_admin_only(

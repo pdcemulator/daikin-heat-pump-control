@@ -13,17 +13,21 @@ Several clients may use the bridge; only the master sends. No other component
 may send on the buses of the bridge, which the final validation checks.
 """
 
+import re
+
 import esphome.codegen as cg
 from esphome.components import canbus, uart
 import esphome.config_validation as cv
 import esphome.final_validate as fv
-from esphome.const import CONF_ID
+from esphome.const import CONF_ID, __version__ as ESPHOME_VERSION
 
 CODEOWNERS = ["@wrfz"]
 DEPENDENCIES = ["api"]
 AUTO_LOAD = ["json"]
 
 BRIDGE_VERSION = "2.1.0"
+# The API types of the actions (ProgmemStringRef) exist since this version.
+MIN_ESPHOME_VERSION = (2026, 11, 0)
 
 CONF_CAN = "can"
 CONF_UART = "uart"
@@ -66,7 +70,26 @@ UART_SCHEMA = cv.Schema(
     }
 )
 
+def esphome_version(text: str) -> tuple[int, int, int]:
+    """Return year, month and patch of an ESPHome version such as 2026.11.0b1."""
+    year, month, patch = ([int(part) for part in re.findall(r"\d+", text)] + [0, 0, 0])[:3]
+    return year, month, patch
+
+
+def check_esphome_version(config, version: str = ESPHOME_VERSION):
+    """Refuse ESPHome versions older than the component needs."""
+    if esphome_version(version) < MIN_ESPHOME_VERSION:
+        required = ".".join(str(part) for part in MIN_ESPHOME_VERSION)
+        raise cv.Invalid(
+            f"daikin_bridge needs ESPHome {required} or later, this is ESPHome "
+            f"{version}. Update ESPHome (the ESPHome Builder or the app in Home "
+            "Assistant) and build again."
+        )
+    return config
+
+
 CONFIG_SCHEMA = cv.All(
+    check_esphome_version,
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(DaikinBridge),

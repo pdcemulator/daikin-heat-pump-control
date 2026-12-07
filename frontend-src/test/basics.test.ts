@@ -126,6 +126,41 @@ describe("format", () => {
     ).toBe("7");
   });
 
+  it("shows the temperatures of a thermostat", () => {
+    const current = { digits: 1, climate: "current" } as const;
+    const target = { digits: 1, climate: "target" } as const;
+    const climate = entity("climate.house", "heat", {
+      current_temperature: 21.24,
+      temperature: 22,
+    });
+    expect(formatValue(hass, climate, current)).toEqual({
+      text: "21,2 °C",
+      state: "normal",
+    });
+    expect(formatValue(hass, climate, target).text).toBe("22,0 °C");
+    // a range in heat_cool, nothing without a target
+    const range = entity("climate.house", "heat_cool", {
+      current_temperature: null,
+      target_temp_low: 20,
+      target_temp_high: 24,
+    });
+    expect(formatValue(hass, range, target).text).toBe("20,0–24,0 °C");
+    expect(formatValue(hass, range, current).text).toBe("---");
+    expect(
+      formatValue(hass, entity("climate.house", "off", {}), target).text,
+    ).toBe("---");
+    // the temperature unit of Home Assistant
+    const fahrenheit = {
+      ...hass,
+      config: { unit_system: { temperature: "°F" } },
+    };
+    expect(formatValue(fahrenheit, climate, target).text).toBe("22,0 °F");
+    expect(
+      formatValue(hass, entity("climate.house", "unavailable", {}), target)
+        .state,
+    ).toBe("unavailable");
+  });
+
   it("shows other states as Home Assistant translates them", () => {
     expect(
       formatValue(hass, entity("sensor.mode", "heating"), { digits: 1 }).text,

@@ -35,7 +35,7 @@ unberührt. Ihre Langzeit-Statistiken kann der Nutzer übernehmen (Abschnitt 9.1
 ESP32-Knoten (Bridge-Firmware: CAN, UART oder beide) ──┐                         ┌─ Entities (sensor, number, select, …)
    CAN 20 kbit/s / UART 9600 8E1, Ringpuffer RX        │  eigene aioesphomeapi-  │
 ggf. zweiter ESP32-Knoten ─────────────────────────────┼─ Verbindung je Knoten ──┼─ Logik (berechnete Werte, Abtauen,
-                                                       │  (verschlüsselt)        │   Fehlererkennung)
+                                                       │  (verschlüsselt)        │   Anlagendiagnose)
                                                        │                         └─ Panel + Card (Lit/TS), WebSocket-API
 ESPHome-Integration (bleibt) ──────────────────────────┘  OTA, Logs, Firmware-Update, eigene Extras des Nutzers
 ```
@@ -94,7 +94,9 @@ Die Bridge-Firmware wird im Repo mitgeliefert: eine kleine externe Komponente
 GitHub-Repo, Branch oder Release-Tag), und unter `examples/` drei vollständige YAMLs
 `daikin-can-bridge.yaml`, `daikin-uart-bridge.yaml` und `daikin-can-uart-bridge.yaml` (beide Busse
 auf einem ESP) mit Board, WLAN, API, OTA, Bus-Hardware und `daikin_bridge:`. Der Nutzer kopiert eine
-davon und passt sie an. Die Komponente kennt kein Protokoll; sie enthält nur Ringpuffer, Zeitregel,
+davon und passt sie an. Sie braucht ESPHome 2026.11 oder neuer (die API-Typen der Aktionen); bei
+einer älteren Version bricht schon die Prüfung der Konfiguration mit einer klaren Meldung ab statt
+eines C++-Fehlers. Die Komponente kennt kein Protokoll; sie enthält nur Ringpuffer, Zeitregel,
 die Aktionen und die Diagnose. Ihre API-Aktionen registriert sie selbst; in der YAML stehen keine,
 damit YAML und Komponente nicht auseinanderlaufen können (eigene Aktionen mit diesen Namen lehnt
 die Prüfung der Konfiguration ab, andere Aktionen des Nutzers bleiben möglich). Sie nutzt die
@@ -187,7 +189,7 @@ Weitere Wege und Regeln:
 - Host beim Verbinden: bevorzugt aus dem ESPHome-Eintrag mit gleicher MAC (samt Schlüssel), sonst
   `<name>.local`, sonst die gespeicherte IP.
 
-Options-Flow: Menü „Bus und Abfrage“ (Geräte, Abfrageintervalle, Fehlererkennung, Protokoll zur
+Options-Flow: Menü „Bus und Abfrage“ (Geräte, Abfrageintervalle, Anlagendiagnose, Protokoll zur
 Fehlersuche, Mehrere Instanzen) und „Dashboard“ (Panel, Debug-Panel, externe Werte, Info-Box);
 Aufbau in Abschnitt 13, Dashboard in Abschnitt 10. Knoten neu zuordnen über Reconfigure.
 
@@ -211,7 +213,7 @@ custom_components/daikin_heat_pump_control/
   can/           Frame-Kodierung, Entity-Tabelle (Daten), Abfrageplaner, Schreibwarteschlange
   uart/          Protokoll I/S, Erkennung, Rahmen-Parser, Konverter, Entity-Tabelle (Daten),
                  Dampfdrucktabellen (Daten)
-  logic/         berechnete Werte, Glättung, Fehlererkennung, Abtauoptimierung, Warmwasser-Taste
+  logic/         berechnete Werte, Glättung, Anlagendiagnose, Abtauoptimierung, Warmwasser-Taste
   coordinator.py Zustand der CAN-Werte, Verteilung an die Entities, Schreiben
   uart_coordinator.py  Zustand der UART-Werte, Protokollerkennung, Kältekreiswerte
   sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
@@ -272,13 +274,20 @@ testbar.
 - Mithören: Antworten an andere Teilnehmer und Schreib-/Antwort-Frames des RoCon werden dekodiert
   (Änderungen am Bedienteil kommen ohne eigene Abfrage an).
 - Schreiben: Abschnitt 7.
-- Fehlercode: Grundtext aus der Tabelle, ergänzt um die erkannten Zusatzbefunde (3-Wege-Ventil
-  Warmwasser defekt, Bypassventil defekt, zu geringe Spreizung, fehlender Durchfluss) mit den Haltezeiten
-  10/10/20/5 min und der Mindestspreizung abhängig von Tv.
-  Wie bisher läuft die Prüfung bei jedem Lesen von `error_code`; die erste Prüfung, deren Haltezeit
-  abgelaufen ist, ergibt den Befund, die folgenden Prüfungen laufen dann nicht. Attribut `finding`
-  (`dhw_valve_defect`, `bypass_valve_defect`, `low_temperature_spread`, `missing_flow` oder leer),
-  der Zustand bleibt der Fehlercode. Offsets und Grenzwerte im Options-Flow.
+- Fehlercode (`error_code`): der Code der RoCon 1:1 als Zustand (Schlüssel aus der Tabelle,
+  z. B. `e9001`, `no_error`), Attribut `code` mit der Zahl, wie die RoCon sie sendet; keine eigene
+  Logik.
+- Anlagendiagnose (`system_diagnosis`, eigene Entity am CAN-Gerät, `sensor` mit Geräteklasse `enum`,
+  Kategorie Diagnose, standardmäßig aktiv): vier Prüfungen auf Fehler, die die RoCon nicht selbst
+  meldet (3-Wege-Ventil Warmwasser defekt, Bypassventil defekt, zu geringe Spreizung, fehlender
+  Durchfluss) mit den Haltezeiten 10/10/20/5 min und der Mindestspreizung abhängig von Tv
+  (`logic/errors.py`). Zustände `ok`, `dhw_valve_defect`, `bypass_valve_defect`,
+  `low_temperature_spread`, `missing_flow`; nur der erste Befund (die erste Prüfung, deren Haltezeit
+  abgelaufen ist; die folgenden laufen dann nicht). Geprüft wird, wenn sich ein Eingangswert ändert,
+  und wenn eine Haltezeit abläuft (bei der nächsten Antwort danach). Fehlt ein Eingangswert
+  (noch nicht gelesen, unplausibel), ist der Zustand unbekannt. Die Entity fordert ihre Eingänge
+  selbst an, unabhängig vom Fehlercode. Offsets und Grenzwerte im Options-Flow, Abschnitt
+  „Anlagendiagnose (CAN)“; Haltezeiten fest.
 - Softwarestand des Reglers (an der eigenen Anlage mit dem Aufkleber der RoCon BM1 belegt,
   „BE/BM-366-02 G“):
   - Register am Regler (0x180): `FA 01 99` Softwarenummer (u16, z. B. 366), `FA 01 9A` Revision
@@ -333,7 +342,11 @@ testbar.
   angelegt und aktiv), `unconfirmed` (laut Protokoll vorhanden, aber für diese Baureihe nicht belegt →
   angelegt, standardmäßig deaktiviert) oder `absent` (gibt es nicht → nicht angelegt, z. B. 0x62 auf
   RRLQ006CAV3, Druck in 0x20 und 4-Wege-Ventil auf ERGA E). Weitere Geräte brauchen nur einen
-  Tabelleneintrag. Werte des Innengeräts (0x60, 0x61, S-Register) sind für alle Außengeräte belegt.
+  Tabelleneintrag. Das Bit des 4-Wege-Ventils (0x30 Byte 7, 0x80) heißt je Außengerät „Heizen“
+  oder „Kühlen“: gesetzt = Heizen bei den CA-Geräten (Heizen gesetzt, Abtauen nicht); beim
+  RRGA08DAV3 umgekehrt (im Heizbetrieb nicht gesetzt, beim Abtauen gesetzt, während der
+  Außen-Wärmetauscher warm wird), dort bestätigt. Andere D-Geräte bleiben wie die CA-Geräte, bis
+  ein Log es zeigt. Werte des Innengeräts (0x60, 0x61, S-Register) sind für alle Außengeräte belegt.
   Thermische Leistung roh/geglättet gibt es nur, wenn das Profil den Durchfluss hat (aktiv wie dieser).
   Kältemitteldruck und alles daraus nur bei Geräten, deren Druckseite belegt ist (siehe unten);
   `discharge_pressure` (0x62, Seite unbelegt) entfällt. Die Zielwerte aus 0x10 sind zwei eigene
@@ -346,6 +359,8 @@ testbar.
   stehendem Verdichter, steigen mit der Frequenz); die Spannung (Byte 4–5) stimmt nur bei laufendem
   Verdichter (226–244 V, im Stillstand 35 V) und bleibt `unconfirmed`. Weitere Werte aus 0x20
   (Bytes 2, 6, 10 bei W1) erst, wenn mehr Logs ihre Bedeutung belegen.
+- Lüfterfaktor (Drehzahl = 0x30 Byte 1 × Faktor): 100 bei den W1-Geräten und ERGA08DAV3, sonst 10;
+  RRGA08DAV3 10 nach der Anzeige eines Nutzers (mit 100 zehnfach zu hoch).
 - Einheiten: Kältemitteldruck bar. Durchfluss: 0x62 Byte 9–10
   liefert l/min ×10 (Register-Beschreibungen der Daikin-Geräte; echter ERGA-E-Frame 14,8 l/min ≈ CAN
   868 L/h an derselben Anlage); die Integration rechnet in L/h um (×60), gleiche Einheit wie der
@@ -362,7 +377,7 @@ testbar.
   Intervall 5 s. Nach 3 Fehlschlägen in Folge (NAK, keine Antwort, Prüfsummenfehler) gilt ein
   Register als ausgefallen: es wird nur noch alle 10 min angefragt, seine Werte sind `unavailable`,
   einmal Warnung im Log (Info, sobald es wieder antwortet), Zustand in der Diagnose.
-- Zusatzregister (nur während einer Langzeitaufzeichnung, 10.2): weitere Register mit festem
+- Zusatzregister (nur während einer Aufzeichnung, 10.2): weitere Register mit festem
   Intervall 60 s im selben Planer. Sie reihen sich in dieselbe Warteschlange ein (weiter genau eine
   offene Anfrage, nie gleichzeitig mit einer regulären), ändern keine Entity und keine Verfügbarkeit
   des Busses (zählen nicht für „alle Register ausgefallen“); ihre Ausfälle folgen derselben Regel
@@ -415,7 +430,10 @@ verwendet, wenn eingeschickte Logs sie belegen.
     Schlüssel. Aufgenommen werden nur Geräte, deren Typenschild vorliegt; Generationen laut den
     Rotex-Handbüchern. Je Gerät optional das UART-Protokoll (`i`/`s`), sobald Logs des Geräts es
     belegen (heute I: `141532`, `141533`, `141574-01`, `141575-01`, `EHSX16P50BB`); es bestimmt das
-    Protokoll (6.2). Sonst steuert das Innengerät
+    Protokoll (6.2). Je Gerät, ob es die Abtauoptimierung hat (HPSU compact V4/V5; siehe
+    Abtauoptimierung). Je Gerät optional der Schritt von T-WW-Soll 1–3, sobald ein Log des Geräts
+    einen Wert außerhalb der festen Liste zeigt (heute `RHSX08P50D`: 0,5 °C, belegt durch 47,5 °C an
+    der RoCon); ohne Angabe gilt die feste Liste (siehe Plattformen). Sonst steuert das Innengerät
     nichts; es steht in Diagnose und Log-Kopf (mit Beschriftung, `indoor_unit_protocol`).
   - Außengerät `outdoor_unit` (die Auswahl, nach der sich das UART-Profil richtet): mit UART Pflicht,
     ohne UART leer erlaubt und nur angezeigt.
@@ -428,7 +446,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
   wählbar („<Schlüssel> (nicht mehr in der Liste)“, Text in der Systemsprache) und wird beim
   Speichern nicht verworfen. Steuert das Innengerät später etwas, braucht ein Umbenennen eine
   Migration des Eintrags.
-- Bestandsaufnahme (nur UART, nur der Master; sie läuft zu Beginn jeder Langzeitaufzeichnung, 10.2,
+- Bestandsaufnahme (nur UART, nur der Master; sie läuft zu Beginn jeder Aufzeichnung, 10.2,
   einen eigenen Knopf gibt es nicht):
   - Die normale Abfrage ruht; die Integration fragt nacheinander alle 256 Register 0x00–0xFF im
     erkannten bzw. gewählten Protokoll ab (I: `03 40 <reg> <crc>`, S: `02 <reg> <crc>`), immer nur
@@ -441,7 +459,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
     Register und Prüfsumme, das letzte Byte als Prüfsumme (SumAndInvert wie bei I). Sonst fehlen
     beide. `length` ist bei beiden Protokollen die Länge der Nutzdaten.
   - Dauer: 256 × (Antwort ~0,1–0,3 s bzw. 1 s ohne Antwort), höchstens etwa 5 min; Fortschritt im
-    Panel, Abbrechen möglich. Danach läuft die normale Abfrage weiter, in einer Langzeitaufzeichnung
+    Panel, Abbrechen möglich. Danach läuft die normale Abfrage weiter, in einer Aufzeichnung
     zusätzlich mit den Registern, die geantwortet haben (Zusatzregister, 6.2 und 10.2).
   - Das Ergebnis liegt im Store `daikin_heat_pump_control.<entry_id>.survey` (übersteht Neustarts,
     wird mit dem Eintrag entfernt), steht in der Diagnose und im Log-Export. Eine Instanz ohne
@@ -457,7 +475,7 @@ verwendet, wenn eingeschickte Logs sie belegen.
   (`rocon_software`, `rocon_c0b4`, 6.1; `null` ohne CAN oder solange nicht gelesen); die
   Bestandsaufnahme (Zeitpunkt, Protokoll und je Register das Ergebnis). Ihn liefert `debug/info` als `device`. Der Debugger zeigt ihn nicht in der Liste;
   er steht im Export und am Anfang der Kopie (drei Textzeilen; ohne Bestandsaufnahme der Hinweis,
-  dass sie zu Beginn jeder Langzeitaufzeichnung läuft). Endet eine Aufzeichnung, liest das Panel den
+  dass sie zu Beginn jeder Aufzeichnung läuft). Endet eine Aufzeichnung, liest das Panel den
   Kopf neu. Eine importierte Datei bringt ihren eigenen Kopf mit.
 - Auswertung (nicht Teil der Integration): eingeschickte Exporte liegen unter `data/devices/` im Repo
   (per `.gitignore` ausgeschlossen, also nicht veröffentlicht). `scripts/analyze_logs.py` liest alle
@@ -480,11 +498,27 @@ verwendet, wenn eingeschickte Logs sie belegen.
 
 - Glättung (Leistung, Spreizung): gleiches Verhalten wie die Komponenten (Nachführung höchstens alle
   10 s, auf 0,01 gerundet), neu umgesetzt.
-- Abtauoptimierung, Verhalten wie heute: Bei Abtauen aus Heizen/Warmwasser in heizähnlichem Modus
-  (Heizen, Absenken, Auto 1/2) auf „Sommer“ stellen und den Modus merken; nach dem Abtauen (→ Heizen,
-  → Warmwasser, → Standby) den gemerkten Modus zurückstellen; beim Einschalten T-Frostschutz auf „Aus“
-  setzen; jede andere Frostschutz-Einstellung schaltet die Optimierung ab. Der Schalter selbst übersteht
-  Neustarts, der gemerkte Modus nicht (wie heute).
+- Abtauoptimierung: Beim Abtauen stellt die HPSU den Bypass sonst auf einen Teil (etwa 30–50 %),
+  dann fließt Wärme aus dem Speicher in die Heizflächen. Im Betriebsmodus „Sommer“ steht der Bypass
+  beim Abtauen auf 100 %, das Speicherwasser bleibt im Speicher; das gilt nur, solange T-Frostschutz
+  „Aus“ ist.
+  - Ablauf: Bei Abtauen aus Heizen/Warmwasser in heizähnlichem Modus (Heizen, Absenken, Auto 1/2) auf
+    „Sommer“ stellen und den Modus merken; nach dem Abtauen (→ Heizen, → Warmwasser, → Standby) den
+    gemerkten Modus zurückstellen. Auf „Sommer“ stellt die Optimierung nur, wenn T-Frostschutz „Aus“
+    ist (Attribut `active` am Schalter); das Zurückstellen läuft immer.
+  - T-Frostschutz ändert die Integration nie selbst. Ist der Schalter an und T-Frostschutz nicht
+    „Aus“, gibt es eine Reparatur-Meldung (`defrost_antifreeze`). „Beheben“ erklärt, was die
+    Optimierung tut (Sommer → Bypass 100 %, die Speicherwärme bleibt im Speicher) und warum sie gerade
+    nicht wirkt, und bietet zwei Wege: „T-Frostschutz ausschalten“ (vorher sachlich die Folge: die
+    Frostschutzfunktion schaltet die Umwälzpumpe bei Kälte nicht mehr ein; nötig nur, wenn
+    wasserführende Teile frostgefährdet liegen, im frostfreien Gebäude ohne Nachteil; dann
+    T-Frostschutz auf „Aus“, nur als Master) oder „Abtauoptimierung ausschalten“ (T-Frostschutz
+    bleibt). Sie verschwindet, sobald T-Frostschutz „Aus“ oder der Schalter aus ist.
+  - Je Innengerät (Geräte, oben): HPSU compact V4 und V5 haben den Schalter, Standard an; Ultra (V6)
+    und alle anderen gewählten Innengeräte haben keine Optimierung und keinen Schalter (eine
+    vorhandene Entity wird entfernt); ohne gewähltes Innengerät gibt es den Schalter, Standard aus.
+  - Der Schalter übersteht Neustarts, solange der Nutzer ihn gestellt hat; sonst gilt der Standard.
+    Der gemerkte Modus übersteht keinen Neustart.
 - Warmwasser bereiten: T-WW-Soll 1 auf 70 °C, nach der Bestätigung den alten Wert zurück.
 - Wenn CAN und UART beide laufen, bleiben die Werte beider Busse getrennt erhalten (wie heute).
 
@@ -536,12 +570,13 @@ Umsetzung (Teil 3):
   `tv`, `temperature_outside`).
 - Zustände sprachunabhängig (HA-Standard):
   - Text-Sensoren → `sensor` mit Geräteklasse `enum`; Zustand ist ein Schlüssel (`heating`,
-    `hot_water`, `defrosting`, Fehlercodes `e9001` …), Anzeige übersetzt. Zusatzbefunde des Fehlercodes
-    als Attribut.
+    `hot_water`, `defrosting`, Fehlercodes `e9001` …), Anzeige übersetzt.
   - Auswahlen mit Text-Optionen (Betriebsmodus, SG-Modus, HK-Funktion, Gebäudedämmung …) → `select` mit
     übersetzten Optionen.
   - Einstellungen mit festen Zahlenwerten (Raumsoll 1–3, T-WW-Soll 1–3 …) → `number` mit
-    Min/Max/Schritt; nicht erlaubte Werte werden auf den nächsten gültigen gerundet.
+    Min/Max/Schritt; nicht erlaubte Werte werden auf den nächsten gültigen gerundet. T-WW-Soll 1–3:
+    35–70 °C, erlaubt 35, 40, 45–55 (1 °C), 60, 65, 70; hat das gewählte Innengerät einen Schritt
+    (Geräte, oben), dann 35–70 °C in diesem Schritt.
     Ausnahme: Wertelisten mit Text-Eintrag (T-Frostschutz, Heizgrenze Tag/Nacht, T_HK-Umschaltung,
     jeweils mit „Aus“) bleiben `select`; Optionen `off` und die Zahlenwerte, angezeigt mit Einheit.
   - Ein/Aus-Einstellungen (1× Warmwasser, Raumthermostat, Abtau-Optimierung …) → `switch`;
@@ -610,7 +645,10 @@ aktualisieren, Integration einrichten, erst dann die Bridge flashen.
     `tr_uart`), solange die erste Zeile von CAN kommt; sonst bleibt sie leer (kein Wert doppelt).
   - Externe Werte ohne Bus (COP, elektrische Leistung, Raum-Ist, Raum-Soll, Heißgas am Kondensator,
     Heizstab-Leistung): Options-Flow, Schritt „Dashboard“, je Wert ein Entity-Selector (Domain und
-    Geräteklasse eingeschränkt).
+    Geräteklasse eingeschränkt). Raum-Ist und Raum-Soll nehmen auch ein Thermostat (`climate`): das
+    Dashboard zeigt dann dessen Attribut `current_temperature` bzw. `temperature` (bei `heat_cool`
+    `target_temp_low`–`target_temp_high`) in der Temperatureinheit von HA, ohne Wert „---“; ein Klick
+    öffnet den Thermostat-Dialog.
   - Info-Box (welche Werte, Reihenfolge): ebenfalls im Options-Flow, Schritt „Dashboard“.
 - Card-Editor nur für die Darstellung: Layout hell/dunkel/petrol oder automatisch nach Dark-Mode,
   Animationen an/aus, Hintergrund/Box/Text.
@@ -618,7 +656,7 @@ aktualisieren, Integration einrichten, erst dann die Bridge flashen.
   Pumpe, Kältemittel- und Wasserfluss, 4-Wege-Ventil, Mischer/Bypass-Klappen), Farben nach Temperatur,
   Layouts hell/dunkel/petrol, Hintergrund/Box/Text anpassbar, Klick → More-Info.
 - Logik über Zustandsschlüssel (`heating`, `cooling`, …) statt Texte, Anzeige über die HA-Übersetzung;
-  Fehlercode rot bei Fehler; Texte de/en/fr/it.
+  Fehlercode und Anlagendiagnose rot bei Fehler bzw. Befund; Texte de/en/fr/it.
 
 Umsetzung (Teil 5):
 
@@ -642,6 +680,8 @@ Umsetzung (Teil 5):
   | `hot_water_setpoint` | `target_hot_water_temperature_1` | `dhw_setpoint` |
   | `dhw_mixer_position` / `bypass_valve` | `dhw_mixer_position` / `bypass_valve` | – |
   | `error_code` / `operating_mode` | `error_code` / `operating_mode` | – |
+  | `system_diagnosis` | `system_diagnosis` (Anlagendiagnose) | – |
+  | `room_thermostat` | `room_therm` (Einstellung Raumthermostat) | – |
   | `mode_of_operating` | `mode_of_operating` | `mode_of_operating` |
   | `liquid_temperature` | `tliq` | `t_liq` |
   | `dhw_run` | `dhw_run` (Taste) | – |
@@ -649,13 +689,15 @@ Umsetzung (Teil 5):
   | `condensing_temperature`, `refrigerant_high_pressure`, `evaporating_temperature`, `refrigerant_low_pressure` | – | `condensing_temp`, `refrigerant_high_pressure`, `evaporating_temp`, `refrigerant_low_pressure` (Rollen aus 6.2) |
 
   Externe Werte: `cop`, `electric_power`, `room_temperature`, `room_setpoint`, `hot_gas_condenser`,
-  `backup_heater_power`. Info-Box zur Auswahl: `error_code`, `operating_mode`, `mode_of_operating`,
-  `thermal_power`, `electric_power`, `cop`, `room_temperature`, `room_setpoint` (Standard: alle, in
-  dieser Reihenfolge). Passt die HA-Übersetzung eines Zustands nicht in den Kasten, nimmt das
+  `backup_heater_power`. Info-Box zur Auswahl: `error_code`, `system_diagnosis`, `operating_mode`,
+  `mode_of_operating`, `room_thermostat`, `thermal_power`, `electric_power`, `cop`,
+  `room_temperature`, `room_setpoint` (Standard: alle, in dieser Reihenfolge). Eine gespeicherte Auswahl ohne `system_diagnosis` bekommt
+  die Zeile einmal direkt nach `error_code` (sonst an den Anfang; Migration des Eintrags auf
+  Version 1.2), ebenso `room_thermostat` nach `mode_of_operating` (Version 1.3). Die Zeile zeigt kurz „Diagnose: OK“ (sonst passt der Wert nicht in den Kasten), ein Befund ist rot wie ein Fehlercode. Passt die HA-Übersetzung eines Zustands nicht in den Kasten, nimmt das
   Dashboard einen eigenen kurzen Text (nur dort, die Entity bleibt): Betriebsart `hot_water` →
   „Warmwasser“ / „Hot water“ / „Eau chaude“ / „Acqua calda“ statt „Warmwasserbereitung“ usw.
-- Knopf „Warmwasser bereiten“ (Wert-ID `dhw_run`, CAN-Taste `dhw_run`): immer die letzte Zeile der
-  Info-Box, nicht Teil der Auswahl; nur mit der Taste (CAN). Die Zeile zeigt den Text in der
+- Knopf „Warmwasser bereiten“ (Wert-ID `dhw_run`, CAN-Taste `dhw_run`): eigener Kasten mit Rahmen wie
+  die Wertkästen, unter „Speicher“ und „Soll“ über deren ganze Breite; nur mit der Taste (CAN). Der Knopf zeigt den Text in der
   Akzentfarbe (nicht fett); Doppelklick bzw. Doppeltipp (zwei Klicks innerhalb von 400 ms) löst
   `button.press` aus, ohne Rückfrage; ein einzelner Klick tut nichts (kein More-Info). Danach immer eine kurze
   Meldung (`hass-notification`): „Warmwasser wird bereitet“ bzw. der Fehler (z. B. nicht Master), in
@@ -744,81 +786,94 @@ Umsetzung (Teil 5):
 ### 10.1 Debug-Panel
 
 Anforderung: die Kommunikation wie in den Logs der bisherigen Komponenten mitlesen, ohne ESPHome-Log
-und ohne Firmware-Änderung.
+und ohne Firmware-Änderung; live, aus einer eigenen Aufzeichnung oder aus der Datei eines anderen
+Nutzers, als Log und als Kennlinien.
 
 - Option `show_debug_panel` im Schritt „Dashboard“ des Options-Flows, direkt unter `show_panel`,
   Standard aus. Ist sie an, registriert die Integration ein zweites Panel: URL `daikin-debugger`,
-  Titel „Daikin Debugger“ (in allen Sprachen), Icon `mdi:bug`, `require_admin=True`.
+  Titel „Daikin Debugger“ (in allen Sprachen), Icon `mdi:bug`, `require_admin=True`, und führt den
+  Datenbestand (10.4).
 - Die Log-Zeilen entstehen in der Integration: sie bekommt jeden CAN-Frame (gesendet und empfangen)
   und jedes UART-Stück mit ESP-Zeitstempel und dekodiert sie selbst. Die Bridge bleibt unverändert.
-- Aufgezeichnet wird nur, solange ein Debug-Panel zuhört und die Checkbox des Busses an ist; sonst
-  entstehen keine Zeilen (keine Last, kein Puffer in der Integration).
-- WebSocket (nur Admins):
-  - `daikin_heat_pump_control/debug/info` → `{"buses": ["can", "uart"], "device": {…}, "dev": bool}`
-    (eingerichtete Busse, Kopf 6.2.1, Entwicklungsinstanz 10.3; ohne geladenen Eintrag Fehler
-    `not_loaded`);
-  - `daikin_heat_pump_control/debug/subscribe` mit `buses` (Liste) → Ereignisse `{"lines": […]}`, je
-    Austausch mit der Bridge ein Ereignis. Der Verteiler liegt in `hass.data` und übersteht das
-    Neuladen des Eintrags; eine offene Seite liest danach weiter.
-- Eine Zeile: `bus`, `dir` (`rx`, `tx` oder `event`), `time` (HA-Uhr in ms, aus dem ESP-Zeitstempel
+  Zeilen entstehen, solange jemand zuhört: der Datenbestand bei laufender Aufnahme (10.4) oder eine
+  Aufzeichnung (10.2); sonst keine (keine Last).
+- Eine Zeile: `bus`, `dir` (`rx`, `tx`, `event` oder `calc`), `time` (HA-Uhr in ms, aus dem ESP-Zeitstempel
   zurückgerechnet), `esp` (ESP-Zeit in ms), bei Frames `data` (hex; CAN zusätzlich `can_id`), dazu
   `values` (dekodierte Werte: `key`, `name` = Übersetzungsschlüssel des Entity-Namens oder leer,
   `value` als Text mit Einheit, `unconfirmed: true` bei einem Wert eines Zusatzregisters, den das
   Profil nur als unbestätigt kennt; die Liste zeigt dahinter „(?)“) und bei Ereignissen `event` mit
   `key`/`register`/`count`.
+  Berechnete Werte (`calc`): bei jedem Austausch mit der Bridge, in dem sich berechnete Werte eines
+  Busses geändert haben, eine Zeile `dir: "calc"` mit diesen Werten (`values` wie oben, Einheit und
+  Nachkommastellen wie die Entity, `name` = Übersetzungsschlüssel der Entity), ohne `data`. Das sind
+  die Werte, die die Integration zu der Zeit gerechnet hat: CAN thermische Leistung und Spreizung
+  (roh und geglättet), die Differenzen, TV-Maximum, Anlagendiagnose; UART thermische Leistung und
+  Spreizung (roh und geglättet), Unterkühlung, Heißgas-Überhitzung, Druck und Sättigung nach Rolle
+  (Hoch-/Niederdruck). Nur die aktiven Werte; ältere Logs haben keine `calc`-Zeilen.
   Ereignisse: `unknown` (CAN-Frame ohne abgefragten Wert), `implausible`, `no_answer`,
   `no_read_back`, `checksum` (S-Frame mit falscher Prüfsumme, trotzdem genutzt), `dropped`
   (verworfene UART-Bytes, auch I-Frames mit falscher Prüfsumme), `nak`, `short_payload`, `overflow`
   (Pufferüberlauf der Bridge), `detection` (UART-Bytes während der Protokollerkennung bzw. beim
   Mitlesen ohne Protokoll).
-- Seite: zwei Checkboxen „CAN-Logs aktivieren“ / „UART-Logs aktivieren“ (eine Checkbox ohne den Bus
-  ist gesperrt), Textfilter (findet auch die Schlüssel), Pause/Fortsetzen (die Zeilen werden weiter
-  gesammelt), Leeren, Kopieren (Kopf und Text der Liste), Exportieren, Importieren, automatisches Scrollen
-  (Standard an), „Neueste zuerst“ (Standard an; Reihenfolge der Liste, Kopieren folgt ihr) und die
-  Auswahl „Werte“: Name oder Schlüssel. Die Liste behält höchstens 5000 Zeilen.
-- Werte: Name = Entity-Name aus den Übersetzungen der Integration
-  (`component.<domain>.entity.<platform>.<key>.name` über `hass.localize`, in der Sprache des
-  Nutzers, nicht der in HA umbenannte Name), ohne Übersetzung der Schlüssel; Schlüssel = Schlüssel
-  der Werte-Tabelle (z. B. `defrost_operation`), zugleich `translation_key` und Ende der unique_id
-  `<entry_id>_<bus>_<key>`. Die Auswahl ändert nur die Anzeige; die Zeilen tragen immer den
-  Schlüssel. Ereignistexte im Bundle (de/en/fr/it).
-- Export: JSON-Datei `daikin-debug-<Zeit>.json` mit `format` = `daikin_heat_pump_control.debug_log`,
-  `version` 1, `exported`, `device` (Kopf mit Gerätedaten und Bestandsaufnahme, 6.2.1) und `lines`
-  (alle Zeilen der Liste, ungefiltert, älteste zuerst, eine
-  Zeile je Textzeile). `version` ist die Version des Dateiformats: Neue Felder ändern sie nicht
-  (ob eine Datei ein Feld hat, zeigen das Feld selbst und `device.integration`); sie steigt nur, wenn
-  ein vorhandenes Feld wegfällt oder seine Bedeutung ändert. Import und Auswerteskript lesen jede
-  Version bis zur eigenen und übergehen unbekannte Felder. Import liest nur solche Dateien; die Datei ersetzt die Anzeige, die Liste
-  steht still (wie Pause), die Live-Zeilen laufen im Hintergrund weiter und erscheinen mit
-  „Fortsetzen“.
-- Die Checkboxen und die Auswahl „Werte“ merkt sich der Browser (`localStorage`, Schlüssel
-  `daikin_heat_pump_control.debugger`); beim nächsten Öffnen liest das Panel die gemerkten Busse
-  sofort, sofern sie eingerichtet sind.
+- Die Seite ist eine Ansicht auf den Datenbestand der Integration (10.4); der Browser hält nur, was
+  er gerade zeigt. Von oben:
+  1. Quellen-Leiste: was die Ansichten zeigen (Quelle, Zeilen, Zeitraum des Bestands) und die
+     Aktionen (Aufnahme Start/Stopp, Als Aufzeichnung speichern, Importieren, Exportieren, Leeren
+     bzw. Zurück zu Live); bei einem Import der Geräte-Kopf der Datei (6.2.1), sonst unter dem
+     Reiter Log wie bisher.
+  2. Zeitraum: Filter der Ansicht auf den Bestand, gemeinsam für beide Reiter (10.4).
+  3. Reiter „Kennlinien“ und „Log“ (Standard „Kennlinien“, gewählter Reiter im Browser gemerkt).
+  4. „Aufzeichnungen“ (Ablage, 10.2) und „CAN-Nachricht senden“ (10.3), aufklappbar.
+- Reiter Log: Checkboxen CAN und UART (reine Anzeigefilter des Logs; ein Bus, der
+  nicht eingerichtet ist und im Bestand fehlt, ist gesperrt), Textfilter (findet auch Schlüssel und
+  Frames; sucht im Backend), „Berechnet“ (`calc`-Zeilen zeigen, Standard an; Filter im Backend),
+  „Neueste zuerst“ (Standard an), „Kopieren“ (Kopf und die geladenen
+  Zeilen in der Reihenfolge der Liste), die Liste (10.4). Checkboxen, „Berechnet“ und „Neueste
+  zuerst“ merkt sich der Browser (`localStorage`, Schlüssel `daikin_heat_pump_control.debugger`).
+- Werte heißen in Log und Kennlinien immer mit dem Entity-Namen aus den Übersetzungen der
+  Integration (`component.<domain>.entity.<platform>.<key>.name` über `hass.localize`, in der
+  Sprache des Nutzers, nicht der in HA umbenannte Name), ohne Übersetzung mit dem Schlüssel der
+  Werte-Tabelle (z. B. `defrost_operation`, zugleich `translation_key` und Ende der unique_id
+  `<entry_id>_<bus>_<key>`). Die Zeilen tragen immer den Schlüssel. Ereignistexte im Bundle
+  (de/en/fr/it).
+- Dateiformat (Export, Aufzeichnung, Import): JSON, gzip-komprimiert, mit `format` =
+  `daikin_heat_pump_control.debug_log`, `version` 1, `exported`, `device` (Kopf mit Gerätedaten und
+  Bestandsaufnahme, 6.2.1) und `lines` (älteste zuerst, eine Zeile je Textzeile); Aufzeichnungen
+  zusätzlich `recording`, `contents`, `goals`, `master` (10.2). `version` ist die Version des
+  Dateiformats: Neue Felder ändern sie nicht (ob eine Datei ein Feld hat, zeigen das Feld selbst und
+  `device.integration`); sie steigt nur, wenn ein vorhandenes Feld wegfällt oder seine Bedeutung
+  ändert. Import und Auswerteskript lesen jede Version bis zur eigenen und übergehen unbekannte
+  Felder.
+- WebSocket (nur Admins): `daikin_heat_pump_control/debug/info` → `{"buses": ["can", "uart"],
+  "device": {…}, "dev": bool}` (eingerichtete Busse, Kopf 6.2.1, Entwicklungsinstanz 10.3; ohne
+  geladenen Eintrag Fehler `not_loaded`); alles Weitere 10.2 und 10.4.
 
-### 10.2 Langzeitaufzeichnung
+### 10.2 Aufzeichnungen
 
 Anforderung: CAN und UART über Stunden aufzeichnen (z. B. bis ein Abtauvorgang dabei ist), ohne dass
 das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
 
-- Im Debug-Panel ein Knopf „Langzeitaufzeichnung“, der einen umrahmten Bereich auf- und zuklappt
+- Im Debug-Panel ein Knopf „Aufzeichnungen“ (die Ablage), der einen umrahmten Bereich auf- und zuklappt
   (Zustand im Browser gemerkt, `daikin_heat_pump_control.recordings`). Läuft eine Aufzeichnung,
   zeigt schon der Knopf „● HH:MM:SS“. Zeiten in der Liste: Beginn im Format der Sprache, zweistellig
   mit Sekunden, Dauer `HH:MM:SS`.
-- Im Bereich: Dauer 1, 10 oder 30 min, 1, 2 oder 5 h bzw. „Heizen + WW + Abtauen“ (Standard,
-  gemerkt), ein Knopf „Aufzeichnung starten“ (gesperrt, solange eine läuft), Liste der Aufzeichnungen (Beginn, Dauer,
+- Im Bereich: Höchstdauer 1, 10 oder 30 min, 1, 2, 5, 12 oder 24 h (Standard 24 h), Ziele als
+  Kästchen „Warmwasserbereitung“, „30 min Heizen“, „Abtauen“ (keines, eines oder mehrere; Standard
+  alle drei; beides gemerkt), ein Knopf „Aufzeichnung starten“ (gesperrt, solange eine läuft; der Start leert den
+  Datenbestand und schaltet dessen Aufnahme an, 10.4), Liste der Aufzeichnungen (Beginn, Dauer,
   Zeilen, Größe, Grund des Endes, Inhalt, „TX / Master“ ja/nein mit Erklärung als Tooltip;
+  Laden in den Datenbestand (10.4; die geladene ist markiert, ihr Knopf „Geladen“ gesperrt),
   Herunterladen, Löschen mit Rückfrage). Die laufende Aufzeichnung ist die oberste Zeile: Laufzeit,
-  Zeilen, „läuft bis …“ (mit Fortschritt der Bestandsaufnahme), als Inhalt die Zählung bzw. bei
-  „Heizen + WW + Abtauen“ die Checkliste der Ziele, und der Knopf „Aufzeichnung beenden“.
+  Zeilen, „läuft bis …“ (mit Fortschritt der Bestandsaufnahme), als Inhalt die Zählung bzw. mit
+  Zielen die Checkliste der gewählten Ziele, und der Knopf „Aufzeichnung beenden“.
 - Master (`master`, jede Aufzeichnung): ja, solange diese Instanz Master aller verbundenen Bridges
   ist (Master-Status wie in 3.1; nur nein zählt, unbekannt etwa nach einem kurzen Neuverbinden
   nicht; beim Start und bei jeder Prüfung des Zustands); einmal nein bleibt nein, denn dann fehlen
   die Anfragen (TX) der anderen Instanz. Steht in der Liste und am Ende der Datei; ältere
   Aufzeichnungen zeigen „–“.
 - Die Integration zeichnet auf (`recording.py`, `Recordings` je Eintrag): sie hört auf alle
-  eingerichteten Busse des Debug-Logs (10.1), unabhängig von den Checkboxen und offenen Panels. Die
-  Zeilen erscheinen nicht im Logfenster des Panels (unter dem Bereich). Höchstens eine Aufzeichnung
-  gleichzeitig.
+  eingerichteten Busse (10.1), unabhängig von offenen Panels und der Aufnahme des Datenbestands.
+  Höchstens eine Aufzeichnung gleichzeitig.
 - Beim Start läuft eine Bestandsaufnahme (6.2.1), wenn diese Instanz sie starten kann (UART, Master,
   Protokoll bekannt, keine andere läuft); sonst enthält der Kopf die gespeicherte. Der Kopf wird
   geschrieben, sobald sie fertig ist; die Zeilen warten so lange.
@@ -846,36 +901,40 @@ das Debug-Panel offen bleibt und ohne die Liste im Browser zu füllen.
     „läuft bis …“ „+ n Zusatzregister (1/min)“.
 - Datei: Zeilen alle 10 s angehängt an `<config>/daikin_heat_pump_control/recordings/<id>.part`
   (id = Startzeit UTC `YYYYMMDDTHHMMSSZ`), am Ende komprimiert zu `<id>.json.gz` im Format des
-  Exports. Zusätzlich im Kopf `recording` (`started`, `minutes`, `until_complete`, `extra`) und am
-  Ende nach `lines`: `contents`, `goals` (nur „Heizen + WW + Abtauen“) und `master`. Die Liste liegt
+  Exports. Zusätzlich im Kopf `recording` (`started`, `minutes`, `goals_wanted`, `extra`) und am
+  Ende nach `lines`: `contents`, `goals` (nur mit Zielen) und `master`. Die Liste liegt
   im Store `daikin_heat_pump_control.<entry_id>.recordings`; Dateien und Liste werden mit dem Eintrag
   entfernt.
-- Dauer „Heizen + WW + Abtauen (max. 24 h)“ (`minutes: "complete"`, `logic/recording_goals.py`): endet
-  (`complete`), sobald je ein ganzer Durchlauf Warmwasser und Abtauen und 30 min Heizen am Stück mit
-  laufendem Verdichter erfasst sind; ein beim Start schon laufender Durchlauf zählt nicht. Abtauen
-  ist nur nötig, solange die Außentemperatur unter 7 °C liegt (ohne bekannte Außentemperatur immer).
-  Danach läuft die Aufzeichnung noch 20 min nach, spätestens endet sie nach 24 h (`done`). Zustände
+- Ziele (`goals_wanted`: `hot_water`, `heating`, `defrost`; `logic/recording_goals.py`): ohne Ziel
+  endet die Aufzeichnung nach der Höchstdauer. Mit Zielen endet sie (`complete`), sobald alle
+  gewählten erfasst sind: ein ganzer Durchlauf Warmwasser, 30 min Heizen am Stück mit laufendem
+  Verdichter, ein ganzer Durchlauf Abtauen; ein beim Start schon laufender Durchlauf zählt nicht.
+  Abtauen ist nur nötig, solange die Außentemperatur unter 7 °C liegt (ohne bekannte
+  Außentemperatur immer). Danach läuft die Aufzeichnung noch 20 min nach. Die Höchstdauer gewinnt
+  immer: sie beendet auch den Nachlauf und eine Aufzeichnung mit offenen Zielen (`done`). Zustände
   aus CAN (Betriebsart, Verdichter, Außentemperatur), sonst aus UART (Betriebsart, 3-Wege-Ventil,
-  Abtau-Bit, Verdichterdrehzahl, Außentemperatur). Die Zeile zeigt eine Checkliste; die Datei
-  enthält `recording.until_complete` und am Ende `goals`.
+  Abtau-Bit, Verdichterdrehzahl, Außentemperatur). Die Zeile zeigt eine Checkliste der gewählten
+  Ziele; die Datei enthält `recording.goals_wanted` und am Ende `goals`. Ältere Aufzeichnungen mit
+  `until_complete: true` gelten als alle drei Ziele.
 - Inhalt (`contents`, jede Aufzeichnung, `RecordingContents`): während der Aufzeichnung gezählt aus
   denselben Zuständen – Minuten Heizen mit laufendem Verdichter, Durchläufe und Minuten Warmwasser
   und Abtauen (ein beim Start laufender Durchlauf zählt mit; ein unbekannter Zustand behält den
   letzten). Steht in der Liste und am Ende der Datei; `null`, solange kein Bus den Zustand kennt.
   Ältere Aufzeichnungen ohne `contents` zeigen „–“.
-- Ende: nach der Dauer (`done`, Anzeige „vollständig“; bei „Heizen + WW + Abtauen“ „nach 24 h
-  unvollständig“), Ziele erreicht (`complete`), per Knopf (`stopped`, „abgebrochen“), beim Entladen
+- Ende: nach der Höchstdauer (`done`, Anzeige „vollständig“; mit offenen Zielen „Höchstdauer
+  erreicht, Ziele offen“), Ziele erreicht (`complete`), per Knopf (`stopped`, „abgebrochen“), beim Entladen
   des Eintrags oder Stopp von Home Assistant (`restart`, „unterbrochen“). Eine beim
   Einrichten gefundene offene Datei (Absturz) wird abgeschlossen (`interrupted`, ebenfalls
   „unterbrochen“, Ende = letzte Änderung der Datei).
-- Höchstens 5 Aufzeichnungen; danach startet keine neue (`too_many`), bis eine gelöscht ist.
+- Höchstens 5 Aufzeichnungen (auch gespeicherte Live-Bestände, Grund `saved` „gespeichert“, 10.4);
+  danach startet bzw. speichert keine neue (`too_many`), bis eine gelöscht ist.
 - WebSocket (nur Admins): `debug/recordings/subscribe` (Zustand jetzt und bei Änderung, Zeilenzahl
   höchstens einmal je Sekunde), `debug/recording/start` (`minutes`: 1, 10, 30, 60, 120, 300 oder
   `"complete"`), `debug/recording/stop`,
   `debug/recording/delete` (`recording_id`). Download über
   `/api/daikin_heat_pump_control/recordings/<id>` (nur Admins, signierter Pfad über
   `auth/sign_path`); 409 während die Aufzeichnung läuft.
-- Import im Debugger nimmt auch `.json.gz` (zeigt die letzten 5000 Zeilen); Auswertung 6.2.1.
+- Auswertung der Dateien 6.2.1.
 
 ### 10.3 CAN-Nachricht senden (nur Entwicklung)
 
@@ -886,7 +945,7 @@ um zu prüfen, ob Softwarestände lesbar sind. Nur in einer Entwicklungsinstanz 
   `2027.1.0.dev0`, nächtliche Builds `….devJJJJMMTThhmm`; Releases und Betas nie). `debug/info`
   meldet `dev: true|false`. Der Bereich erscheint nur bei `dev` und eingerichtetem CAN; das Backend
   prüft es beim Senden ebenfalls (`not_dev`).
-- Im Debug-Panel ein Knopf „CAN-Nachricht senden“ unter „Langzeitaufzeichnung“, der einen
+- Im Debug-Panel ein Knopf „CAN-Nachricht senden“ unter „Aufzeichnungen“, der einen
   umrahmten Bereich auf- und zuklappt (Zustand und zuletzt eingegebener Text im Browser gemerkt,
   `daikin_heat_pump_control.can_send`).
 - Eingabe: ein Textfeld für die Hex-Bytes (z. B. `31 00 FA 01 99`; Trennung durch Leerzeichen
@@ -911,6 +970,155 @@ um zu prüfen, ob Softwarestände lesbar sind. Nur in einer Entwicklungsinstanz 
   Tabelle das Register kennt, der dekodierte Wert; sonst „keine Antwort (3 s)“ oder der Fehler. Ein
   Klick auf eine Zeile übernimmt den Frame ins Textfeld.
 - Gesendete Frames und Antworten erscheinen wie alle anderen im CAN-Log (10.1).
+
+### 10.4 Datenbestand, Log und Kennlinien
+
+Anforderung: Live-Daten, eigene Aufzeichnungen und Logs anderer Nutzer an einer Stelle; Log und
+Kennlinien sind zwei Ansichten darauf; der Browser hängt auch bei 24 h Log nicht.
+
+Datenbestand (`debug_store.py`, `DebugStore` je Eintrag, `runtime_data.debug_store`; None bei
+ausgeschaltetem Debug-Panel):
+
+- Eine Quelle zur Zeit, jede ersetzt die vorige:
+  - `live`: die Zeilen der Busse, solange die Aufnahme läuft (Standard an); gleitend 24 h (älteres
+    fällt stündlich weg, in ganzen Blöcken des Index zu 1000 Zeilen).
+  - `recording`: eine fertige Aufzeichnung („Laden“ in der Ablage, 10.2).
+  - `import`: eine hochgeladene Log-Datei (anderer Nutzer).
+  Laden und Import verwerfen den Live-Bestand; solange sie geladen sind, kommen keine Live-Zeilen
+  dazu. „Zurück zu Live“ leert den Bestand und schaltet die Aufnahme an.
+- Aufnahme Start/Stopp (nur bei `live`): Stopp = der Bestand bleibt, wie er ist (nichts kommt dazu,
+  nichts fällt nach 24 h heraus); Start = es geht weiter (mit Lücke). Der Start einer
+  Aufzeichnung leert den Bestand und schaltet die Aufnahme an (der Bestand ist dann die
+  laufende Aufzeichnung); Stopp ist gesperrt, solange sie läuft. „Leeren“ leert, die Aufnahme bleibt,
+  wie sie ist.
+- Inhalt:
+  - Rohzeilen in `<config>/daikin_heat_pump_control/debug/lines.jsonl` (eine JSON-Zeile je Log-Zeile,
+    ohne Begrenzung; 24 h sind ~680 000 Zeilen, als Python-Objekte 0,5–1 GB, daher nicht im
+    Arbeitsspeicher), neue Zeilen alle 10 s angehängt, ein Index (Zeit und Position jeder 1000.
+    Zeile) für schnelles Blättern.
+  - Werte-Verlauf je Wert und Bus (`<bus>.<key>`) im Arbeitsspeicher: nur Änderungen (Zeit, Wert).
+    Art aus dem Text des Werts: Zahl mit Einheit (`30.0 °C`, `5757 h`, `-2`), Ein/Aus (`on`/`off`)
+    oder Text (Zustandsschlüssel, Softwarestand); „—“ ist unbekannt (Lücke). Die Art legt der erste
+    bekannte Wert fest; ein Wert anderer Art gilt als unbekannt.
+  - Kopf: bei `live` der aktuelle Geräte-Kopf (6.2.1), bei `recording`/`import` der aus der Datei.
+- `debug/state.json` neben der Datei: Quelle, Name (Id der Aufzeichnung bzw. Dateiname), Aufnahme
+  an/aus, Kopf der geladenen Datei. Nach Neustart oder Neuladen liest der Bestand Datei und Zustand
+  zurück (bei `live` fallen Zeilen älter als 24 h und unlesbare dabei aus der Datei; eine geladene
+  Aufzeichnung bzw. ein Import wird nicht gekürzt). Ausschalten des Debug-Panels und Entfernen des
+  Eintrags löschen beides.
+- Import: `POST /api/daikin_heat_pump_control/debug/import?name=<Dateiname>` (nur Admins, Inhalt
+  gzip; eine unkomprimierte Datei packt der Browser vorher; höchstens 64 MB; WebSocket-Nachrichten
+  sind zu klein). Der Browser liest die Datei nicht selbst. Fehler: `not_gzip`, `unreadable`,
+  `no_lines` (Bestand unverändert), `too_large` (413), `no_store` (404); die Seite zeigt sie unter
+  der Quellen-Leiste, während des Hochladens einen Fortschritt.
+- Export: `GET /api/daikin_heat_pump_control/debug/export` (nur Admins, signierter Pfad über
+  `auth/sign_path`): der ganze Bestand im Dateiformat (10.1) als `daikin-debug-<Zeit>.json.gz`, Kopf
+  wie oben, unabhängig von Zeitraum und Filtern.
+- Als Aufzeichnung speichern (nur `live`, nicht während einer Aufzeichnung): der Bestand wird
+  eine neue Aufzeichnung der Ablage (10.2; Beginn = älteste Zeile, Ende = jetzt, Grund `saved`
+  „gespeichert“, `contents`, `goals` und `master` leer); zählt zu den höchstens 5 (`too_many`).
+- WebSocket (nur Admins; ohne Debug-Panel Fehler `no_store`):
+  - `debug/store/subscribe` → Zustand jetzt und bei Änderung (höchstens einmal je Sekunde): `source`,
+    `name`, `recording` (Aufnahme an/aus), `recording_locked` (Aufzeichnung läuft), `first`,
+    `last`, `lines`, `buses` (Busse im Bestand), `device` (Kopf) und `values`: je Wert `id`
+    (`<bus>.<key>`), `bus`, `key`, `name` (Übersetzungsschlüssel), `kind` (`number` | `binary` |
+    `text`), `unit`.
+  - `debug/store/record` mit `on` (Aufnahme Start/Stopp; `locked` während einer
+    Aufzeichnung, `not_live` bei einer geladenen Quelle).
+  - `debug/store/clear` (leert; bei `recording`/`import` zurück zu Live mit Aufnahme an),
+    `debug/store/load` mit `recording_id` (`not_found`), `debug/store/save` (`not_live`, `busy`,
+    `too_many`).
+  - `debug/lines` mit `before` bzw. `after` (ms), `limit` (1–1000), `buses`, `text`, `calc`
+    (false: ohne `calc`-Zeilen) → `lines`
+    (älteste zuerst; ohne `after` die neuesten vor `before`), `more_before`, `more_after`. `text`
+    behält die Zeilen, deren JSON den Text enthält (Groß/Klein egal).
+  - `debug/lines/subscribe` mit `buses`, `text`, `calc` → neue Zeilen des Bestands, sobald sie kommen (je
+    Austausch mit der Bridge ein Ereignis `{"lines": […]}`); nur bei `live`.
+  - `debug/series/get` mit `ids`, `start`, `end` (ms; ohne `end` die neueste Zeile, ohne `start`
+    `span` ms davor bzw. die älteste Zeile), `span`, `points` (4–10 000, Standard 1000) → `start`,
+    `end`, `first`/`last`, `series`: je bekanntem Wert `[[Zeit, Wert], …]`, zuerst der zu `start`
+    geltende Wert. Zahlen ausgedünnt: ab mehr als `points` Wechseln je Zeitabschnitt (`points`/4
+    Abschnitte) erster, kleinster, größter und letzter Wert und eine Lücke (`null`), wenn eine darin
+    liegt; Ein/Aus und Text vollständig.
+
+Zeitraum (gemeinsam für Log und Kennlinien):
+
+- Ein Filter der Ansicht auf den Bestand; der Bestand ändert sich dadurch nicht, der Export enthält
+  immer den ganzen.
+- Knöpfe „Gesamt“, 5, 15, 30 min, 1, 2, 5, 12, 24 h. Eine Länge zeigt die neuesten Minuten bzw.
+  Stunden und folgt dem Bestand (rechter Rand = neueste Zeile, „● live“ solange die Aufnahme
+  läuft); „Gesamt“ zeigt alles und folgt ebenfalls.
+- Anhalten: ◀ (schiebt um die Länge zurück) oder Wegscrollen im Log vom Rand mit den neuesten
+  Zeilen. Dann steht der Zeitraum fest (nichts rückt nach, nichts fällt heraus), statt „● live“
+  steht „⏸ angehalten · n neue Zeilen“ mit „Zu den neuesten“; die Aufnahme läuft weiter.
+- Fortsetzen: „Zu den neuesten“ (auch schwebend über der Liste), ▶ bis zur neuesten Zeile, eine
+  Kurzwahl, oder Zurückscrollen an den Rand (nur wenn das Scrollen angehalten hat). ◀ ist am Anfang
+  des Bestands gesperrt, ▶ solange er folgt. Daneben der Zeitraum („05.12., 14:10:00 – 05.12.,
+  14:25:00“).
+
+Reiter Log:
+
+- Die Liste lädt die Zeilen des Zeitraums seitenweise (200) über `debug/lines` mit den Filtern;
+  „ältere Zeilen im Zeitraum laden“ holt die nächste Seite, am Anfang des Zeitraums „Anfang des
+  Zeitraums – weiter zurück mit ◀“ bzw. „Anfang des Bestands“. Neue Zeilen kommen bei folgendem
+  Zeitraum über `debug/lines/subscribe` dazu (bei einer Länge fallen dafür die ältesten aus der
+  Liste). Anzeige „x von y Zeilen im Zeitraum geladen“ (y aus dem Index geschätzt, ungefiltert).
+- „Neueste zuerst“: die neuesten oben, sonst unten; das Anhalten durch Scrollen und der schwebende
+  Knopf folgen der Reihenfolge.
+
+Reiter Kennlinien:
+
+- Auswahl der Werte des Bestands (aus `debug/store/subscribe`, alle Busse) über vier
+  Klapplisten nebeneinander: „Dashboard“, „Messwerte“, „Einstellungen“, „Ausstattung“, jede mit
+  „n/m“ (gewählt / Werte). Ein Klick öffnet die Liste darunter (eine zur Zeit): Filterfeld (Fokus
+  beim Öffnen, sucht im angezeigten Text und in `<bus>.<key>`), darunter Kästchen. Schließen per
+  erneutem Klick, Escape oder Klick daneben; der Filtertext bleibt je Liste erhalten. Eine Liste
+  ohne Werte ist gesperrt.
+  - „Dashboard“: die Werte, die das Dashboard zeigt (`BUS_VALUES`, je Bus der dort genannte
+    Schlüssel), außer „Warmwasser bereiten“ und Anzahl Lüfter; dazu gehören Betriebsart und
+    Betriebsmodus.
+  - „Messwerte“: alle übrigen Werte, auch Zustände, Zähler, Diagnose und Werte ohne
+    Tabelleneintrag.
+  - „Einstellungen“: übrige CAN-Werte der Gruppe Einstellung (UART kennt keine).
+  - „Ausstattung“: die Ausstattung des Außengeräts aus UART 0x00 (Anzahl Verdichter, Lüfter,
+    Ventile, Inneneinheiten), damit die Anzahl nicht mit dem Wert verwechselt wird (z. B.
+    Anzahl 4-Wege-Ventile mit dem 4-Wege-Ventil).
+  - Die Gruppe liefert das Backend je Wert (`group`: `dashboard`/`measurement`/`setting`/
+    `equipment`), die Zuordnung hängt nur von Bus und Schlüssel ab, also auch für geladene und
+    importierte Logs; ohne `group` gilt ein Wert als Messwert.
+  - In den Listen erst die CAN-, dann die UART-Werte, jeweils unter einem Trennstrich mit dem Bus
+    als Titel (nur wenn der Bus Werte hat; Titel mittig, in der Farbe des Knopfs „Warmwasser
+    bereiten“ im Dashboard, hell bzw. dunkel nach dem Dark-Mode von HA); darin alphabetisch nach
+    dem Namen wie im Log, ohne Bus dahinter.
+  - Die gewählten Werte stehen darunter als Chips (Name mit „(CAN)“ / „(UART)“ und ×), in der
+    Reihenfolge der Wahl; daneben „Auswahl leeren“ und „x von y Werten gewählt“. Auch die
+    Diagramme nennen den Bus hinter dem Namen.
+  - Die Auswahl merkt sich der Browser (`daikin_heat_pump_control.charts`); gewählte Werte, die der
+    Bestand nicht hat, bleiben gemerkt, erscheinen aber nicht.
+- Die Checkboxen CAN/UART des Logs gibt es hier nicht: die Kennlinien zeigen immer alle
+  gewählten Werte; der Bus steht im Namen.
+- Abfrage `debug/series/get` für den Zeitraum, `points` = Breite in Pixeln (200–2000); solange der
+  Zeitraum folgt, alle 10 s neu.
+- Diagramm: HA-Verlauf (`state-history-charts`): Text und Ein/Aus als Zeitstreifen, Zahlen als
+  Kennlinien, ein Diagramm je Einheit, gemeinsamer Zoom. Das Frontend baut daraus `HistoryResult`
+  (`line` je Einheit, `timeline` je Ein/Aus- und Text-Wert; übersetzter Zustand über die
+  Entity-Übersetzungen der Integration bzw. bei Ein/Aus die von HA, unbekannt als „Unbekannt“). Ohne
+  gewählten Wert ein Hinweis statt des Diagramms.
+- Die Log-Werte sind keine Entities; die HA-Diagramme schlagen den Zustand aber nach (ohne ihn
+  zeichnet der Zeitstreifen in der Farbe „nicht verfügbar“, also unsichtbar). Der Reiter beantwortet
+  deshalb die Anfrage der Diagramme nach den Zuständen (Lit-Context `states`) selbst: die
+  HA-Zustände plus je Log-Wert ein Zustand (Zahl: Einheit, `state_class` `measurement`; Ein/Aus:
+  `binary_sensor`; Text: `sensor` mit `device_class` `enum` und den vorkommenden Zuständen als
+  `options`). Klicks öffnen keinen More-Info-Dialog.
+- Die HA-Elemente sind keine öffentliche Schnittstelle: das Panel lässt den Router des Frontends
+  (`partial-panel-resolver`) das Panel „history“ laden, das die Diagramme mitbringt, sonst über die
+  Karten-Helfer eine History-Graph-Karte; fehlen sie danach, nennt der Reiter die fehlenden
+  Elemente (dann nachziehen).
+
+Umsetzung in zwei Teilen: A Backend (Aufnahme Start/Stopp, Zustand-Abo, neue Zeilen per Abo,
+Filter in `debug/lines`, Kopf, Export, Als Aufzeichnung speichern); B Oberfläche (Quellen-Leiste,
+Zeitraum, Reiter, Liste aus dem Backend, Import nur per Upload; Pause und die Liste im Browser
+entfallen).
 
 ## 11. Tests (ohne Hardware)
 
@@ -939,7 +1147,7 @@ Testebenen:
 - Unit-Tests (ohne HA): CAN-Kodierung/-Dekodierung je Entity-Art, Planer (Intervalle, Busruhe,
   Zeitüberschreitung, Mithören), Schreiben (Änderung, Rundung, Rücklesen, Zähler), UART-Rahmen (I/S,
   Teilrahmen, CRC-Fehler, NAK, Erkennung), Konverter, Sättigung (Vergleich mit der bisherigen
-  Tabelle), berechnete Werte, Glättung, Fehlererkennung, Abtauoptimierung – gegen den Simulator, wo es
+  Tabelle), berechnete Werte, Glättung, Anlagendiagnose, Abtauoptimierung – gegen den Simulator, wo es
   um Abläufe geht.
 - Integrationstests mit `pytest-homeassistant` gegen simulierte ESPs: Config-Flow
   (Erkennung, Auswahl, bisherige Firmware; je ein ESP pro Bus und ein ESP mit beiden Bussen,
@@ -1000,7 +1208,7 @@ Tests und Frontend-Build.
 | Systemzeit | ein Zeitstempel-Sensor, standardmäßig aus |
 | Abfrageintervalle | global + Gruppen Messwerte/Zustände/Einstellungen/Zähler |
 | Heizprogramm 1 | vorerst nicht |
-| Abtauoptimierung | Verhalten wie heute |
+| Abtauoptimierung | Modus „Sommer“ beim Abtauen (Bypass 100 %), nur bei T-Frostschutz „Aus“; T-Frostschutz nie selbst geändert, sonst Reparatur-Meldung mit „Beheben“; Schalter bei V4/V5 standardmäßig an, ohne Innengerät aus, sonst nicht vorhanden |
 | Dampfdrucktabelle | CoolProp, feiner; Qualität mindestens gleich |
 | Fehlersuche | Dienst, Log-Level, Diagnose statt Entities |
 | Dashboard | SVG-Layouts übernehmen und anpassen, Card-/Editor-Logik neu |
@@ -1015,14 +1223,14 @@ Tests und Frontend-Build.
 | Repo-Aufbau | Standard `custom_components/<domain>/`, Releases über Tags, kein Zip |
 | Test-Umgebung | `pytest-homeassistant==2026.11.3` (offizieller Nachfolger von `pytest-homeassistant-custom-component`, das ab 2026.11 nicht mehr funktioniert) |
 | Schreiben aus HA | Dienstaufruf wartet auf das Rücklesen, Fehler übersetzt |
-| Zusatzbefunde Fehlercode | wie bisher: nur der erste, Attribut `finding` |
+| Fehlercode / Anlagendiagnose | Fehlercode 1:1 (Attribut `code`); Prüfungen als eigene Entity `system_diagnosis` (nur der erste Befund, Diagnose, im Dashboard unter dem Fehlercode) |
 | Zähler Schreibvorgänge | alle gesendeten Schreib-Frames, auch Logik und `send_raw_can` |
 | `send_raw_can` | erste passende Antwort (gleiches Register), höchstens 3 s |
 | Heizkurvenadaption schreiben | zurückgestellt bis zum Test an der Anlage (Teil 6) |
 | Durchfluss UART | 0x62 liefert l/min ×10; umgerechnet in L/h wie CAN |
 | UART-Werte je Gerät | Geräteprofile als Daten: belegt → aktiv, unbelegt → angelegt und deaktiviert, fehlt → nicht angelegt |
 | UART ohne Antwort | nach 3 Fehlschlägen nur noch alle 10 min, Werte `unavailable`, einmal Warnung |
-| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Abfrageintervalle (CAN) / Fehlererkennung (CAN) / Protokoll (UART; Beschreibung beginnt mit „Nur zur Fehlersuche“) / Mehrere Home-Assistant-Instanzen (alle außer Geräte zugeklappt; Namen einheitlich „Thema (Bus)“); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
+| Options-Flow „Bus und Abfrage“ | Abschnitte Geräte (Innen- und Außengerät, nur Auswahl) / Abfrageintervalle (CAN) / Anlagendiagnose (CAN) / Protokoll (UART; Beschreibung beginnt mit „Nur zur Fehlersuche“) / Mehrere Home-Assistant-Instanzen (alle außer Geräte zugeklappt; Namen einheitlich „Thema (Bus)“); Außengeräte beschriftet mit Baureihe, Kältemittel, kW und Netzanschluss (230 V / 3×400 V), sortiert nach Baureihe; Aufbau der Modellbezeichnung als Hilfetext. Kein Baum, kein Raster (gibt der Flow nicht her) |
 | Dashboard-Konfiguration | zentral im Options-Flow (externe Werte, Info-Box); Card-Editor nur Darstellung |
 | Wert-IDs Dashboard | nach Bedeutung ohne Bus (`tv`, `cop`); CAN vor UART, fest; deaktivierte Entity zählt als fehlend |
 | TV/TVBH/TR im Dashboard | wie bisher beide Werte: CAN oben, UART in der zweiten Zeile (nur wenn oben CAN steht) |
@@ -1032,11 +1240,12 @@ Tests und Frontend-Build.
 | Frontend-Build | Vite, ein ES-Modul ohne Hash, `?v=<Version>`, Build eingecheckt und in CI geprüft |
 | UART-Protokoll | vom Innengerät, wenn Logs es belegen; sonst automatisch erkannt (Ergebnis gespeichert, einmal neu laden, nur passende Entities; neu erkennen bei Geräte- oder Optionsänderung oder dauerhaftem Ausfall); I/S erzwingen nur zur Fehlersuche und nur ohne Innengerät mit bekanntem Protokoll; Abweichung erkannt/Innengerät → Warnung |
 | Mehrere Clients | ein Master sendet, alle empfangen; Wechsel automatisch oder per Knopf im Dashboard; Option „Bevorzugter Master“ |
-| Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange ein Panel zuhört (10.1) |
-| Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät nur Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Langzeitaufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
-| Langzeitaufzeichnung | in der Integration, 1/10/30 min, 1/2/5 h oder bis vollständig (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; max. 24 h), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
+| Debug-Panel | Option „Debug Panel in der Seitenleiste“ (Standard aus), nur Admins; Zeilen in der Integration erzeugt, nur solange jemand zuhört (10.1) |
+| Datenbestand des Debuggers | eine Quelle zur Zeit im Backend (Live mit Aufnahme Start/Stopp, geladene Aufzeichnung, Import); Log und Kennlinien sind Ansichten darauf, gemeinsamer Zeitraum als Filter; Export des ganzen Bestands; Live als Aufzeichnung speicherbar (10.4) |
+| Gerätedaten | Innen- und Außengerät per Auswahl im Options-Flow (Innengerät: Protokoll, Schritt von T-WW-Soll, Abtauoptimierung, sonst Anzeige, Diagnose, Export); Bestandsaufnahme aller 256 UART-Register zu Beginn jeder Aufzeichnung, nur Master; keine Werte aus anderen Projekten, Bedeutungen nur aus eingeschickten Logs (6.2.1) |
+| Aufzeichnung | in der Integration, Höchstdauer 1/10/30 min, 1/2/5/12/24 h, dazu wählbare Ziele (Warmwasser, 30 min Heizen, Abtauen unter 7 °C; Ende, sobald erreicht, + 20 min, die Höchstdauer gewinnt), CAN + UART, mit Bestandsaufnahme am Anfang, gzip-Datei im Export-Format, höchstens 5, Ende bei Neustart (10.2) |
 | Inhalt einer Aufzeichnung | Heizen, WW und Abtauen während der Aufnahme gezählt (`contents`); „TX / Master“ ja/nein; beides in Liste und Datei (10.2) |
-| Zusatzregister | in der Langzeitaufzeichnung alle UART-Register mit gültiger Antwort der Bestandsaufnahme, die nicht regulär laufen, 1/min im selben Planer, dekodiert soweit bekannt; nur UART, keine Bestandsaufnahme beim CAN (6.2, 10.2) |
+| Zusatzregister | in der Aufzeichnung alle UART-Register mit gültiger Antwort der Bestandsaufnahme, die nicht regulär laufen, 1/min im selben Planer, dekodiert soweit bekannt; nur UART, keine Bestandsaufnahme beim CAN (6.2, 10.2) |
 | CAN-Senden im Debugger | nur Leseanfragen, nur Entwicklungsinstanz (HA-Version mit `dev`), über die Warteschlange des Planers (10.3) |
 | Kältemitteldruck | Druckseite je Außengerät nur aus Logs; neutral (Druck, Sättigung) immer, Rollen (Hoch-/Niederdruck, Kondensation/Verdampfung) nur solange gültig, sonst unbekannt; neue Rolle ab dem ersten neuen Außengeräte-Frame; ohne belegte Seite kein Druck (6.2) |
 | Softwarestand Regler | per CAN `FA 01 99`/`01 9A`/`02 4B` am Regler, stündlich, Diagnose-Entity, Kopf der Aufzeichnung (6.1) |
@@ -1047,7 +1256,7 @@ Tests und Frontend-Build.
    Bridge-YAML, Config-Flow mit Erkennung, Diagnose je Knoten.
 2. CAN: Protokoll, Entity-Tabelle, Planer, Mithören, Entities lesen (auch number/select/switch, die
    bis Teil 3 nur lesen), berechnete Werte mit Glättung, Systemzeit, Abfrageintervalle im Options-Flow.
-3. CAN: Schreiben, Abtauoptimierung, Warmwasser-Taste, Zusatzbefunde des Fehlercodes, Dienst
+3. CAN: Schreiben, Abtauoptimierung, Warmwasser-Taste, Anlagendiagnose, Dienst
    `send_raw_can`.
 4. UART: Protokolle I/S, Erkennung, Konverter, Dampfdrucktabellen, Entities, Kältekreiswerte.
 5. Frontend: gemeinsame Darstellung, Panel, Card, Editor, WebSocket-API.

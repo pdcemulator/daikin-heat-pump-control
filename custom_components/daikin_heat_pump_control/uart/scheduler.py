@@ -6,7 +6,7 @@ for the polled registers); of the due registers the one sent longest ago goes
 first. After three failures in a row (NAK, no answer, bad frame) a register
 counts as failed and is only asked every 10 minutes until it answers again.
 
-Extra registers (during a long recording) queue up the same way with their
+Extra registers (during a recording) queue up the same way with their
 own interval; they do not count for `all_failed` and fail without a warning.
 Times are ESP milliseconds.
 """

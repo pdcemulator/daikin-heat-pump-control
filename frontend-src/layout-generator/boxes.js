@@ -14,6 +14,7 @@
 //           the target, `at` is the position along that edge. `inGroup` draws it inside the group, so it
 //           disappears with the box (boxes of optional values). `cls` sets a class, so that the CSS of
 //           the layout can show the line with a drawing variant.
+//   width   fixed width (art px) instead of the width of the texts
 //   align "left", fontSize: rows of the info box (left aligned, smaller text, no label)
 //   placeholder: rect ID of an empty first row that only keeps the left padding (info box)
 //   words   no label row; each row names its value in a column on the left (the card writes the
@@ -50,6 +51,7 @@ export const BOXES = [
     placeholder: "space-placeholder",
     rows: [
       ["fehlercode_value", "error_code", "Fehlercode: 0"],
+      ["anlagendiagnose_value", "system_diagnosis", "Diagnose: OK"],
       ["betriebsmodus_value", "operating_mode", "Modus: Heizen"],
       ["betriebsart_value", "mode_of_operating", "Betriebsart: Warmwasser"],
       ["therm_leistung_value", "thermal_power", "Therm. Leistung: -10,5 kW"],
@@ -57,8 +59,7 @@ export const BOXES = [
       ["cop_value", "cop", "COP: 3,7"],
       ["t_room_is_value", "room_temperature", "Raum-Ist: 20,5 °C"],
       ["t_room_set_value", "room_setpoint", "Raum-Soll: 21,0 °C"],
-      // button, always the last row
-      ["dhw_run_value", "dhw_run", "Warmwasser bereiten"],
+      ["raumthermostat_value", "room_thermostat", "Raumthermostat: Aus"],
     ],
     rx: 1588, // right of the hot water tank, below the floor loop
     y: 608.28,
@@ -77,6 +78,14 @@ export const BOXES = [
     rows: [["storage_value", "hot_water_temperature", "65,0 °C"]],
     x: 552.18,
     y: 838.86,
+  },
+  {
+    // button below "Speicher" and "Soll", as wide as both
+    id: "dhw_run",
+    rows: [["dhw_run_value", "dhw_run", "Warmwasser bereiten"]],
+    x: 552.18,
+    width: 260.5,
+    y: 922.5,
   },
   {
     id: "buh",
@@ -385,7 +394,7 @@ export function layoutBox(s, t) {
       .filter((text) => !aligned || !columns.includes(text))
       .map((text) => textWidth(text, VALUE_PX)),
   );
-  const w = Math.ceil(content + 2 * MARGIN);
+  const w = s.width ?? Math.ceil(content + 2 * MARGIN);
   // decimal column: after the words, values end at the right margin; else the block is centred
   const sep = !aligned
     ? null

@@ -9,6 +9,7 @@ from custom_components.daikin_heat_pump_control.logic.errors import (
     ErrorDetection,
     ErrorSettings,
     Finding,
+    known,
     min_spread,
 )
 
@@ -92,6 +93,18 @@ def test_bypass_valve() -> None:
     assert _run(detection, values, 11) is Finding.BYPASS_VALVE_DEFECT
     detection = ErrorDetection(ErrorSettings(max_spread_tvbh_tr=6.0))
     assert _run(detection, values, 15) is None
+
+
+def test_next_due_and_known() -> None:
+    """The holding time of a pending check is due; every input must be known."""
+    values = {**HEATING, "tvbh": 31.0}
+    detection = ErrorDetection(ErrorSettings())
+    assert detection.next_due(0) is None
+    detection.evaluate(values, 1000)
+    assert detection.next_due(1000) == 1000 + 10 * MINUTE_MS
+    assert detection.next_due(2000 + 10 * MINUTE_MS) is None
+    assert known(HEATING)
+    assert not known({**HEATING, "tvbh": None})
 
 
 def test_first_finding_wins() -> None:

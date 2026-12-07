@@ -28,6 +28,8 @@ export interface ValueSpec {
   short?: Readonly<Record<string, string>>;
   /** A button: the row shows the text "action.<value ID>" and a double click presses it. */
   press?: boolean;
+  /** Temperature a thermostat (climate entity) gives for the value. */
+  climate?: "current" | "target";
 }
 
 const BOX = { framed: true } as const;
@@ -54,6 +56,7 @@ export const GROUPS: readonly GroupSpec[] = [
   { id: "Speicher", ...BOX },
   { id: "Speicher-Soll", ...BOX },
   { id: "buh", ...BOX },
+  { id: "dhw_run", ...BOX, fontSize: 46 },
   { id: "DHW-Valve", fontSize: 40 },
   { id: "BPV-Valve", fontSize: 40 },
   { id: "Info", ...BOX, fontSize: 40, alignLeft: true, info: true },
@@ -102,15 +105,20 @@ export const VALUES: Readonly<Record<string, ValueSpec>> = {
   dhw_mixer_position: WHOLE,
   bypass_valve: WHOLE,
   error_code: ONE,
+  system_diagnosis: ONE,
+  room_thermostat: ONE,
   operating_mode: ONE,
   mode_of_operating: { ...ONE, short: { hot_water: "hot_water" } },
   thermal_power: ONE,
   electric_power: ONE,
   cop: ONE,
-  room_temperature: ONE,
-  room_setpoint: ONE,
+  room_temperature: { ...ONE, climate: "current" },
+  room_setpoint: { ...ONE, climate: "target" },
   dhw_run: { digits: 0, press: true },
 };
 
 /** State of the error code without an error. */
 export const NO_ERROR = "no_error";
+
+/** State of the system diagnosis without a finding. */
+export const DIAGNOSIS_OK = "ok";

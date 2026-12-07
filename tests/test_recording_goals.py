@@ -93,6 +93,27 @@ def test_defrost_only_below_7_degrees_and_the_tail() -> None:
     assert goals.finished(end + TAIL_S)
 
 
+def test_only_the_wanted_goals() -> None:
+    """A recording needs only the chosen goals; the status lists only those."""
+    goals = RecordingGoals(["defrost", "unknown", "hot_water"])
+    assert goals.wanted == ("hot_water", "defrost")
+    assert set(goals.status()) == {"hot_water", "defrost", "outdoor", "complete"}
+    goals.update(PumpState(hot_water=False, defrost=False, outdoor=2.0), 0)
+    goals.update(PumpState(hot_water=True), 10)
+    goals.update(PumpState(hot_water=False, defrost=True), 20)
+    assert not goals.status()["complete"]
+    goals.update(PumpState(defrost=False), 30)
+    assert goals.status()["complete"]
+    heating = RecordingGoals(["heating"])
+    heating.update(PumpState(heating=True, compressor=True), 0)
+    heating.update(PumpState(heating=True, compressor=True), HEATING_S)
+    assert heating.status() == {
+        "heating": "done",
+        "heating_minutes": 30,
+        "complete": True,
+    }
+
+
 def test_contents_count_runs_and_time() -> None:
     """Runs count when they start, also at the start; unknown keeps the state."""
     contents = RecordingContents()

@@ -24,9 +24,11 @@ export interface HomeAssistant {
   locale: { language: string };
   language?: string;
   themes?: { darkMode?: boolean };
+  config?: { unit_system?: { temperature?: string } };
   user?: { is_admin: boolean };
   connection: Connection;
   callWS<T>(message: Record<string, unknown>): Promise<T>;
+  fetchWithAuth?(path: string, init?: RequestInit): Promise<Response>;
   formatEntityState?(stateObj: HassEntity, state?: string): string;
   localize?(key: string, values?: Record<string, string>): string;
   loadBackendTranslation?(

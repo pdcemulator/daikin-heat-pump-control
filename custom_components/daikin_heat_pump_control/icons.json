@@ -390,6 +390,12 @@
       "supply_setpoint": {
         "default": "mdi:thermometer-lines"
       },
+      "system_diagnosis": {
+        "default": "mdi:stethoscope",
+        "state": {
+          "ok": "mdi:check-circle-outline"
+        }
+      },
       "system_time": {
         "default": "mdi:clock-outline"
       },
