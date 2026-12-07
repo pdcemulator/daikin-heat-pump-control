@@ -645,7 +645,10 @@ aktualisieren, Integration einrichten, erst dann die Bridge flashen.
     `tr_uart`), solange die erste Zeile von CAN kommt; sonst bleibt sie leer (kein Wert doppelt).
   - Externe Werte ohne Bus (COP, elektrische Leistung, Raum-Ist, Raum-Soll, Heißgas am Kondensator,
     Heizstab-Leistung): Options-Flow, Schritt „Dashboard“, je Wert ein Entity-Selector (Domain und
-    Geräteklasse eingeschränkt).
+    Geräteklasse eingeschränkt). Raum-Ist und Raum-Soll nehmen auch ein Thermostat (`climate`): das
+    Dashboard zeigt dann dessen Attribut `current_temperature` bzw. `temperature` (bei `heat_cool`
+    `target_temp_low`–`target_temp_high`) in der Temperatureinheit von HA, ohne Wert „---“; ein Klick
+    öffnet den Thermostat-Dialog.
   - Info-Box (welche Werte, Reihenfolge): ebenfalls im Options-Flow, Schritt „Dashboard“.
 - Card-Editor nur für die Darstellung: Layout hell/dunkel/petrol oder automatisch nach Dark-Mode,
   Animationen an/aus, Hintergrund/Box/Text.

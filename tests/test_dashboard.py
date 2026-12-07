@@ -465,6 +465,13 @@ async def test_options_dashboard(hass: HomeAssistant, can_esp: SimulatedEsp) -> 
         "info_rows",
         *(f"external_{value.id}" for value in EXTERNAL_VALUES),
     }
+    # room temperature and setpoint also take a thermostat
+    selectors = {str(key): value for key, value in result["data_schema"].schema.items()}
+    room = selectors["external_room_temperature"].config["filter"]
+    assert {"domain": ["sensor"], "device_class": ["temperature"]} in room
+    assert {"domain": ["climate"]} in room
+    setpoint = selectors["external_room_setpoint"].config["filter"]
+    assert {"domain": ["climate"]} in setpoint
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {

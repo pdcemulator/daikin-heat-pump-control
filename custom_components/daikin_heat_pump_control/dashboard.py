@@ -95,10 +95,15 @@ BUS_VALUES: Final[tuple[BusValue, ...]] = (
 EXTERNAL_VALUES: Final[tuple[ExternalValue, ...]] = (
     ExternalValue(id="cop"),
     ExternalValue(id="electric_power", device_class="power"),
-    ExternalValue(id="room_temperature", device_class="temperature"),
+    # A thermostat gives its current or target temperature (attributes).
+    ExternalValue(
+        id="room_temperature",
+        domains=(Platform.SENSOR, Platform.CLIMATE),
+        device_class="temperature",
+    ),
     ExternalValue(
         id="room_setpoint",
-        domains=("input_number", Platform.NUMBER, Platform.SENSOR),
+        domains=("input_number", Platform.NUMBER, Platform.SENSOR, Platform.CLIMATE),
     ),
     ExternalValue(id="hot_gas_condenser", device_class="temperature"),
     ExternalValue(id="backup_heater_power", device_class="power"),

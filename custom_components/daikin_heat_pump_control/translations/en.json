@@ -1200,8 +1200,8 @@
           "external_cop": "Sensor with the coefficient of performance.",
           "external_electric_power": "Power sensor of the heat pump.",
           "external_hot_gas_condenser": "Temperature sensor at the condenser inlet.",
-          "external_room_setpoint": "Entity with the room setpoint.",
-          "external_room_temperature": "Temperature sensor of the room.",
+          "external_room_setpoint": "Entity with the room setpoint or a thermostat (its target temperature).",
+          "external_room_temperature": "Temperature sensor of the room or a thermostat (its current temperature).",
           "info_rows": "Rows of the info box in the order of the selection.",
           "show_debug_panel": "Shows the Daikin Debugger with the CAN and UART communication as a page in the sidebar (administrators only).",
           "show_panel": "Shows the heat pump dashboard as a page in the sidebar."

@@ -28,6 +28,8 @@ export interface ValueSpec {
   short?: Readonly<Record<string, string>>;
   /** A button: the row shows the text "action.<value ID>" and a double click presses it. */
   press?: boolean;
+  /** Temperature a thermostat (climate entity) gives for the value. */
+  climate?: "current" | "target";
 }
 
 const BOX = { framed: true } as const;
@@ -110,8 +112,8 @@ export const VALUES: Readonly<Record<string, ValueSpec>> = {
   thermal_power: ONE,
   electric_power: ONE,
   cop: ONE,
-  room_temperature: ONE,
-  room_setpoint: ONE,
+  room_temperature: { ...ONE, climate: "current" },
+  room_setpoint: { ...ONE, climate: "target" },
   dhw_run: { digits: 0, press: true },
 };
 

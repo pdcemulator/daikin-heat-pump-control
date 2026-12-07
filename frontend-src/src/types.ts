@@ -24,6 +24,7 @@ export interface HomeAssistant {
   locale: { language: string };
   language?: string;
   themes?: { darkMode?: boolean };
+  config?: { unit_system?: { temperature?: string } };
   user?: { is_admin: boolean };
   connection: Connection;
   callWS<T>(message: Record<string, unknown>): Promise<T>;
